@@ -261,8 +261,9 @@ export function confirmDialog({ title, message, confirmLabel = 'Delete', onConfi
         title,
         content: [el('p', { text: message })[0], $error[0]],
         buttons: [
-            { text: 'Cancel', value: false, variant: 'secondary' },
-            { text: confirmLabel, value: true, variant: 'danger', autofocus: true },
+            // Cancel has the first focus: Enter on a just opened dialog must not delete anything
+            { text: 'Cancel', value: false, variant: 'secondary', autofocus: true },
+            { text: confirmLabel, value: true, variant: 'danger' },
         ],
         beforeClose: async (value) => {
             if (value !== true) return true;
