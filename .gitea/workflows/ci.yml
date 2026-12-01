@@ -20,7 +20,7 @@ jobs:
         # throwaway test data in memory: the CI disk is too slow for synced writes
         options: --tmpfs /data/db
     env:
-      ODIN_TEST_MONGO: mongodb://mongo:27017
+      ODIN_TEST_MONGO: mongodb://127.0.0.1:27017
     steps:
       - name: Fetch the pushed commit
         env:
@@ -37,4 +37,11 @@ jobs:
       - name: Tool versions
         run: node --version; npm --version
       - run: npm ci
-      - run: npm test
+      # the tests start Odin with its database address fixed to 127.0.0.1: forward that port to the MongoDB service
+      - name: Test
+        run: |
+          node -e 'const net=require("net");net.createServer(a=>{const b=net.connect(27017,"mongo");a.on("error",()=>b.destroy());b.on("error",()=>a.destroy());a.pipe(b).pipe(a)}).listen(27017,"127.0.0.1")' &
+          forward=$!
+          trap 'kill $forward' EXIT
+          sleep 1
+          npm test
