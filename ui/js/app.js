@@ -276,13 +276,13 @@ function showAccountPage(title, text, ...body) {
 }
 
 function showForgot() {
-    const $done = el('p', { class: 'banner', role: 'status' }).hide();
+    const $done = el('div', { 'aria-live': 'polite' });
     const $form = ui.inlineForm({
         fields: [{ name: 'email', label: 'E-mail address of your account', type: 'email', required: true, autocomplete: 'email' }],
         submitLabel: 'Send the link',
         onSubmit: async (values) => {
             await api('POST', '/service/password-reset/request', { body: values, quiet: true });
-            $done.text('If there is an account with this address, a mail with a link is on its way. The link works for an hour.').show();
+            $done.empty().append(ui.banner('info', 'If there is an account with this address, a mail with a link is on its way. The link works for an hour.'));
         },
     });
     showAccountPage('Lost password', 'A link to choose a new one is mailed to the address of your account.', $form, $done);

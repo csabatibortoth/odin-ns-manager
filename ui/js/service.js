@@ -2,7 +2,7 @@
 // certificate of HTTPS.
 
 import { api, authHeader, session } from './api.js';
-import { el, control, button, select, table, badge, notice, showError, errorText, formatDate, head, options, card, link } from './ui.js';
+import { el, control, button, select, table, badge, notice, showError, errorText, formatDate, head, options, card, link, banner } from './ui.js';
 
 ///--- Export and import
 
@@ -181,7 +181,7 @@ export async function certificate($page) {
         $body.empty();
         if (!status.enabled) {
             $body.append(
-                el('p', { class: 'banner warn', text: 'HTTPS is not enabled: the API and this interface are served over plain HTTP, and there is no certificate to show.' }),
+                banner('warn', 'HTTPS is not enabled: the API and this interface are served over plain HTTP, and there is no certificate to show.'),
                 el('p', {}, 'Enable the HTTPS listener and choose where its certificate comes from in the ', link('#/settings', 'settings'), ', then restart the service.')
             );
             return;
@@ -295,7 +295,7 @@ export async function sync($page) {
         $body.empty();
         if (!state.enabled) {
             $body.append(
-                el('p', { class: 'banner warn', text: 'This server does not copy from a primary: the synchronization is switched off.' }),
+                banner('warn', 'This server does not copy from a primary: the synchronization is switched off.'),
                 el('p', {}, 'Switch it on, and set the primary and the account to sign in with, in the ', link('#/settings', 'settings'), ' (group Synchronization).')
             );
         }

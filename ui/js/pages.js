@@ -5,7 +5,7 @@ import { api, session, events, isAdmin, canWriteDns, canMonitor } from './api.js
 import {
     el, control, button, select, table, pager, badge, activeBadge, notice, showError,
     formDialog, inlineForm, confirmDialog, fieldError, formatDate, formatDuration, formatBytes,
-    PAGE_SIZE, link, breadcrumbs, head, options, card, stat, searchBox, filter, activeFilter,
+    PAGE_SIZE, link, banner, breadcrumbs, head, options, card, stat, searchBox, filter, activeFilter,
 } from './ui.js';
 import { THEMES, MODES, appearance, setTheme, setMode, onAppearanceChange } from './theme.js';
 import { lineChart, formatNumber } from './charts.js';
@@ -989,7 +989,7 @@ export async function settings($page) {
         $notice.empty();
         if (result.restartNeeded) {
             $notice.append(
-                el('p', { class: 'banner warn', role: 'status', text: 'Some of the saved settings wait for a restart: the server still runs with the values it was started with. Restart the service to apply them.' })
+                banner('warn', 'Some of the saved settings wait for a restart: the server still runs with the values it was started with. Restart the service to apply them.')
             );
         }
 
