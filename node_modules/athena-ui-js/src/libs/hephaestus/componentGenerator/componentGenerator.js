@@ -5,8 +5,9 @@
 
 import { asHandle, cx, el, mount, resolveElement, setContent, uid } from "../../core/dom.js";
 import { generateBreadcrumbs } from "../navigationGenerator/navigationGenerator.js";
-import { generateSpinner } from "../feedbackGenerator/feedbackGenerator.js";
+import { copyToClipboard, generateSpinner } from "../feedbackGenerator/feedbackGenerator.js";
 import { translate } from "../../core/i18n.js";
+import { isSafeUrl } from "../../core/sanitize.js";
 import { closePopover, followAnchor, openPopover, placePopover, settlePopover, supportsPopover } from "../../core/popover.js";
 
 /**
@@ -94,17 +95,23 @@ export function generateCard(options = {}) {
  * @param {object} options
  * @param {string|Element} [options.parent]
  * @param {string} options.text
- * @param {"neutral"|"info"|"success"|"warning"|"error"} [options.variant="neutral"]
+ * @param {"neutral"|"info"|"success"|"warning"|"error"} [options.variant="neutral"] the meaning (status colours)
+ * @param {1|2|3|4|5|6|7|8} [options.tone] one of eight colour pairs (`--athena-tone-N`, 4.5:1 in light and dark) for words the application names itself
+ *        (a status, a priority, a kind). The colour is not the meaning: the text says it. Replaces `variant`; any other value is ignored.
  * @param {boolean} [options.pill]
  * @returns {HTMLElement}
  */
 export function generateBadge(options = {}) {
+    const tone = toneOf(options.tone);
     return mount(options.parent, el("span", {
         id: options.id,
-        class: cx("badge", `badge-${options.variant ?? "neutral"}`, options.pill && "badge-pill", options.class),
+        class: cx("badge", tone ? `badge-tone-${tone}` : `badge-${options.variant ?? "neutral"}`, options.pill && "badge-pill", options.class),
         text: options.text
     }));
 }
+
+// 1..8 as a whole number, or 0 (no tone)
+const toneOf = tone => (Number.isInteger(tone) && tone >= 1 && tone <= 8 ? tone : 0);
 
 // Up to two initials of a name: "Ada Lovelace" -> "AL"
 export function initialsOf(name = "") {
@@ -149,13 +156,27 @@ export function generateAvatar(options = {}) {
  * @param {boolean} [options.invertDelta] a falling value is good news (costs, errors)
  * @param {"ok"|"warn"|"bad"} [options.tone] colours the tile (the class is-ok / is-warn / is-bad) and adds the word to the screen reader text
  * @param {string} [options.note] small text under the value ("of 120 hosts", "updated 2 min ago")
+ * @param {string} [options.href] the tile is a link (an `<a>`; a keyboard user tabs to it, it has a focus ring and a hover)
+ * @param {(event: Event) => void} [options.onclick] the tile is an in-page action (a link without an address) or, with `href`, also runs this
  * @returns {{element: HTMLElement, setValue: Function, setNote: Function, setTone: Function}}
  */
 export function generateStat(options = {}) {
     const valueText = document.createTextNode(String(options.value ?? ""));
     const toneWord = el("span", { class: "athena-visually-hidden" });
     const value = el("div", { class: "stat-value" }, valueText, toneWord);
-    const element = el("div", { id: options.id, class: cx("stat", options.class) }, el("div", { class: "stat-label", text: options.label }), value);
+    const href = options.href && isSafeUrl(options.href) ? options.href : undefined;   // an unsafe address makes it a plain tile, not a link that goes nowhere
+    const interactive = Boolean(href || options.onclick);
+    const element = el(interactive ? "a" : "div", {
+        id: options.id,
+        class: cx("stat", interactive && "stat-link", options.class),
+        attrs: interactive ? { href: href ?? "#" } : {}
+    }, el("div", { class: "stat-label", text: options.label }), value);
+    if (interactive) {
+        element.addEventListener("click", event => {
+            if (!href) event.preventDefault();
+            options.onclick?.(event);
+        });
+    }
     if (options.delta != null) {
         const good = options.invertDelta ? options.delta < 0 : options.delta > 0;
         const kind = options.delta === 0 ? "neutral" : good ? "good" : "bad";
@@ -246,6 +267,175 @@ export function generateTooltip(target, text) {
         host.addEventListener("keydown", event => { if (event.key === "Escape") hide(); });
     }
     return tip;
+}
+
+/* ------------------CHIP, TOOLBAR, SPLIT, COPY------------------- */
+
+/**
+ * Generates a chip: a small pill with a text and optionally a count and a remove button. With `pressed` it is a toggle (a filter that is on or off),
+ * with `onclick` a button, otherwise plain text.
+ *
+ * @param {object} options
+ * @param {string|Element} [options.parent]
+ * @param {string} options.text
+ * @param {number|string} [options.count] a number after the text (how many)
+ * @param {1|2|3|4|5|6|7|8} [options.tone] colour pair like the badge tones (the meaning stays in the text)
+ * @param {boolean} [options.pressed] makes the chip a toggle button (`aria-pressed`); a click flips it
+ * @param {(event: Event, pressed: boolean) => void} [options.onclick] a click (for a toggle: after it flipped)
+ * @param {(event: Event) => void} [options.onRemove] shows a remove button (at least 44 px to hit on touch) that calls this
+ * @param {string} [options.removeLabel] accessible name of the remove button (default: "Remove <text>")
+ * @returns {{element: HTMLElement, setPressed: Function, setCount: Function, setText: Function}}
+ */
+export function generateChip(options = {}) {
+    const toggle = options.pressed !== undefined;
+    const isButton = toggle || Boolean(options.onclick);
+    const tone = toneOf(options.tone);
+    let pressed = Boolean(options.pressed);
+    const text = el("span", { class: "chip-text", text: options.text ?? "" });
+    const count = el("span", { class: "chip-count" });
+    const main = el(isButton ? "button" : "span", { class: "chip-main", attrs: isButton ? { type: "button", "aria-pressed": toggle ? String(pressed) : null } : {} }, text, count);
+    const element = el("span", { id: options.id, class: cx("chip", "chip-flat", tone && `chip-tone-${tone}`, toggle && pressed && "is-pressed", options.class) }, main);
+    const setCount = value => { count.textContent = value == null ? "" : String(value); count.hidden = value == null; };
+    const setText = value => { text.textContent = value ?? ""; };
+    const setPressed = value => {
+        pressed = Boolean(value);
+        element.classList.toggle("is-pressed", pressed);
+        if (toggle) main.setAttribute("aria-pressed", String(pressed));
+    };
+    setCount(options.count);
+    if (isButton) {
+        main.addEventListener("click", event => {
+            if (toggle) setPressed(!pressed);
+            options.onclick?.(event, pressed);
+        });
+    }
+    if (options.onRemove) {
+        element.append(el("button", {
+            class: "chip-remove",
+            text: "×",
+            attrs: { type: "button", "aria-label": options.removeLabel ?? `${translate("remove")} ${options.text ?? ""}`.trim() },
+            on: { click: event => options.onRemove(event) }
+        }));
+    }
+    mount(options.parent, element);
+    return asHandle({ element, setPressed, setCount, setText });
+}
+
+/**
+ * Generates a toolbar: a row of fields, filters and buttons that wraps on a narrow screen. `content` stands at the start, `actions` at the end.
+ * It is a labelled group, so a screen reader announces what the row is for.
+ *
+ * @param {object} options
+ * @param {string|Element} [options.parent]
+ * @param {string} [options.label] accessible name of the group ("Filters")
+ * @param {Node|string|Array|Function} [options.content] fields and filters (start)
+ * @param {Node|string|Array|Function} [options.actions] buttons (end)
+ * @returns {{element: HTMLElement, start: HTMLElement, end: HTMLElement}}
+ */
+export function generateToolbar(options = {}) {
+    const start = setContent(el("div", { class: "athena-toolbar-start" }), options.content);
+    const end = setContent(el("div", { class: "athena-toolbar-end" }), options.actions);
+    const element = el("div", { id: options.id, class: cx("athena-toolbar", options.class), attrs: { role: "group", "aria-label": options.label } }, start, end);
+    mount(options.parent, element);
+    return asHandle({ element, start, end });
+}
+
+/**
+ * Generates two panels side by side (a list and the detail of what is selected in it) that stack, the list first, when the split is narrower
+ * than `stackAt`. The detail is a live region: a screen reader hears when it changes.
+ *
+ * @param {object} options
+ * @param {string|Element} [options.parent]
+ * @param {Node|string|Array|Function} [options.list]
+ * @param {Node|string|Array|Function} [options.detail]
+ * @param {string} [options.listLabel] accessible name of the list panel
+ * @param {string} [options.detailLabel] accessible name of the detail panel
+ * @param {[number, number]} [options.ratio=[1, 1.3]] the widths of the two panels
+ * @param {number} [options.stackAt=720] the width in px below which the panels stack (it follows the width of the split, not of the window)
+ * @returns {{element: HTMLElement, list: HTMLElement, detail: HTMLElement, setDetail: Function}}
+ */
+export function generateSplit(options = {}) {
+    const list = setContent(el("section", { class: "athena-split-list", attrs: { "aria-label": options.listLabel } }), options.list);
+    const detail = setContent(el("section", { class: "athena-split-detail", attrs: { "aria-label": options.detailLabel, "aria-live": "polite" } }), options.detail);
+    const element = el("div", { id: options.id, class: cx("athena-split", options.class) }, list, detail);
+    const [first, second] = options.ratio ?? [1, 1.3];
+    element.style.setProperty("--split-list", `minmax(0, ${Number(first) || 1}fr)`);
+    element.style.setProperty("--split-detail", `minmax(0, ${Number(second) || 1.3}fr)`);
+    const stackAt = Number(options.stackAt) || 720;
+    const apply = () => element.classList.toggle("is-stacked", element.clientWidth > 0 && element.clientWidth < stackAt);
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => requestAnimationFrame(apply)).observe(element);
+    mount(options.parent, element);
+    apply();
+    return asHandle({ element, list, detail, setDetail: content => { detail.replaceChildren(); setContent(detail, content); } });
+}
+
+/**
+ * Generates a button that copies a text to the clipboard (and says so in a toast, see `copyToClipboard`).
+ *
+ * @param {object} options
+ * @param {string|Element} [options.parent]
+ * @param {string} [options.text] the text to copy
+ * @param {() => string} [options.getText] asks for the text when the button is pressed (wins over `text`)
+ * @param {string} [options.label] text of the button (default: the translated "Copy")
+ * @param {string} [options.ariaLabel] accessible name when the visible text is not enough ("Copy the key")
+ * @param {string} [options.message] text of the toast
+ * @param {(copied: boolean) => void} [options.onCopy] called with the result
+ * @returns {{element: HTMLButtonElement}}
+ */
+export function generateCopyButton(options = {}) {
+    const label = options.label ?? translate("copy");
+    const element = el("button", {
+        id: options.id,
+        class: cx("athena-button", "button-secondary", "copy-button", options.class),
+        text: label,
+        attrs: { type: "button", "aria-label": options.ariaLabel }
+    });
+    let timer = 0;
+    element.addEventListener("click", async () => {
+        const copied = await copyToClipboard(options.getText ? options.getText() : options.text ?? "", { message: options.message });
+        if (copied) {
+            element.textContent = translate("copied");
+            if (options.ariaLabel) element.setAttribute("aria-label", translate("copied"));   // the state change is on the button itself
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                element.textContent = label;
+                if (options.ariaLabel) element.setAttribute("aria-label", options.ariaLabel);
+            }, 1500);
+        }
+        options.onCopy?.(copied);
+    });
+    mount(options.parent, element);
+    return asHandle({ element });
+}
+
+/**
+ * Generates a row for a value that is shown to be copied: a key, a token, an address. The value is a text in a box that selects with one click,
+ * with a copy button; `masked` hides it until a person presses Show.
+ *
+ * @param {object} options
+ * @param {string|Element} [options.parent]
+ * @param {string} options.label what it is ("API key")
+ * @param {string} options.value
+ * @param {boolean} [options.masked=false] shows 12 dots (not the length) until the person asks to see it (the copy button copies the real value)
+ * @returns {{element: HTMLElement, setValue: Function}}
+ */
+export function generateSecretRow(options = {}) {
+    const labelId = uid("secret");
+    let value = String(options.value ?? "");
+    let shown = !options.masked;
+    const label = el("span", { class: "secret-label", text: options.label ?? "", attrs: { id: labelId } });
+    const box = el("code", { class: "secret-value", attrs: { "aria-labelledby": labelId } });
+    const reveal = options.masked ? el("button", { class: "athena-button button-secondary", attrs: { type: "button", "aria-pressed": "false" } }) : null;
+    const draw = () => {
+        box.textContent = shown ? value : "•".repeat(12);
+        if (reveal) { reveal.textContent = translate(shown ? "secret.hide" : "secret.show"); reveal.setAttribute("aria-pressed", String(shown)); }
+    };
+    reveal?.addEventListener("click", () => { shown = !shown; draw(); });
+    const copy = generateCopyButton({ getText: () => value, ariaLabel: `${translate("copy")} ${options.label ?? ""}`.trim() });
+    const element = el("div", { id: options.id, class: cx("secret-row", options.class) }, label, box, ...(reveal ? [reveal] : []), copy.element);
+    draw();
+    mount(options.parent, element);
+    return asHandle({ element, setValue: next => { value = String(next ?? ""); draw(); } });
 }
 
 /* ------------------PAGE PARTS------------------- */

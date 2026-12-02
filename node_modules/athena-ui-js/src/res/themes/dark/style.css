@@ -20,6 +20,10 @@
     --athena-warning: #e0b04a;
     --athena-info: #5b9bd5;
     --athena-info-fg: #0b1118; --athena-success-fg: #0b1118; --athena-warning-fg: #0b1118; --athena-danger-fg: #0b1118;
+    --athena-tone-1: #17314a; --athena-tone-1-fg: #a8d1f5; --athena-tone-2: #123a38; --athena-tone-2-fg: #9be0da;
+    --athena-tone-3: #153a24; --athena-tone-3-fg: #9fe0b8; --athena-tone-4: #4a3512; --athena-tone-4-fg: #f3c47a;
+    --athena-tone-5: #4d2410; --athena-tone-5-fg: #ffb98a; --athena-tone-6: #55191c; --athena-tone-6-fg: #ff9d9d;
+    --athena-tone-7: #36295f; --athena-tone-7-fg: #cdb8ff; --athena-tone-8: #2c3239; --athena-tone-8-fg: #c9d0d8;
     --athena-shadow: 0 4px 14px rgb(0 0 0 / 55%);
 }
 

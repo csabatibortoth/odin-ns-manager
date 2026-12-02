@@ -23,7 +23,9 @@ export function decimate(indices: any, values: any, buckets: any): any;
  *        Colours come from the theme (--series-1 ... --series-8); `color` is an override for one series.
  * @param {number} [options.width=600] (a sparkline: 120)
  * @param {number} [options.height=360] (a sparkline: 32)
- * @param {boolean} [options.legend] default: shown for several series, and for pie / donut. Clicking an entry hides / shows its series.
+ * @param {boolean|"html"} [options.legend] default: shown for several series, and for pie / donut. Clicking an entry hides / shows its series.
+ *        `"html"` puts the legend next to the drawing as a list of buttons (a `<ul class="chart-legend-list">` after the chart): it wraps on a narrow screen, its text
+ *        can be selected and each entry is at least 44 px high on touch; the drawing needs no room at the bottom for it.
  * @param {boolean} [options.table=false] adds a "Show as table" section with the values below the chart
  * @param {boolean} [options.zero=true] line charts: false lets the value axis start near the smallest value
  * @param {boolean} [options.zoom=false] line and area charts: drag over the plot to zoom into that range, double click (or the
@@ -71,7 +73,7 @@ export function generateChart(options?: {
     }[];
     width?: number;
     height?: number;
-    legend?: boolean;
+    legend?: boolean | "html";
     table?: boolean;
     zero?: boolean;
     zoom?: boolean;

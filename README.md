@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.11.0** - see the [release notes](#release-notes).
+Current version: **2.11.1** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -48,6 +48,29 @@ It brings four packages together:
 A query for a name of one of its own zones is answered by the server itself;
 every other query is forwarded to the upstream DNS servers. The zones, the users
 and the service itself are managed in the browser, or through the API.
+
+## Tests
+
+Run the server-side test suite with `npm test`. The browser checks live in
+`test/ui`; start a disposable Odin instance with authentication disabled, then
+run `npm run test:ui` to exercise the 13 real-input flows. The scripts accept
+the HTTP port as their final argument (default `45461`).
+
+`npm run test:ui:probe` checks a page for browser errors, and
+`npm run test:ui:shots -- <folder> [port]` captures the interface. The other
+scripts in `test/ui` support seeding, traffic, authentication checks, and
+README screenshots. They require a local Chrome/Chromium executable; set
+`CHROME_PATH` when it is not found automatically.
+
+**Run these only against a throwaway instance** (its own database, settings file
+and ports), never against a server in use: `odin-e2e.mjs` creates and deletes a
+zone, `odin-shots.mjs` adds example zone data to an empty database,
+`odin-readme-shots.mjs` changes the server name to `odin-demo`, and
+`odin-seed.mjs` creates users and records, listens on port 45470 and sends DNS
+traffic.
+
+The browser tests drive Chrome through the CDP helper in `test/ui/cdp.mjs`.
+Its MIT license is included alongside it.
 
 ## Requirements
 
@@ -824,6 +847,17 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.11.1
+
+#### Fixed
+
+- The confirmation dialogs of delete actions focus **Cancel**, so pressing Enter does not delete (AES-81).
+
+#### Changed
+
+- The user interface library, Athena UI, is updated from 2.13.0 to 2.14.0 (through 2.13.1). Nothing you see changes: the new library parts are not used yet.
+- No upgrade steps: no setting or data changes.
 
 ### 2.11.0
 
