@@ -4,7 +4,7 @@ A small, dependency-free UI framework written as ES modules. It ships the buildi
 charts, dialogs, menus, a router and themes, a dashboard of widgets, a Kanban board, a code editor and more. Use single components from their own
 entry points, or let one `init()` call generate the page layout (header, menu, content wrapper, footer) with its theme.
 
-Current version: **2.13.0**
+Current version: **2.13.1**
 
 [Quick start](#usage) · [API](#api) · [Components](#charts) · [Themes](#themes) · [Tests](#tests) · [Release notes](#releases)
 
@@ -358,7 +358,7 @@ Options: `size` ("small" 360 px, "medium" 480 px, "large" 720 px, "full") and `c
 `showDialog` returns a promise that also carries the open dialog: `const dialog = showDialog({ size: "large", ... }); dialog.element; dialog.close(value);`.
 The dialog is shown by a CSS class, not by an inline style, so a strict Content-Security-Policy works.
 
-**Form dialog** and **confirmation**:
+**Form dialog** and **confirmation** (with `danger: true` Cancel has the first focus, so Enter cancels; with `typeToConfirm` the text field has it):
 
 ```js
 const saved = await showFormDialog({
@@ -1021,6 +1021,10 @@ tests/                      unit tests (Node) and browser tests (headless Chrome
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details
 
 ## Releases
+
+ ### 2.13.1
+
+  - **Fixed (security hardening): Enter no longer confirms a dangerous action.** `showConfirm` and `confirmDialog` with `danger: true` now give the first focus to **Cancel**, so a stray Enter cancels instead of deleting. With `typeToConfirm` the text field keeps the first focus, a mismatch leaves the dialog open, and the exact text confirms. Dialogs without `danger` are unchanged (the confirm button has the first focus). Escape and Cancel resolve `false` and return the focus to the opener. No API change. **Check this if your tests press Enter on a danger dialog:** Enter now cancels. A confirmation is a UX safeguard only: the server must still authorize the action. (ATH-58)
 
  ### 2.13.0
 

@@ -107,7 +107,8 @@ export function confirmDialog(message, options = {}) {
  * @param {string|Node|Array} options.message
  * @param {string} [options.confirmText]
  * @param {string} [options.cancelText]
- * @param {boolean} [options.danger=false] red confirm button
+ * @param {boolean} [options.danger=false] red confirm button; Cancel then has the first focus, so Enter on the just
+ *        opened dialog cancels (with `typeToConfirm` the focus is in the text field)
  * @param {string} [options.typeToConfirm] the person has to type exactly this text before the dialog confirms
  *        (for things that cannot be undone: the name of what is deleted)
  * @param {"small"|"medium"|"large"|"full"} [options.size]
@@ -126,8 +127,9 @@ export function showConfirm({ title, message, confirmText = translate("ok"), can
         content,
         size,
         buttons: [
-            { text: cancelText, value: false, variant: "secondary" },
-            { text: confirmText, value: true, variant: danger ? "danger" : "primary", autofocus: !typeToConfirm }
+            // The first focus: the text field when something has to be typed, else Cancel for a dangerous action (a stray Enter must not destroy), else the confirm button
+            { text: cancelText, value: false, variant: "secondary", autofocus: danger && !typeToConfirm },
+            { text: confirmText, value: true, variant: danger ? "danger" : "primary", autofocus: !danger && !typeToConfirm }
         ],
         beforeClose: value => {
             if (value !== true || !typeToConfirm || input.value === typeToConfirm) return true;

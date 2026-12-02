@@ -48,7 +48,8 @@ export function confirmDialog(message: any, options?: {}): Promise<boolean> & {
  * @param {string|Node|Array} options.message
  * @param {string} [options.confirmText]
  * @param {string} [options.cancelText]
- * @param {boolean} [options.danger=false] red confirm button
+ * @param {boolean} [options.danger=false] red confirm button; Cancel then has the first focus, so Enter on the just
+ *        opened dialog cancels (with `typeToConfirm` the focus is in the text field)
  * @param {string} [options.typeToConfirm] the person has to type exactly this text before the dialog confirms
  *        (for things that cannot be undone: the name of what is deleted)
  * @param {"small"|"medium"|"large"|"full"} [options.size]
