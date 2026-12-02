@@ -31,6 +31,22 @@ Start with the tokens, they cover most of what people want to change.
 | `--athena-success-fg` | `#fff` |
 | `--athena-warning-fg` | `#fff` |
 | `--athena-danger-fg` | `#fff` |
+| `--athena-tone-1` | `#d9ecfb` |
+| `--athena-tone-1-fg` | `#0f4a7a` |
+| `--athena-tone-2` | `#d0f0ee` |
+| `--athena-tone-2-fg` | `#0b5450` |
+| `--athena-tone-3` | `#d5f0de` |
+| `--athena-tone-3-fg` | `#14602f` |
+| `--athena-tone-4` | `#fdeec2` |
+| `--athena-tone-4-fg` | `#7a4b00` |
+| `--athena-tone-5` | `#fde0cc` |
+| `--athena-tone-5-fg` | `#8a3a00` |
+| `--athena-tone-6` | `#fbd5d5` |
+| `--athena-tone-6-fg` | `#9b1c1c` |
+| `--athena-tone-7` | `#e5defa` |
+| `--athena-tone-7-fg` | `#4b2f9a` |
+| `--athena-tone-8` | `#e3e6ea` |
+| `--athena-tone-8-fg` | `#3b434b` |
 | `--athena-shadow` | `0 4px 14px rgb(0 0 0 / 18%)` |
 | `--athena-tok-comment` | `#5a6270` |
 | `--athena-tok-string` | `#0b6e3a` |
@@ -136,3 +152,14 @@ Dark colours: set `data-mode="dark"` on `<html>` (or let `createThemeManager` do
 | The editor | `.athena-code` `.code-completion` `.code-completion-detail` `.code-completions` `.code-editor` `.code-editor-highlight` `.code-editor-input` `.code-editor-scroll` `.code-editor-status` `.code-find` `.code-find-button` `.code-find-count` `.code-find-input` `.code-find-row` `.code-line` `.code-wrap` `.has-folding` `.has-line-numbers` `.has-locked-text` `.has-marker` `.is-active` `.is-current` `.is-locked-line` `.is-plain` `.is-readonly` `.marker-error` `.marker-info` `.marker-warning` | `--athena-accent` `--athena-accent-fg` `--athena-bg` `--athena-border` `--athena-border-width` `--athena-danger` `--athena-fg` `--athena-focus` `--athena-focus-width` `--athena-info` `--athena-line` `--athena-muted` `--athena-radius` `--athena-shadow` `--athena-surface` `--athena-surface-alt` `--athena-warning` `--code-completion-left` `--code-completion-top` `--code-editor-max-height` `--code-editor-min-height` `--code-fold` `--code-gutter` |
 | The diff view | `.code-diff` `.code-diff-body` `.code-diff-cell` `.code-diff-code` `.code-diff-empty` `.code-diff-header` `.code-diff-mark` `.code-diff-number` `.code-diff-row` `.code-diff-skip` `.code-diff-stat` `.code-line` `.is-added` `.is-empty` `.is-removed` `.is-skip` `.is-split` | `--athena-accent` `--athena-border-width` `--athena-danger` `--athena-line` `--athena-muted` `--athena-radius` `--athena-success` `--athena-surface` |
 | JSON tree: a collapsible view of any JSON value (native details / summary) | `.athena-json-tree` `.athena-jt-actions` `.athena-jt-bar` `.athena-jt-boolean` `.athena-jt-brace` `.athena-jt-btn` `.athena-jt-children` `.athena-jt-hit` `.athena-jt-key` `.athena-jt-more` `.athena-jt-null` `.athena-jt-number` `.athena-jt-row` `.athena-jt-string` `.athena-jt-tree` | `--athena-accent` `--athena-accent-fg` `--athena-border-width` `--athena-fg` `--athena-focus` `--athena-focus-width` `--athena-hover` `--athena-line` `--athena-muted` `--athena-radius` `--athena-space-2` `--athena-surface` `--athena-tok-keyword` `--athena-tok-literal` `--athena-tok-number` `--athena-tok-property` `--athena-tok-string` |
+| Badge tones: eight colour pairs the application gives its own meaning (the text says it, not the colour) | `.badge-tone-1` `.badge-tone-2` `.badge-tone-3` `.badge-tone-4` `.badge-tone-5` `.badge-tone-6` `.badge-tone-7` `.badge-tone-8` | `--athena-tone-1` `--athena-tone-1-fg` `--athena-tone-2` `--athena-tone-2-fg` `--athena-tone-3` `--athena-tone-3-fg` `--athena-tone-4` `--athena-tone-4-fg` `--athena-tone-5` `--athena-tone-5-fg` `--athena-tone-6` `--athena-tone-6-fg` `--athena-tone-7` `--athena-tone-7-fg` `--athena-tone-8` `--athena-tone-8-fg` |
+| Stat as a link | `.stat-link` | `--athena-accent` `--athena-focus` `--athena-focus-width` `--athena-shadow` |
+| Chips outside the multi-select: flat, with an optional count, a toggle state and a remove button | `.chip-count` `.chip-flat` `.chip-main` `.chip-remove` | `--athena-accent` `--athena-border-width` `--athena-fg` `--athena-focus` `--athena-focus-width` `--athena-hover` `--athena-line` `--athena-space-1` `--athena-surface-alt` |
+| "On" is shown by more than the colour: a tick, a heavier text and a ring | `.chip-flat` `.chip-main` `.chip-tone-1` `.chip-tone-2` `.chip-tone-3` `.chip-tone-4` `.chip-tone-5` `.chip-tone-6` `.chip-tone-7` `.chip-tone-8` `.is-pressed` | `--athena-accent` `--athena-accent-fg` `--athena-fg` `--athena-tone-1` `--athena-tone-1-fg` `--athena-tone-2` `--athena-tone-2-fg` `--athena-tone-3` `--athena-tone-3-fg` `--athena-tone-4` `--athena-tone-4-fg` `--athena-tone-5` `--athena-tone-5-fg` `--athena-tone-6` `--athena-tone-6-fg` `--athena-tone-7` `--athena-tone-7-fg` `--athena-tone-8` `--athena-tone-8-fg` |
+| Toolbar | `.athena-toolbar` `.athena-toolbar-end` `.athena-toolbar-start` | `--athena-space-2` `--athena-space-3` |
+| Split: a list and its detail | `.athena-split` `.athena-split-detail` `.athena-split-list` `.is-stacked` | `--athena-space-3` `--split-detail` `--split-list` |
+| Copy button and a row for a value to copy | `.copy-button` `.secret-label` `.secret-row` `.secret-value` | `--athena-line` `--athena-radius` `--athena-space-2` `--athena-surface-alt` |
+| Collapsible sidebar (wide screens only; a phone has the menu button) | `.sidebar-collapse` `.sidebar-collapsed` `.sidebar-icon` `.sidebar-link` `.sidebar-parent` `.sidebar-sublist` `.sidebar-text` | `--athena-accent` `--athena-border-width` `--athena-fg` `--athena-focus` `--athena-focus-width` `--athena-hover` `--athena-line` `--athena-muted` `--athena-radius` `--athena-space-1` |
+| A table that scrolls sideways in its own frame (option scroll): a shadow shows on the side where more is hidden | `.athena-table-scrollable` | `--athena-accent` `--athena-bg` `--athena-border-width` `--athena-focus` `--athena-focus-width` `--athena-line` `--athena-radius` |
+| Chart legend next to the drawing (option legend: "html") | `.chart-legend-button` `.chart-legend-list` `.chart-legend-swatch` `.chart-swatch` `.s1` `.s2` `.s3` `.s4` `.s5` `.s6` `.s7` `.s8` | `--athena-accent` `--athena-fg` `--athena-focus` `--athena-focus-width` `--athena-hover` `--athena-radius-control` `--athena-space-1` `--athena-space-2` `--athena-space-3` `--series-1` `--series-2` `--series-3` `--series-4` `--series-5` `--series-6` `--series-7` `--series-8` |
+| a hidden series: the text is struck through, so it is not only the swatch that tells | `.chart-legend-button` `.chart-legend-swatch` `.chip-flat` `.chip-main` `.chip-remove` `.is-off` | `--athena-muted` |

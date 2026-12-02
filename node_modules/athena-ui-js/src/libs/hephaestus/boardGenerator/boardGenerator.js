@@ -8,6 +8,11 @@ import { asHandle, el, resolveElement, uid } from "../../core/dom.js";
 import { translate } from "../../core/i18n.js";
 import { clamp, columnAt, focusStep, indexAt, scrollSpeed, stepOf } from "../../core/boardLayout.js";
 
+// The same rule as prefersReducedMotion() of the motion entry (data-motion on <html>, else the system), written here so the board does not load the whole motion module
+const reducedMotion = () => {
+    const chosen = globalThis.document?.documentElement.dataset.motion;
+    return chosen === "reduce" || (chosen !== "full" && Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
+};
 const SAFE_ID = /^[\w.:-]{1,100}$/;
 const MAX_COLUMNS = 50;
 const INTERACTIVE = "a[href], button, input, select, textarea, summary, label, [contenteditable], [data-board-no-drag]";
@@ -421,7 +426,16 @@ export function createBoard(options = {}) {
         if (!collapsed.has(id)) {
             index = indexAt(others.map(other => cards.get(other).node.getBoundingClientRect()), drag.y);
             const before = index < others.length ? cards.get(others[index]).node : part.empty;
-            if (drag.placeholder.nextSibling !== before || drag.placeholder.parentNode !== part.body) part.body.insertBefore(drag.placeholder, before);
+            if (drag.placeholder.nextSibling !== before || drag.placeholder.parentNode !== part.body) {
+                // The placeholder slides from where it was to where it is now (the cards around it still jump; they are what the pointer is measured against)
+                const was = drag.placeholder.isConnected && !reducedMotion() ? drag.placeholder.getBoundingClientRect() : null;
+                part.body.insertBefore(drag.placeholder, before);
+                if (was) {
+                    const now = drag.placeholder.getBoundingClientRect();
+                    const dx = was.left - now.left; const dy = was.top - now.top;
+                    if ((Math.abs(dx) > 1 || Math.abs(dy) > 1) && typeof drag.placeholder.animate === "function") drag.placeholder.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { duration: 140, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+                }
+            }
             part.empty.hidden = true;
         } else drag.placeholder.remove();
         drag.target = { column: ci, index };

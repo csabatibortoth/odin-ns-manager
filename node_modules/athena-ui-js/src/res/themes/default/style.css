@@ -3634,3 +3634,428 @@ dialog.dialog[open]::backdrop {
 .athena-jt-hit { background: var(--athena-accent); color: var(--athena-accent-fg); border-radius: 2px; }
 
 }
+
+/* ---- ATH-60..69: tones, chips, toolbar, split, copy and secret rows, a collapsible sidebar, a scrolling table, an HTML chart legend ---- */
+
+/* Badge tones: eight colour pairs the application gives its own meaning (the text says it, not the colour) */
+.badge-tone-1 {
+    background-color: var(--athena-tone-1);
+    color: var(--athena-tone-1-fg);
+    border-color: transparent;
+}
+
+.badge-tone-2 {
+    background-color: var(--athena-tone-2);
+    color: var(--athena-tone-2-fg);
+    border-color: transparent;
+}
+
+.badge-tone-3 {
+    background-color: var(--athena-tone-3);
+    color: var(--athena-tone-3-fg);
+    border-color: transparent;
+}
+
+.badge-tone-4 {
+    background-color: var(--athena-tone-4);
+    color: var(--athena-tone-4-fg);
+    border-color: transparent;
+}
+
+.badge-tone-5 {
+    background-color: var(--athena-tone-5);
+    color: var(--athena-tone-5-fg);
+    border-color: transparent;
+}
+
+.badge-tone-6 {
+    background-color: var(--athena-tone-6);
+    color: var(--athena-tone-6-fg);
+    border-color: transparent;
+}
+
+.badge-tone-7 {
+    background-color: var(--athena-tone-7);
+    color: var(--athena-tone-7-fg);
+    border-color: transparent;
+}
+
+.badge-tone-8 {
+    background-color: var(--athena-tone-8);
+    color: var(--athena-tone-8-fg);
+    border-color: transparent;
+}
+
+/* Stat as a link */
+
+a.stat-link {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+}
+
+.stat-link:hover {
+    box-shadow: var(--athena-shadow);
+}
+
+.stat-link:focus-visible {
+    outline: var(--athena-focus-width) solid var(--athena-focus, var(--athena-accent));
+    outline-offset: 2px;
+}
+
+/* Chips outside the multi-select: flat, with an optional count, a toggle state and a remove button */
+
+.chip-flat {
+    padding: 0;
+    background-color: var(--athena-surface-alt);
+    color: var(--athena-fg);
+    border: var(--athena-border-width) solid var(--athena-line);
+}
+
+.chip-flat .chip-main {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--athena-space-1);
+    padding: 2px 10px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: inherit;
+    font: inherit;
+}
+
+.chip-flat button.chip-main {
+    cursor: pointer;
+}
+
+.chip-flat button.chip-main:hover {
+    background-color: var(--athena-hover);
+}
+
+.chip-flat .chip-main:focus-visible,
+.chip-flat .chip-remove:focus-visible {
+    outline: var(--athena-focus-width) solid var(--athena-focus, var(--athena-accent));
+    outline-offset: 1px;
+}
+
+.chip-count {
+    font-weight: 700;
+}
+
+.chip-count[hidden] {
+    display: none;
+}
+
+.chip-flat .chip-remove {
+    padding: 0 8px 0 2px;
+    align-self: stretch;
+    border-radius: 0 999px 999px 0;
+}
+
+/* "On" is shown by more than the colour: a tick, a heavier text and a ring */
+.chip-flat.is-pressed {
+    background-color: var(--athena-accent);
+    color: var(--athena-accent-fg);
+    border-color: transparent;
+    font-weight: 600;
+}
+
+.chip-flat.is-pressed .chip-main::before {
+    content: "\2713";
+}
+
+.chip-flat.chip-tone-1.is-pressed, .chip-flat.chip-tone-2.is-pressed, .chip-flat.chip-tone-3.is-pressed, .chip-flat.chip-tone-4.is-pressed,
+.chip-flat.chip-tone-5.is-pressed, .chip-flat.chip-tone-6.is-pressed, .chip-flat.chip-tone-7.is-pressed, .chip-flat.chip-tone-8.is-pressed {
+    box-shadow: 0 0 0 2px var(--athena-fg);
+}
+
+.chip-tone-1 {
+    background-color: var(--athena-tone-1);
+    color: var(--athena-tone-1-fg);
+    border-color: transparent;
+}
+
+.chip-tone-2 {
+    background-color: var(--athena-tone-2);
+    color: var(--athena-tone-2-fg);
+    border-color: transparent;
+}
+
+.chip-tone-3 {
+    background-color: var(--athena-tone-3);
+    color: var(--athena-tone-3-fg);
+    border-color: transparent;
+}
+
+.chip-tone-4 {
+    background-color: var(--athena-tone-4);
+    color: var(--athena-tone-4-fg);
+    border-color: transparent;
+}
+
+.chip-tone-5 {
+    background-color: var(--athena-tone-5);
+    color: var(--athena-tone-5-fg);
+    border-color: transparent;
+}
+
+.chip-tone-6 {
+    background-color: var(--athena-tone-6);
+    color: var(--athena-tone-6-fg);
+    border-color: transparent;
+}
+
+.chip-tone-7 {
+    background-color: var(--athena-tone-7);
+    color: var(--athena-tone-7-fg);
+    border-color: transparent;
+}
+
+.chip-tone-8 {
+    background-color: var(--athena-tone-8);
+    color: var(--athena-tone-8-fg);
+    border-color: transparent;
+}
+
+/* Toolbar */
+
+.athena-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--athena-space-2) var(--athena-space-3);
+    margin-bottom: var(--athena-space-3);
+}
+
+.athena-toolbar-start,
+.athena-toolbar-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--athena-space-2);
+    min-width: 0;
+}
+
+.athena-toolbar-end {
+    margin-inline-start: auto;
+}
+
+.athena-toolbar-end:empty {
+    display: none;
+}
+
+/* Split: a list and its detail */
+
+.athena-split {
+    display: grid;
+    grid-template-columns: var(--split-list, minmax(0, 1fr)) var(--split-detail, minmax(0, 1.3fr));
+    gap: var(--athena-space-3);
+    align-items: start;
+}
+
+.athena-split.is-stacked {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.athena-split-list,
+.athena-split-detail {
+    min-width: 0;
+}
+
+/* Copy button and a row for a value to copy */
+
+.copy-button {
+    min-width: 5rem;
+}
+
+.secret-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--athena-space-2);
+}
+
+.secret-label {
+    font-weight: 600;
+}
+
+.secret-value {
+    flex: 1 1 14rem;
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px dashed var(--athena-line);
+    border-radius: var(--athena-radius);
+    background-color: var(--athena-surface-alt);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+
+/* Collapsible sidebar (wide screens only; a phone has the menu button) */
+
+.sidebar-collapse {
+    display: none;
+}
+
+@media (min-width: 769px) {
+    .sidebar-collapse {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        margin: 0 0 var(--athena-space-1) auto;
+        padding: 0;
+        border: var(--athena-border-width) solid var(--athena-line);
+        border-radius: var(--athena-radius);
+        background: none;
+        color: var(--athena-muted);
+        font: inherit;
+        cursor: pointer;
+    }
+
+    .sidebar-collapse:hover {
+        background-color: var(--athena-hover);
+        color: var(--athena-fg);
+    }
+
+    .sidebar-collapse:focus-visible {
+        outline: var(--athena-focus-width) solid var(--athena-focus, var(--athena-accent));
+        outline-offset: 1px;
+    }
+
+    .sidebar-collapsed {
+        width: 3.75rem;
+        min-width: 0;
+        flex-basis: 3.75rem;
+    }
+
+    .sidebar-collapsed .sidebar-collapse {
+        margin-inline: auto;
+    }
+
+    .sidebar-collapsed .sidebar-link {
+        position: relative;
+        justify-content: center;
+        padding-inline: var(--athena-space-1);
+    }
+
+    /* the text stays for screen readers; only a count or badge in the link stays drawn */
+    .sidebar-collapsed .sidebar-link > .sidebar-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .sidebar-collapsed .sidebar-icon {
+        font-size: 1.15em;
+    }
+
+    .sidebar-collapsed .sidebar-link > :not(.sidebar-icon):not(.sidebar-text) {
+        position: absolute;
+        top: 0;
+        right: 0;
+        margin: 0;
+    }
+
+    .sidebar-collapsed .sidebar-sublist,
+    .sidebar-collapsed .sidebar-parent {
+        display: none;
+    }
+}
+
+@media (pointer: coarse) {
+    .sidebar-collapse {
+        width: 44px;
+        height: 44px;
+    }
+}
+
+/* A table that scrolls sideways in its own frame (option scroll): a shadow shows on the side where more is hidden */
+
+.athena-table-scrollable {
+    border: var(--athena-border-width) solid var(--athena-line);
+    border-radius: var(--athena-radius);
+    background:
+        linear-gradient(to right, var(--athena-bg) 30%, transparent) left center / 28px 100% no-repeat local,
+        linear-gradient(to left, var(--athena-bg) 30%, transparent) right center / 28px 100% no-repeat local,
+        radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 28%), transparent) left center / 10px 100% no-repeat scroll,
+        radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 28%), transparent) right center / 10px 100% no-repeat scroll;
+    background-color: var(--athena-bg);
+}
+
+.athena-table-scrollable:focus-visible {
+    outline: var(--athena-focus-width) solid var(--athena-focus, var(--athena-accent));
+    outline-offset: 1px;
+}
+
+/* Chart legend next to the drawing (option legend: "html") */
+
+.chart-legend-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--athena-space-1) var(--athena-space-3);
+    margin: var(--athena-space-2) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.chart-legend-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--athena-space-2);
+    padding: 2px 4px;
+    border: 0;
+    border-radius: var(--athena-radius-control, 4px);
+    background: none;
+    color: var(--athena-fg);
+    font: inherit;
+    cursor: pointer;
+}
+
+.chart-legend-button:hover {
+    background-color: var(--athena-hover);
+}
+
+.chart-legend-button:focus-visible {
+    outline: var(--athena-focus-width) solid var(--athena-focus, var(--athena-accent));
+    outline-offset: 1px;
+}
+
+.chart-legend-swatch .s1 { color: var(--series-1, #4e79a7); }
+.chart-legend-swatch .s2 { color: var(--series-2, #f28e2b); }
+.chart-legend-swatch .s3 { color: var(--series-3, #e15759); }
+.chart-legend-swatch .s4 { color: var(--series-4, #76b7b2); }
+.chart-legend-swatch .s5 { color: var(--series-5, #59a14f); }
+.chart-legend-swatch .s6 { color: var(--series-6, #edc948); }
+.chart-legend-swatch .s7 { color: var(--series-7, #b07aa1); }
+.chart-legend-swatch .s8 { color: var(--series-8, #ff9da7); }
+.chart-legend-swatch .chart-swatch {
+    fill: currentColor;
+}
+
+/* a hidden series: the text is struck through, so it is not only the swatch that tells */
+.chart-legend-button.is-off {
+    color: var(--athena-muted);
+    text-decoration: line-through;
+}
+
+.chart-legend-button.is-off .chart-legend-swatch {
+    opacity: 0.35;
+}
+
+@media (pointer: coarse) {
+    .chip-flat .chip-main,
+    .chip-flat .chip-remove,
+    .chart-legend-button {
+        min-height: 44px;
+    }
+
+    .chip-flat .chip-remove {
+        min-width: 44px;
+    }
+}

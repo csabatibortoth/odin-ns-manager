@@ -29,6 +29,11 @@
     --athena-warning: #9a6700;
     --athena-info: #2471a3;
     --athena-info-fg: #fff; --athena-success-fg: #fff; --athena-warning-fg: #fff; --athena-danger-fg: #fff;
+    /* tones: eight colour pairs for labels an application names itself (status, priority, kind); text on background is 4.5:1 or more (a test checks it) */
+    --athena-tone-1: #d9ecfb; --athena-tone-1-fg: #0f4a7a; --athena-tone-2: #d0f0ee; --athena-tone-2-fg: #0b5450;
+    --athena-tone-3: #d5f0de; --athena-tone-3-fg: #14602f; --athena-tone-4: #fdeec2; --athena-tone-4-fg: #7a4b00;
+    --athena-tone-5: #fde0cc; --athena-tone-5-fg: #8a3a00; --athena-tone-6: #fbd5d5; --athena-tone-6-fg: #9b1c1c;
+    --athena-tone-7: #e5defa; --athena-tone-7-fg: #4b2f9a; --athena-tone-8: #e3e6ea; --athena-tone-8-fg: #3b434b;
     --athena-shadow: 0 4px 14px rgb(0 0 0 / 18%);
     /* code highlighting: at least 4.5:1 on --athena-surface-alt (a test checks it) */
     --athena-tok-comment: #5a6270;
@@ -115,6 +120,10 @@
     --athena-warning: #e0b04a;
     --athena-info: #5b9bd5;
     --athena-info-fg: #0b1118; --athena-success-fg: #0b1118; --athena-warning-fg: #0b1118; --athena-danger-fg: #0b1118;
+    --athena-tone-1: #17314a; --athena-tone-1-fg: #a8d1f5; --athena-tone-2: #123a38; --athena-tone-2-fg: #9be0da;
+    --athena-tone-3: #153a24; --athena-tone-3-fg: #9fe0b8; --athena-tone-4: #4a3512; --athena-tone-4-fg: #f3c47a;
+    --athena-tone-5: #4d2410; --athena-tone-5-fg: #ffb98a; --athena-tone-6: #55191c; --athena-tone-6-fg: #ff9d9d;
+    --athena-tone-7: #36295f; --athena-tone-7-fg: #cdb8ff; --athena-tone-8: #2c3239; --athena-tone-8-fg: #c9d0d8;
     --athena-shadow: 0 4px 14px rgb(0 0 0 / 55%);
     --athena-tok-comment: #8b95a5;
     --athena-tok-string: #8fd39c;
@@ -156,6 +165,10 @@
         --athena-warning: #e0b04a;
         --athena-info: #5b9bd5;
         --athena-info-fg: #0b1118; --athena-success-fg: #0b1118; --athena-warning-fg: #0b1118; --athena-danger-fg: #0b1118;
+        --athena-tone-1: #17314a; --athena-tone-1-fg: #a8d1f5; --athena-tone-2: #123a38; --athena-tone-2-fg: #9be0da;
+        --athena-tone-3: #153a24; --athena-tone-3-fg: #9fe0b8; --athena-tone-4: #4a3512; --athena-tone-4-fg: #f3c47a;
+        --athena-tone-5: #4d2410; --athena-tone-5-fg: #ffb98a; --athena-tone-6: #55191c; --athena-tone-6-fg: #ff9d9d;
+        --athena-tone-7: #36295f; --athena-tone-7-fg: #cdb8ff; --athena-tone-8: #2c3239; --athena-tone-8-fg: #c9d0d8;
         --athena-shadow: 0 4px 14px rgb(0 0 0 / 55%);
         --athena-tok-comment: #8b95a5;
         --athena-tok-string: #8fd39c;

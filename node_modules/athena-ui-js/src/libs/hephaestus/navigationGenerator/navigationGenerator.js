@@ -359,7 +359,12 @@ export function generateDropdown(options = {}) {
  * @param {{id: string, label: string, icon?: string, href?: string, children?: object[]}[]} options.items
  * @param {(item: object) => void} [options.onSelect]
  * @param {string} [options.active] id of the initially selected item
- * @returns {{element: HTMLElement, select: (id: string) => void, toggle: Function}}
+ * @param {boolean} [options.collapsible=false] on a screen wider than 768 px a button narrows the menu to its icons (and widens it again). The text of
+ *        a link stays in the page for screen readers and is its tooltip; a link without an `icon` shows the first letter of its label; a count
+ *        or badge inside a link stays visible. Items with `children` are not offered while it is narrow. On a phone the menu button is used instead.
+ * @param {string} [options.storageKey] keeps the choice in this browser (`localStorage`); without it the menu starts wide
+ * @param {boolean} [options.collapsed] starts narrow when nothing is kept
+ * @returns {{element: HTMLElement, select: (id: string) => void, toggle: Function, collapse: (collapsed?: boolean) => void}}
  */
 export function generateSidebar(options = {}) {
     const { onSelect } = options;
@@ -370,7 +375,8 @@ export function generateSidebar(options = {}) {
         const list = el("ul", { class: nested ? "sidebar-sublist" : "sidebar-list" });
         for (const item of items) {
             const li = el("li", { class: "sidebar-item" });
-            const content = [item.icon ? el("span", { class: "sidebar-icon", text: item.icon, attrs: { "aria-hidden": "true" } }) : "", el("span", { text: item.label })];
+            const icon = item.icon ?? (options.collapsible ? [...String(item.label ?? "")][0]?.toUpperCase() : "");
+            const content = [icon ? el("span", { class: "sidebar-icon", text: icon, attrs: { "aria-hidden": "true" } }) : "", el("span", { class: "sidebar-text", text: item.label })];
             if (item.children?.length) {
                 const sub = buildList(item.children, true);
                 sub.hidden = true;
@@ -407,6 +413,32 @@ export function generateSidebar(options = {}) {
     }
     toggleButton.addEventListener("click", () => toggle());
 
+    // Narrow to icons (a wide screen only: the CSS applies it above 768 px)
+    let collapseButton = null;
+    const remembered = () => { try { return options.storageKey ? localStorage.getItem(options.storageKey) : null; } catch { return null; } };
+    function collapse(next = !element.classList.contains("sidebar-collapsed"), { keep = true } = {}) {
+        if (!collapseButton) return;
+        element.classList.toggle("sidebar-collapsed", next);
+        const text = translate(next ? "sidebar.expand" : "sidebar.collapse");
+        collapseButton.setAttribute("aria-label", text);
+        collapseButton.title = text;
+        collapseButton.setAttribute("aria-expanded", String(!next));
+        collapseButton.firstElementChild.textContent = next ? "»" : "«";
+        for (const { link, item } of links.values()) {
+            if (next) link.title = item.label;
+            else link.removeAttribute("title");
+        }
+        if (keep && options.storageKey) {
+            try { if (next) localStorage.setItem(options.storageKey, "collapsed"); else localStorage.removeItem(options.storageKey); } catch { /* kept until the page closes */ }
+        }
+    }
+    if (options.collapsible) {
+        collapseButton = el("button", { class: "sidebar-collapse", attrs: { type: "button", "aria-controls": listId } }, el("span", { attrs: { "aria-hidden": "true" } }));
+        toggleButton.after(collapseButton);
+        collapse(remembered() ? remembered() === "collapsed" : Boolean(options.collapsed), { keep: false });
+        collapseButton.addEventListener("click", () => collapse());
+    }
+
     function select(id, fromUser = false) {
         const entry = links.get(id);
         if (!entry) return;
@@ -425,5 +457,5 @@ export function generateSidebar(options = {}) {
 
     mount(options.parent, element);
     if (options.active) select(options.active);
-    return asHandle({ element, select, toggle });
+    return asHandle({ element, select, toggle, collapse });
 }

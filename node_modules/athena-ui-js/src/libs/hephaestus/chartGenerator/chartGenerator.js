@@ -6,7 +6,7 @@
 // Dependency free SVG charts: bar, line, area, sparkline, pie and donut. Colours come from the theme (--series-1 ... --series-8,
 // see the stylesheet), nothing is styled inline, so a strict Content-Security-Policy works.
 
-import { resolveElement, uid } from "../../core/dom.js";
+import { el, resolveElement, uid } from "../../core/dom.js";
 import { prefersReducedMotion } from "../../core/motion.js";
 import { getLocale, translate } from "../../core/i18n.js";
 
@@ -197,6 +197,29 @@ function addLegend(svg, entries, width, height, ctx) {
         svg.append(group);
         x += 14 + name.length * 7 + 14;
     });
+}
+
+// The legend as a list of real buttons next to the chart (`legend: "html"`): it wraps on a narrow screen, its text is selectable and each button is at
+// least 44 px high on touch. Clicking one hides or shows its series, like the legend inside the drawing.
+function buildHtmlLegend(svg, entries, ctx) {
+    const list = el("ul", { class: "chart-legend-list", attrs: { "aria-label": translate("chart.legend") } });
+    for (const { name, props, series } of entries) {
+        const swatch = svgEl("svg", { width: 12, height: 12, viewBox: "0 0 12 12", "aria-hidden": "true", focusable: "false", class: "chart-legend-swatch" });
+        swatch.append(svgEl("rect", { x: 0, y: 0, width: 12, height: 12, rx: 2, class: `chart-swatch ${props.class ?? ""}`.trim(), ...(props.color ? { color: props.color } : {}) }));
+        const button = el("button", { class: "chart-legend-button", attrs: { type: "button", "data-legend": series ?? "", "aria-pressed": "true" } }, swatch, el("span", { text: name }));
+        if (series != null) {
+            button.addEventListener("click", () => {
+                const hide = button.getAttribute("aria-pressed") === "true";
+                button.setAttribute("aria-pressed", String(!hide));
+                button.classList.toggle("is-off", hide);
+                for (const node of svg.querySelectorAll(`[data-series="${series}"]`)) node.classList.toggle("chart-hidden", hide);
+                ctx.hooks?.legend?.(series, hide);
+                ctx.tooltip.hide();
+            });
+        }
+        list.append(el("li", { class: "chart-legend-entry" }, button));
+    }
+    return list;
 }
 
 // One tooltip per chart, drawn inside the SVG and moved with attributes (no inline style). Shows on hover and on keyboard focus.
@@ -647,7 +670,9 @@ function buildDataTable({ labels, series, times, title, type, format = formatNum
  *        Colours come from the theme (--series-1 ... --series-8); `color` is an override for one series.
  * @param {number} [options.width=600] (a sparkline: 120)
  * @param {number} [options.height=360] (a sparkline: 32)
- * @param {boolean} [options.legend] default: shown for several series, and for pie / donut. Clicking an entry hides / shows its series.
+ * @param {boolean|"html"} [options.legend] default: shown for several series, and for pie / donut. Clicking an entry hides / shows its series.
+ *        `"html"` puts the legend next to the drawing as a list of buttons (a `<ul class="chart-legend-list">` after the chart): it wraps on a narrow screen, its text
+ *        can be selected and each entry is at least 44 px high on touch; the drawing needs no room at the bottom for it.
  * @param {boolean} [options.table=false] adds a "Show as table" section with the values below the chart
  * @param {boolean} [options.zero=true] line charts: false lets the value axis start near the smallest value
  * @param {boolean} [options.zoom=false] line and area charts: drag over the plot to zoom into that range, double click (or the
@@ -714,10 +739,15 @@ export function generateChart(options = {}) {
             const active = old && old.contains(document.activeElement) ? document.activeElement : null;
             const focusables = active ? [...old.querySelectorAll("[tabindex]")] : [];
             const position = active ? focusables.indexOf(active) : -1;
+            const oldLegend = state.current?.legend;
+            const legendFocus = oldLegend?.contains(document.activeElement) ? [...oldLegend.querySelectorAll("button")].indexOf(document.activeElement) : -1;
             if (state.current) {
                 old.replaceWith(next.svg);
                 state.current.table?.remove();
-                if (next.table) next.svg.after(next.table);
+                oldLegend?.remove();
+                if (next.legend) next.svg.after(next.legend);
+                if (next.table) (next.legend ?? next.svg).after(next.table);
+                if (legendFocus >= 0) next.legend?.querySelectorAll("button")[legendFocus]?.focus();
                 if (move && !prefersReducedMotion()) state.finishMorph = morph(old, next.svg);
             }
             state.current = next;
@@ -737,6 +767,7 @@ export function generateChart(options = {}) {
             resizing?.disconnect();
             state.finishMorph?.();
             state.current.svg.remove();
+            state.current.legend?.remove();
             state.current.table?.remove();
         },
         zoom: (from, to) => hooks.zoom({ from, to }),
@@ -787,7 +818,8 @@ export function generateChart(options = {}) {
     if (!built) return null;
     state.current = built;
     host.append(built.svg);
-    if (built.table) built.svg.after(built.table);
+    if (built.legend) built.svg.after(built.legend);
+    if (built.table) (built.legend ?? built.svg).after(built.table);
     if (options.responsive && typeof ResizeObserver === "function") {
         // The chart is as wide as its parent (the height stays): redrawn once per frame when the parent changes its width
         let frame = 0;
@@ -832,21 +864,25 @@ function buildChart(options = {}, hooks, { animate = false } = {}) {
     // The tooltip is created first, so the shapes can use it, and moved to the end afterwards, so it is drawn on top.
     const tooltip = createTooltip(svg, width);
     const margin = { ...DEFAULT_MARGIN, ...(options.margin ?? {}) };
-    if (!sparkline && type !== "pie" && type !== "donut" && (options.legend ?? series.length > 1)) margin.bottom = Math.max(margin.bottom, LEGEND_BOTTOM);
+    const htmlLegend = options.legend === "html";
+    if (!sparkline && !htmlLegend && type !== "pie" && type !== "donut" && (options.legend ?? series.length > 1)) margin.bottom = Math.max(margin.bottom, LEGEND_BOTTOM);
     const format = typeof options.format === "function" ? options.format : formatNumber;
     const tickFormat = typeof options.tickFormat === "function" ? options.tickFormat : format;
     const formatTime = makeTimeFormatter(options.timeFormat);
     const ctx = { labels, series, width, height, times, options, tooltip, hooks, zoom: options.zoomRange ?? null, margin, format, tickFormat, formatTime };
     const pieLegend = draw(svg, ctx);
+    let legend = null;
     if (!sparkline && (options.legend ?? (Boolean(pieLegend) || series.length > 1))) {
-        addLegend(svg, pieLegend ?? series.map((s, i) => ({ name: s.name ?? `${translate("series")} ${i + 1}`, props: seriesProps(s, i), series: i })), width, height, ctx);
+        const entries = pieLegend ?? series.map((s, i) => ({ name: s.name ?? `${translate("series")} ${i + 1}`, props: seriesProps(s, i), series: i }));
+        if (htmlLegend) legend = buildHtmlLegend(svg, entries, ctx);
+        else addLegend(svg, entries, width, height, ctx);
     }
     svg.append(tooltip.group);
     for (const index of options.hiddenSeries ?? []) {
         for (const node of svg.querySelectorAll(`[data-series="${index}"]`)) node.classList.add("chart-hidden");
-        const entry = svg.querySelector(`.chart-legend-item[data-legend="${index}"]`);
+        const entry = svg.querySelector(`.chart-legend-item[data-legend="${index}"]`) ?? legend?.querySelector(`[data-legend="${index}"]`);
         entry?.setAttribute("aria-pressed", "false");
         entry?.classList.add("is-off");
     }
-    return { svg, table: options.table ? buildDataTable({ labels, series, times, title, type, format, formatTime }) : null };
+    return { svg, legend, table: options.table ? buildDataTable({ labels, series, times, title, type, format, formatTime }) : null };
 }

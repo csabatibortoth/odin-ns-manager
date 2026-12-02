@@ -133,7 +133,12 @@ export function generateDropdown(options?: {
  * @param {{id: string, label: string, icon?: string, href?: string, children?: object[]}[]} options.items
  * @param {(item: object) => void} [options.onSelect]
  * @param {string} [options.active] id of the initially selected item
- * @returns {{element: HTMLElement, select: (id: string) => void, toggle: Function}}
+ * @param {boolean} [options.collapsible=false] on a screen wider than 768 px a button narrows the menu to its icons (and widens it again). The text of
+ *        a link stays in the page for screen readers and is its tooltip; a link without an `icon` shows the first letter of its label; a count
+ *        or badge inside a link stays visible. Items with `children` are not offered while it is narrow. On a phone the menu button is used instead.
+ * @param {string} [options.storageKey] keeps the choice in this browser (`localStorage`); without it the menu starts wide
+ * @param {boolean} [options.collapsed] starts narrow when nothing is kept
+ * @returns {{element: HTMLElement, select: (id: string) => void, toggle: Function, collapse: (collapsed?: boolean) => void}}
  */
 export function generateSidebar(options?: {
     parent?: string | Element;
@@ -146,8 +151,12 @@ export function generateSidebar(options?: {
     }[];
     onSelect?: (item: object) => void;
     active?: string;
+    collapsible?: boolean;
+    storageKey?: string;
+    collapsed?: boolean;
 }): {
     element: HTMLElement;
     select: (id: string) => void;
     toggle: Function;
+    collapse: (collapsed?: boolean) => void;
 };

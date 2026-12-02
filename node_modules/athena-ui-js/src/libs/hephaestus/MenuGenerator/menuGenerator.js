@@ -219,16 +219,18 @@ export function generateMenu(options = {}) {
         list.replaceChildren();
         nodes.clear();
         for (const item of items) list.append(buildItem(item, 0, null, null));
-        // Arrow keys move along the top level, like a toolbar (Tab still reaches every item).
+        // Arrow keys move along the top level, like a toolbar; Home and End go to the first and the last item (Tab still reaches every item).
         list.onkeydown = event => {
             const [back, forward] = vertical() ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
-            if (event.key !== forward && event.key !== back) return;
+            if (event.key !== forward && event.key !== back && event.key !== "Home" && event.key !== "End") return;
             if (event.target.closest(".menu-sheet")) return;
             const tops = [...list.querySelectorAll(":scope > li > .menu-control:not(:disabled)")];
             const index = tops.indexOf(event.target);
             if (index < 0) return;
             event.preventDefault();
-            tops[(index + (event.key === forward ? 1 : -1) + tops.length) % tops.length].focus();
+            if (event.key === "Home") tops[0].focus();
+            else if (event.key === "End") tops.at(-1).focus();
+            else tops[(index + (event.key === forward ? 1 : -1) + tops.length) % tops.length].focus();
         };
         select(active);
     }
