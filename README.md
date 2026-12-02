@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.11.0** - see the [release notes](#release-notes).
+Current version: **2.11.1** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -847,6 +847,17 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.11.1
+
+#### Fixed
+
+- The confirmation dialogs of delete actions focus **Cancel**, so pressing Enter does not delete (AES-81).
+
+#### Changed
+
+- The user interface library, Athena UI, is updated from 2.13.0 to 2.14.0 (through 2.13.1). Nothing you see changes: the new library parts are not used yet.
+- No upgrade steps: no setting or data changes.
 
 ### 2.11.0
 
