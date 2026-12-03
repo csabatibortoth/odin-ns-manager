@@ -1,7 +1,7 @@
 // The pages of the user interface. Each one renders into the element it is given.
 
 import { generateGrid, generateTabs, generateField } from '../vendor/athena-ui/athena-ui.js';
-import { api, session, events, isAdmin, canWriteDns, canMonitor } from './api.js';
+import { api, session, events, isAdmin, canWriteDns, canEditZone, canMonitor } from './api.js';
 import {
     el, control, button, select, table, pager, badge, activeBadge, notice, showError,
     formDialog, inlineForm, confirmDialog, fieldError, formatDate, formatDuration, formatBytes,
@@ -227,13 +227,14 @@ export async function zones($page, zoneId) {
                     { title: 'TTL', class: 'num', cell: (zone) => zone.ttl },
                     { title: 'State', cell: (zone) => activeBadge(zone.active) },
                     { title: 'Changed', cell: (zone) => formatDate(zone.updatedAt) },
-                    ...(write
+                    // editing a zone: also by a grant of it; deleting: with edit of every zone (AES-21)
+                    ...(result.items.some((zone) => canEditZone(zone.id))
                         ? [{
                             title: '',
                             class: 'actions',
                             cell: (zone) => [
-                                button('Edit', () => zoneDialog(zone, load), 'small'),
-                                button('Delete', () => deleteZone(zone, load), 'small danger'),
+                                canEditZone(zone.id) ? button('Edit', () => zoneDialog(zone, load), 'small') : null,
+                                write ? button('Delete', () => deleteZone(zone, load), 'small danger') : null,
                             ],
                         }]
                         : []),
@@ -344,7 +345,7 @@ function recordValue(record) {
 async function zoneRecords($page, zoneId) {
     let zone = await api('GET', `/zones/${encodeURIComponent(zoneId)}`);
     const state = { page: 1, q: '', type: '', active: '' };
-    const write = canWriteDns();
+    const write = canEditZone(zone.id);
     const $summary = el('div', { class: 'summary' });
     const $list = el('div');
     const fact = (term, value) => el('span', {}, el('span', { text: `${term}: ` }), String(value));
@@ -688,7 +689,15 @@ export async function users($page) {
                     },
                     { title: 'Name', cell: (user) => user.displayName || '–' },
                     { title: 'E-mail', cell: (user) => user.email },
-                    { title: 'Role', cell: (user) => badge(user.role, user.role === 'admin' ? 'ok' : '') },
+                    {
+                        title: 'Role',
+                        cell: (user) => [
+                            badge(user.role, user.role === 'admin' ? 'ok' : ''),
+                            // an admin change cut short (AES-21): acts as a reader until saved again
+                            user.adminPending ? badge('admin change not finished', 'warn').attr('title', 'Acts as a reader. Edit and save the user to finish it: as admin, or with another role.') : null,
+                        ],
+                    },
+                    { title: 'Zones', cell: (user) => zoneAccessText(user) },
                     { title: 'State', cell: (user) => activeBadge(user.active) },
                     { title: 'Last sign-in', cell: (user) => formatDate(user.lastLoginAt) },
                     {
@@ -728,7 +737,7 @@ export async function users($page) {
                 state.q = q;
                 reload();
             }),
-            filter('Role', options([['', 'All'], ['admin', 'Admin'], ['user', 'User']]), (role) => {
+            filter('Role', options([['', 'All'], ...ROLE_OPTIONS]), (role) => {
                 state.role = role;
                 reload();
             }),
@@ -740,15 +749,28 @@ export async function users($page) {
         $list,
         el('p', {
             class: 'muted',
-            text: `Admins manage the users and the service. Zones, records and the blocking may be changed by: ${(session.info?.dnsWriteRoles || ['admin']).join(', ')}. The query log and the clients may be read by: ${(session.info?.monitoringRoles || ['admin']).join(', ')}.`,
+            text: `Admins manage the users and the service, and may do everything. The others see the zones they are given, under Zones: in every zone, or in single zones; a new user sees none. Changing needs one of the roles ${(session.info?.dnsWriteRoles || ['admin', 'editor']).join(', ')} besides "edit". The standalone records and the blocking need access to every zone. The query log and the clients may be read by: ${(session.info?.monitoringRoles || ['admin']).join(', ')}.`,
         })
     );
     await load();
 }
 
 const PASSWORD_HINT = '8 to 128 characters.';
+const ROLE_OPTIONS = [['reader', 'Reader'], ['editor', 'Editor'], ['admin', 'Admin']];
+const ZONE_RIGHTS = [['none', 'None'], ['read', 'Read'], ['edit', 'Edit']];
 
-function userDialog(user, done) {
+function zoneAccessText(user) {
+    if (user.role === 'admin') return 'all (admin)';
+    const all = { read: 'all: read', edit: 'all: edit' }[user.allZones];
+    const single = user.zones?.length ? `${user.zones.length} zone${user.zones.length === 1 ? '' : 's'}` : '';
+    return [all, single].filter(Boolean).join(', ') || 'none';
+}
+
+async function userDialog(user, done) {
+    // the zones to grant (AES-21): the first 100 by name, enough for a home network
+    const zones = (await api('GET', '/zones', { query: { limit: 100, sort: 'name' } })).items;
+    const granted = new Map((user?.zones || []).map((grant) => [String(grant.zone), grant.rights]));
+    const own = user?.id === session.user.id;
     formDialog({
         title: user ? `Edit user ${user.username}` : 'Add user',
         fields: [
@@ -759,10 +781,29 @@ function userDialog(user, done) {
             { name: 'email', label: 'E-mail', type: 'email', value: user?.email, required: true },
             { name: 'displayName', label: 'Display name', value: user?.displayName, blank: 'empty', maxlength: 100 },
             ...(user ? [] : [{ name: 'password', label: 'Password', type: 'password', required: true, hint: PASSWORD_HINT, autocomplete: 'new-password' }]),
-            { name: 'role', label: 'Role', type: 'select', options: options([['user', 'User'], ['admin', 'Admin']]), value: user?.role || 'user' },
+            {
+                name: 'role', label: 'Role', type: 'select', options: options(ROLE_OPTIONS), value: user?.role || 'reader',
+                // nobody changes their own role (the server refuses it)
+                disabled: own,
+                hint: own ? 'Your own role can only be changed by another admin.' : 'Admin: everything. Editor: may change the zones it is given. Reader: may read them.',
+            },
+            {
+                name: 'allZones', label: 'Every zone', type: 'select', options: options(ZONE_RIGHTS), value: user?.allZones || 'none',
+                show: (raw) => (raw.role ?? user?.role) !== 'admin',
+                hint: 'What the user may do in every zone. Also needed for the standalone records and the blocking.',
+            },
+            ...zones.map((zone) => ({
+                name: `grant_${zone.id}`, label: `Zone ${zone.name}`, type: 'select', options: options(ZONE_RIGHTS), value: granted.get(zone.id) || 'none', send: false,
+                show: (raw) => (raw.role ?? user?.role) !== 'admin' && raw.allZones !== 'edit',
+            })),
             { name: 'active', label: 'Active: may sign in', type: 'checkbox', value: user ? user.active : true },
         ],
-        onSubmit: async (values) => {
+        onSubmit: async (values, raw) => {
+            if (values.role !== 'admin' && (raw.role ?? user?.role) !== 'admin') {
+                values.zones = zones
+                    .filter((zone) => ['read', 'edit'].includes(raw[`grant_${zone.id}`]))
+                    .map((zone) => ({ zone: zone.id, rights: raw[`grant_${zone.id}`] }));
+            }
             if (user) {
                 const saved = await api('PATCH', `/users/${user.id}`, { body: values });
                 notice('ok', `User ${saved.username} is saved`);

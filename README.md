@@ -67,7 +67,9 @@ and ports), never against a server in use: `odin-e2e.mjs` creates and deletes a
 zone, `odin-shots.mjs` adds example zone data to an empty database,
 `odin-readme-shots.mjs` changes the server name to `odin-demo`, and
 `odin-seed.mjs` creates users and records, listens on port 45470 and sends DNS
-traffic.
+traffic. `odin-access-e2e.mjs <port> <admin password>` checks what the interface offers to a limited editor, a
+reader without zones and a reader of every zone, against an instance with signing in on; it creates and deletes
+two zones and three users.
 
 The browser tests drive Chrome through the CDP helper in `test/ui/cdp.mjs`.
 Its MIT license is included alongside it.
@@ -805,6 +807,20 @@ The manager adds these, for the service itself:
 | POST | `/service/zones/reload` | admin | Reads the zones from the database now |
 | POST | `/service/cache/clear` | admin | Empties the cache of upstream answers |
 | GET | `/service/logs?target=&date=&lines=` | admin | The end of a log file: `log`, `error` or `security`, of a day written as `YYYY-MM-DD` |
+
+## Users and what they may do
+
+Service > Users (admins) manages who may sign in. There are three roles: **admin** (everything, also the users
+and the service), **editor** and **reader**. Which zones an editor may change and a reader may read is set on the
+user: under *Every zone* (none, read or edit) and per zone. A new user sees no zone until it is given; the
+standalone records and the blocking need access to every zone. A zone a user may not read is not in their lists.
+The server checks all of it, on every request; the interface only leaves out what the user may not do.
+
+Users of an older version keep what they had: `user` became `reader` with every zone to read (and to edit, when
+`ODIN_DNS_WRITE_ROLES` named it). An admin can not change their own role, and the last admin can not be removed,
+demoted or deactivated, also not by two changes at once. A user marked *admin change not finished* (the server
+stopped in the middle of the change) acts as a reader: edit and save them to finish it. A change of role signs the
+user out. The synchronization copies the zone access with the users, by the names of the zones.
 
 ## Audit trail
 

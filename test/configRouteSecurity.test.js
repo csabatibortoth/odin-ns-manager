@@ -26,7 +26,7 @@ process.env.FREYA_LOG_FOLDER = path.join(folder, 'logs');
 
 const users = {
     admin: { _id: 'admin', username: 'qa-admin', role: 'admin', active: true, tokenVersion: 0 },
-    member: { _id: 'member', username: 'qa-member', role: 'user', active: true, tokenVersion: 0 },
+    member: { _id: 'member', username: 'qa-member', role: 'reader', allZones: 'read', active: true, tokenVersion: 0 },
 };
 const userModelPath = require.resolve('freya-ns-api/model/mongoDB/userModel');
 require.cache[userModelPath] = {
@@ -37,6 +37,10 @@ require.cache[userModelPath] = {
         findById: (id) => ({ select: () => ({ lean: async () => users[id] || null }) }),
     },
 };
+
+// The last-admin guard (AES-21) without MongoDB: the admin of this test is counted
+const guardModelPath = require.resolve('freya-ns-api/model/mongoDB/authGuardModel');
+require.cache[guardModelPath] = { id: guardModelPath, filename: guardModelPath, loaded: true, exports: { exists: async ({ admins }) => admins === 'admin' } };
 
 // The audit trail (AES-22) without MongoDB: the real middleware, with the events kept here
 const auditEvents = [];
@@ -181,4 +185,27 @@ test('every route of the service that changes something is audited (AES-22)', ()
         assert.ok(route.audit >= 0, `${route.name} has no audit`);
         if (route.authorize >= 0) assert.ok(route.authorize > route.audit, `${route.name} checks the role before its audit event`);
     }
+});
+
+// AES-21: every route of Odin's own API has a rule of who may use it; a new route without one fails here
+test('every route of /api/service has a rule of who may use it', () => {
+    // open to everybody, with the reason: what a client needs before signing in, and the lost-password flow
+    const OPEN = new Set(['GET /info', 'POST /password-reset/request', 'POST /password-reset/check', 'POST /password-reset/confirm']);
+    const missing = [];
+    let count = 0;
+    for (const layer of router.stack) {
+        if (!layer.route) continue;
+        for (const method of Object.keys(layer.route.methods)) {
+            count++;
+            const name = `${method.toUpperCase()} ${layer.route.path}`;
+            if (!OPEN.has(name) && !layer.route.stack.some((entry) => entry.handle.authorizes)) missing.push(name);
+        }
+    }
+    assert.ok(count >= 15, `found ${count} routes`);
+    assert.deepEqual(missing, []);
+});
+
+test('the plugin routes are checked by the roles of their plugin', () => {
+    const plugins = require('../services/pluginService/pluginService').createRouter();
+    assert.ok(plugins.stack.some((layer) => layer.handle?.authorizes), 'the dispatcher is marked');
 });

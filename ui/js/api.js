@@ -18,8 +18,15 @@ export const events = {
 };
 
 export const isAdmin = () => session.user?.role === 'admin';
-// May the user change zones and records? The server decides; this is for what is offered.
-export const canWriteDns = () => Boolean(session.info?.dnsWriteRoles?.includes(session.user?.role));
+// What the user may change (AES-21). The server decides; this is for what is offered.
+const writer = () => Boolean(session.info?.dnsWriteRoles?.includes(session.user?.role));
+// every zone, creating and deleting zones, the standalone records and the blocking
+export const canWriteDns = () => isAdmin() || (writer() && session.user?.allZones === 'edit');
+// one zone and its records: also by a grant of that zone
+export const canEditZone = (zoneId) =>
+    canWriteDns() || (writer() && Boolean(session.user?.zones?.some((grant) => String(grant.zone) === String(zoneId) && grant.rights === 'edit')));
+// the standalone records and the blocking may be read with access to every zone
+export const canReadGlobal = () => isAdmin() || ['read', 'edit'].includes(session.user?.allZones);
 // May the user read the query log, the clients and the metrics?
 export const canMonitor = () => Boolean((session.info?.monitoringRoles || ['admin']).includes(session.user?.role));
 // May the user read the audit trail?

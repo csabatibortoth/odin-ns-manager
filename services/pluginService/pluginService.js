@@ -16,7 +16,8 @@ const mailService = require('../serverService/mailService');
 
 const ROOT = path.resolve(__dirname, '../..');
 const NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
-const ROLES = ['admin', 'user'];
+// AES-21: "user", the role of older versions, is read as reader
+const ROLES = ['admin', 'editor', 'reader'];
 const EVENTS = ['dnsChange', 'sync'];
 
 const logs = () => require('../apiService/apiService').logService;
@@ -38,8 +39,9 @@ function readManifest(dir, name) {
 
     const main = path.resolve(dir, manifest.main || 'index.js');
     if (path.relative(dir, main).startsWith('..') || path.isAbsolute(path.relative(dir, main))) throw new Error('main has to be inside the folder of the plugin');
-    const roles = manifest.roles === undefined ? ['admin'] : manifest.roles;
-    if (!Array.isArray(roles) || !roles.length || roles.some((role) => !ROLES.includes(role))) throw new Error(`roles has to be a list of: ${ROLES.join(', ')}`);
+    const named = manifest.roles === undefined ? ['admin'] : manifest.roles;
+    if (!Array.isArray(named) || !named.length || named.some((role) => ![...ROLES, 'user'].includes(role))) throw new Error(`roles has to be a list of: ${ROLES.join(', ')}`);
+    const roles = [...new Set(named.map((role) => (role === 'user' ? 'reader' : role)))];
 
     let ui = null;
     if (manifest.ui) {
@@ -106,6 +108,9 @@ function createApi(plugin) {
         mail: Object.freeze({ configured: mailService.isConfigured, send: mailService.send, notify: mailService.notify }),
         // An express router, mounted at /api/plugins/<name>. Only the roles of the plugin get in.
         router: plugin.router,
+        // can(req.user, action, zoneId): what the signed-in user may do with the zones (AES-21), for a plugin that
+        // works with them. actions: zone.read, zone.edit, zone.manage, global.read, global.edit.
+        can: (user, action, zoneId) => require('freya-ns-api/services/authService/access').can(user, action, zoneId),
         // api.on('dnsChange' | 'sync', handler). A handler that throws is logged, and does not stop the server.
         on(event, handler) {
             if (!EVENTS.includes(event)) throw new Error(`The events are: ${EVENTS.join(', ')}`);
@@ -199,11 +204,15 @@ function createRouter() {
     const audit = audited('plugin.call', { kind: 'plugin', param: 'name' });
     const auditChanges = (req, res, next) => (['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? next() : audit(req, res, next));
     const router = express.Router();
-    router.use('/:name', authenticate, auditChanges, (req, res, next) => {
+    const pluginRoles = (req, res, next) => {
         const plugin = plugins.get(req.params.name);
         if (!plugin || plugin.state !== 'running' || !plugin.router) return res.status(404).json({ error: 'Not found' });
         return requireRole(...plugin.manifest.roles)(req, res, () => plugin.router(req, res, next));
-    });
+    };
+    // for the route inventory (AES-21): every plugin route is checked here, by the roles of its plugin.json
+    // (admin when it names none)
+    pluginRoles.authorizes = ['the roles of the plugin'];
+    router.use('/:name', authenticate, auditChanges, pluginRoles);
     return router;
 }
 

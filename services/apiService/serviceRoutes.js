@@ -197,6 +197,9 @@ function createRouter() {
 
     const router = prepare(express.Router());
     const adminOnly = requireRole('admin');
+    // every signed-in user (AES-21 route inventory): the state of the service, and a lookup in DNS, which the name
+    // server answers to anybody in the network anyway
+    const { signedIn } = require('freya-ns-api/services/authService/access');
 
     // What a client has to know before anybody is signed in
     router.get('/info', (req, res) => {
@@ -206,15 +209,14 @@ function createRouter() {
             version: config.version,
             build,
             authEnabled: config.authEnabled,
-            dnsWriteRoles: config.dnsWriteRoles,
-            monitoringRoles: config.monitoringRoles,
-            auditRoles: config.auditRoles,
+            // as the API reads them (AES-21): "user" is reader, and editor always changes
+            ...(({ dnsWriteRoles, monitoringRoles, auditRoles }) => ({ dnsWriteRoles, monitoringRoles, auditRoles }))(require('freya-ns-api/config/config')),
             docsEnabled: config.docsEnabled,
             passwordReset: passwordResetService.isAvailable(),
         });
     });
 
-    router.get('/status', authenticate, (req, res) => {
+    router.get('/status', authenticate, signedIn, (req, res) => {
         res.json(status());
     });
 
@@ -224,7 +226,7 @@ function createRouter() {
     });
 
     // The history of the queries, the memory and the cache, for the graphs of the dashboard
-    router.get('/metrics', authenticate, (req, res) => {
+    router.get('/metrics', authenticate, signedIn, (req, res) => {
         const range = req.query.range === undefined ? '1h' : req.query.range;
         if (!statusService.RANGES.includes(range)) throw new HttpError(400, `range must be one of: ${statusService.RANGES.join(', ')}`);
         res.json(statusService.history(range));
@@ -241,7 +243,7 @@ function createRouter() {
         res.json({ changed, ...config.describe() });
     });
 
-    router.get('/lookup', authenticate, async (req, res) => {
+    router.get('/lookup', authenticate, signedIn, async (req, res) => {
         res.json(await lookup(req.query));
     });
 
@@ -339,7 +341,7 @@ function createRouter() {
     });
 
     // The pages of the plugins that the signed in user may open
-    router.get('/plugins/menu', authenticate, (req, res) => {
+    router.get('/plugins/menu', authenticate, signedIn, (req, res) => {
         res.json(pluginService.menu(req.user.role));
     });
 

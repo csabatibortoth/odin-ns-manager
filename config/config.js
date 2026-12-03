@@ -21,8 +21,9 @@ const DEFAULT_LOG_FOLDER = process.platform === 'win32' ? 'C:\\Temp\\Odin\\Logs'
 const env = process.env;
 const SETTINGS_FILE = path.resolve(__dirname, '..', env.ODIN_SETTINGS_FILE || 'config/settings.json');
 
-const ROLES = ['admin', 'user'];
-const rolesCheck = (value) => (value.length > 0 && value.every((role) => ROLES.includes(role))) || `must be one or more of: ${ROLES.join(', ')}`;
+// AES-21: admin, editor, reader. "user", the role of older versions, is still accepted: it is read as reader.
+const ROLES = ['admin', 'editor', 'reader'];
+const rolesCheck = (value) => (value.length > 0 && value.every((role) => [...ROLES, 'user'].includes(role))) || `must be one or more of: ${ROLES.join(', ')}`;
 const HOST_NAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/i;
 const BASE_URL = /^https?:\/\/[^\s/]+\/?$/i;
 const TRUE_WORDS =['1', 'true', 'yes', 'on'];
@@ -179,7 +180,7 @@ const SETTINGS = [
     },
     {
         group: 'Management API', key: 'dnsWriteRoles', env: 'ODIN_DNS_WRITE_ROLES', type: 'list', fallback: ['admin'], label: 'Roles that may change zones, records and the blocking',
-        hint: `Comma separated: ${ROLES.join(', ')}. Every signed-in user may read them.`,
+        hint: `Comma separated: ${ROLES.join(', ')}. editor is always one of them. Which zones a user may read and change is set on the user (Users).`,
         check: rolesCheck,
     },
     { group: 'Management API', key: 'docsEnabled', env: 'ODIN_DOCS_ENABLED', type: 'bool', fallback: true, label: 'Swagger UI at /api/docs' },

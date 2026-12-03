@@ -12,7 +12,7 @@
 import {
     init, clearWrapper, clearHeaderMenu, generateHeaderMenu, generateLoginForm, generateDropdown, createRouter,
 } from '../vendor/athena-ui/athena-ui.js';
-import { api, session, events, setToken, hasToken, onSessionEnd, isAdmin, canMonitor, canAudit } from './api.js';
+import { api, session, events, setToken, hasToken, onSessionEnd, isAdmin, canMonitor, canAudit, canReadGlobal } from './api.js';
 import { el, notice, clearNotices, closeDialog, errorText } from './ui.js';
 import * as pages from './pages.js';
 import { blocking } from './blocking.js';
@@ -28,8 +28,8 @@ import { THEMES, MODES, appearance, setTheme, setMode, onAppearanceChange, refre
 const MENU = [
     { label: 'Dashboard', route: 'dashboard', render: pages.dashboard },
     { group: 'DNS', label: 'Zones', route: 'zones', render: pages.zones },
-    { group: 'DNS', label: 'Records', route: 'records', render: pages.records },
-    { group: 'DNS', label: 'Blocking', route: 'blocking', render: blocking },
+    { group: 'DNS', label: 'Records', route: 'records', render: pages.records, when: canReadGlobal },
+    { group: 'DNS', label: 'Blocking', route: 'blocking', render: blocking, when: canReadGlobal },
     { group: 'DNS', label: 'Lookup', route: 'lookup', render: pages.lookup },
     { group: 'Monitoring', label: 'Queries', route: 'queries', render: queries, monitor: true },
     { group: 'Monitoring', label: 'Clients', route: 'clients', render: clients, monitor: true },

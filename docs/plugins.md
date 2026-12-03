@@ -32,7 +32,7 @@ plugins/my-plugin/
 | --- | --- |
 | `name` | Has to be the name of the folder: letters, digits, `_` and `-` |
 | `main` | The script, inside the folder. Default `index.js` |
-| `roles` | Who may use the routes and the page: `admin`, `user`. Default `["admin"]` |
+| `roles` | Who may use the routes and the page: `admin`, `editor`, `reader` (`user` of older plugins is read as `reader`). Default `["admin"]` |
 | `ui` | Optional. A menu entry; `script` is a file of `public/` |
 
 ## index.js
@@ -59,7 +59,8 @@ the server.
 | `api.server` | `{ name, company, version }` of the server |
 | `api.folder`, `api.dataFolder` | The folder of the plugin (read-only on an installation), and one to keep files in: `plugin-data/<name>` next to `settings.json`, that is `/var/lib/odin-ns-manager/plugin-data/<name>` on an installation. Created for the plugin, readable by the service only |
 | `api.log.info(...)`, `api.log.error(...)` | Write to the log of the server, with the name of the plugin |
-| `api.router` | An express router, at `/api/plugins/<name>`. Signed in users of the `roles` only; `req.user` is `{ id, username, role }`. JSON bodies are read |
+| `api.router` | An express router, at `/api/plugins/<name>`. Signed in users of the `roles` only; `req.user` is `{ id, username, role, allZones, zones }`. JSON bodies are read |
+| `api.can(req.user, action, zoneId)` | What the user may do with the zones: `zone.read`, `zone.edit` (a zone and its records), `zone.manage` (create, delete), `global.read`, `global.edit` (the standalone records, the blocking). A plugin that shows or changes zones checks it |
 | `api.on(event, handler)` | `dnsChange`: a zone, record or the blocking was changed through the API. `sync`: a synchronization imported something (gets its report) |
 | `api.every(seconds, handler)` | A job, stopped when the server stops |
 | `api.mail.configured()` | Is e-mail set up? |
