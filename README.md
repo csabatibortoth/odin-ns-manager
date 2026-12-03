@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.14.0** - see the [release notes](#release-notes).
+Current version: **2.15.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -72,6 +72,9 @@ reader without zones and a reader of every zone, against an instance with signin
 two zones and three users. `odin-tokens-e2e.mjs <port> <admin password>` (signing in on) makes, uses and revokes
 API tokens, synchronizes the instance from itself with a token, and ends by signing the admin out everywhere; it
 creates a zone and a user and changes the synchronization settings (switched off again at the end).
+`odin-session-e2e.mjs <port> <admin password>` (signing in on) signs in with the form and checks that the session
+is an HttpOnly cookie that no script reads, that a change without the CSRF header is refused, and that signing out
+ends it; it creates two zones.
 
 The browser tests drive Chrome through the CDP helper in `test/ui/cdp.mjs`.
 Its MIT license is included alongside it.
@@ -269,6 +272,7 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_AUDIT_RETENTION_DAYS` | `365` | Days an event of the [audit trail](#audit-trail) is kept. `0`: forever. A change applies to the events written after it |
 | `ODIN_AUDIT_ROLES` | `admin` | Roles that may read the audit trail (Service > Audit) |
 | `ODIN_AUTH_ENABLED` | `true` | Set to `false` to skip token checks. For local development only |
+| `ODIN_PUBLIC_ORIGIN` | – | The address of this server in the browser, e.g. `https://dns.home.lan`: a change made in the browser must come from exactly this address. Empty: the address the browser used, as this server sees it. Set it, or `ODIN_TRUSTED_PROXIES`, behind a reverse proxy that does HTTPS |
 | `ODIN_UI_ENABLED` | `true` | Serve the user interface next to the API |
 | `ODIN_DNS_WRITE_ROLES` | `admin` | Roles that may change zones, records and the blocking, comma separated, e.g. `admin,user`. Every signed-in user may read them |
 | `ODIN_DB_ADDRESS` / `ODIN_DB_PORT` / `ODIN_DB_NAME` | `127.0.0.1` / `27017` / `odin-ns-manager-1` | MongoDB location |
@@ -829,6 +833,16 @@ demoted or deactivated, also not by two changes at once. A user marked *admin ch
 stopped in the middle of the change) acts as a reader: edit and save them to finish it. A change of role signs the
 user out. The synchronization copies the zone access with the users, by the names of the zones.
 
+## Signing in
+
+The interface keeps the session in an **HttpOnly cookie** (`odin_session`, `__Host-odin_session` with `Secure` on
+HTTPS, `SameSite=Strict`): no script of the page can read it, so a script that got into the page (or a plugin's
+page) can not carry it off. It can still act while the page is open, so install only plugins you trust. Every change
+the interface makes carries the header `X-CSRF-Protection: 1` and must come from this server's own address (see
+`ODIN_PUBLIC_ORIGIN`); another site can not make your browser change anything here. The session lasts an hour, and
+a reload does not end it; *Sign out* ends it. Scripts keep using `Authorization: Bearer`, with the token of
+`POST /api/auth/login` or an [API token](#api-tokens).
+
 ## API tokens
 
 Scripts and secondary servers use an **API token** instead of a person's password. Every user makes their own
@@ -904,6 +918,19 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.15.0
+
+#### New
+
+- **The session of the interface is an HttpOnly cookie** (AES-17, freya-ns-api 2.10.0) instead of a token in the tab's storage: a script in the page can no longer read it. Changes need the CSRF header and this server's own address; a reload keeps you signed in. See [Signing in](#signing-in).
+- Setting **Address of this server in the browser** (`ODIN_PUBLIC_ORIGIN`).
+
+#### Upgrading
+
+- Sign in again after the update (an open tab keeps working until its old session ends, at most an hour).
+- **Behind a reverse proxy that does HTTPS**: set `ODIN_TRUSTED_PROXIES` to the proxy (so the forwarded scheme and host are believed) or `ODIN_PUBLIC_ORIGIN` to the address you open; otherwise the changes made in the browser are refused as coming from another site.
+- Scripts with `Authorization: Bearer` are not affected.
 
 ### 2.14.0
 

@@ -9,6 +9,8 @@ const adminPassword = process.argv[3];
 const base = `http://127.0.0.1:${port}`;
 const stamp = Date.now().toString(36);
 const PASSWORD = "access-e2e-pass-1";
+// signs the browser in by cookie (AES-17), as the sign-in form does
+const pageSignIn = (page, username, password) => page.eval(`fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json", "x-csrf-protection": "1" }, body: JSON.stringify(${JSON.stringify({ username, password, session: "cookie" })}) }).then((res) => res.status)`);
 const results = [];
 const step = async (name, fn) => {
     try {
@@ -42,11 +44,11 @@ const browser = await launch();
 try {
     const page = await browser.newPage({ front: true });
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-    const as = async (token, route) => {
-        // the token first, then a fresh load as that user, then the page (a hash change with the previous user's
-        // session still loaded would be judged by that user)
+    const as = async ([username, password], route) => {
+        // the sign-in first (the session cookie), then a fresh load as that user, then the page (a hash change with
+        // the previous user's session still loaded would be judged by that user)
         await page.goto(`${base}/#/dashboard`);
-        await page.eval(`sessionStorage.setItem("odin.token", ${JSON.stringify(token)})`);
+        assert.equal(await pageSignIn(page, username, password), 200, `sign-in of ${username}`);
         await page.eval("location.reload()");
         await page.waitFor(`document.querySelector("#header_menu .menu-item") && document.querySelector(".page-head h2")`, { timeout: 60000 });
         await page.eval(`location.hash = "#/${route}"`);
@@ -59,7 +61,7 @@ try {
     const cells = () => page.eval(`[...document.querySelectorAll("td")].map(node => node.textContent.trim()).join(" | ")`);
 
     await step("a limited editor sees only their zone, may edit it but not delete or add zones; no Records, Blocking, Users", async () => {
-        await as(await signIn(`lena-${stamp}`), "zones");
+        await as([`lena-${stamp}`, PASSWORD], "zones");
         const text = await cells();
         assert.match(text, new RegExp(zone.a.name.replace(/\./g, "\\.")));
         assert.doesNotMatch(text, new RegExp(zone.b.name.replace(/\./g, "\\.")));
@@ -78,7 +80,7 @@ try {
     });
 
     await step("a new reader without grants sees no zone and no Records or Blocking", async () => {
-        await as(await signIn(`nora-${stamp}`), "zones");
+        await as([`nora-${stamp}`, PASSWORD], "zones");
         const text = await cells();
         assert.ok(!text.includes(zone.a.name) && !text.includes(zone.b.name), text);
         const items = (await menu()).join(" ");
@@ -86,7 +88,7 @@ try {
     });
 
     await step("a reader of every zone sees both zones, Records and Blocking, and no button that changes", async () => {
-        await as(await signIn(`rita-${stamp}`), "zones");
+        await as([`rita-${stamp}`, PASSWORD], "zones");
         const text = await cells();
         assert.ok(text.includes(zone.a.name) && text.includes(zone.b.name), text);
         const shown = await buttons();
@@ -96,7 +98,7 @@ try {
     });
 
     await step("the admin grants a zone in the user dialog, and the Users page shows it", async () => {
-        await as(admin, "users");
+        await as(["admin", adminPassword], "users");
         await page.waitFor(`[...document.querySelectorAll("td")].some(cell => cell.textContent.includes("nora-${stamp}"))`, { timeout: 15000 })
             .catch(async (err) => { throw new Error(`${err.message}\nthe page: ${String(await page.eval(`(document.querySelector("main") || document.body).innerText`)).slice(0, 600)}`); });
         await page.eval(`[...document.querySelectorAll("tr")].find(row => row.textContent.includes("nora-${stamp}")).querySelector("button").click()`);

@@ -63,6 +63,9 @@ const FREYA_ENV = {
     FREYA_ACME_HOOK_TIMEOUT: config.acmeHookTimeout,
     FREYA_AUTH_ENABLED: config.authEnabled,
     FREYA_TRUSTED_PROXIES: (config.trustedProxies ?? []).join(','),
+    // the browser's session cookie (AES-17) and the origin its changes must come from
+    FREYA_SESSION_COOKIE: 'odin_session',
+    FREYA_PUBLIC_ORIGIN: config.publicOrigin,
     FREYA_DNS_WRITE_ROLES: config.dnsWriteRoles,
     FREYA_MONITORING_ROLES: config.monitoringRoles,
     FREYA_AUDIT_RETENTION_DAYS: config.auditRetentionDays,

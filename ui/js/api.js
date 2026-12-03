@@ -1,10 +1,18 @@
 // The client of the API of the manager, and the session of the signed-in user.
+//
+// The session is an HttpOnly cookie that the server sets when signing in (AES-17): no script of the page can read
+// it, so a script that got into the page can not take it elsewhere. Every request carries X-CSRF-Protection: 1; the
+// server refuses a change that comes with the cookie without it (another site can not add such a header).
 
-const TOKEN_KEY = 'odin.token';
-
-// The token lives as long as the tab does
-let token = sessionStorage.getItem(TOKEN_KEY);
+// a token of an older version, kept in the tab: no longer used
+try {
+    sessionStorage.removeItem('odin.token');
+} catch {
+    // storage switched off
+}
 let sessionEnded = () => {};
+
+const CSRF = { 'X-CSRF-Protection': '1' };
 
 export const session = {
     info: null, // what the service tells about itself to anybody
@@ -31,8 +39,8 @@ export const canReadGlobal = () => isAdmin() || ['read', 'edit'].includes(sessio
 export const canMonitor = () => Boolean((session.info?.monitoringRoles || ['admin']).includes(session.user?.role));
 // May the user read the audit trail?
 export const canAudit = () => Boolean((session.info?.auditRoles || ['admin']).includes(session.user?.role));
-// For what is not JSON, such as a download: the header that signs a request
-export const authHeader = () => (token ? { Authorization: `Bearer ${token}` } : {});
+// For what is not JSON, such as a download: the headers of a request (the session cookie goes by itself)
+export const authHeader = () => ({ ...CSRF });
 
 export class ApiError extends Error {
     constructor(status, message, details) {
@@ -42,15 +50,7 @@ export class ApiError extends Error {
     }
 }
 
-export const hasToken = () => Boolean(token);
-
-export function setToken(value) {
-    token = value || null;
-    if (token) sessionStorage.setItem(TOKEN_KEY, token);
-    else sessionStorage.removeItem(TOKEN_KEY);
-}
-
-// handler is called when the server no longer accepts the token
+// handler is called when the server no longer accepts the session
 export function onSessionEnd(handler) {
     sessionEnded = handler;
 }
@@ -63,8 +63,7 @@ export async function api(method, path, { query = {}, body, quiet = false } = {}
         if (value !== undefined && value !== null && value !== '') url.searchParams.set(name, value);
     }
 
-    const headers = { Accept: 'application/json' };
-    if (token) headers.Authorization = `Bearer ${token}`;
+    const headers = { Accept: 'application/json', ...CSRF };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     let response;
@@ -74,6 +73,7 @@ export async function api(method, path, { query = {}, body, quiet = false } = {}
             headers,
             body: body === undefined ? undefined : JSON.stringify(body),
             cache: 'no-store',
+            credentials: 'same-origin',
         });
     } catch {
         throw new ApiError(0, 'The server can not be reached');

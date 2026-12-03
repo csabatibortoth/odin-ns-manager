@@ -179,6 +179,13 @@ const SETTINGS = [
         check: (value) => value.every((entry) => cidr.parseEntry(entry)) || 'must be addresses or ranges like 127.0.0.1 or 10.0.0.0/8',
     },
     {
+        group: 'Management API', key: 'publicOrigin', env: 'ODIN_PUBLIC_ORIGIN', type: 'string', fallback: '', label: 'Address of this server in the browser',
+        empty: true, max: 253,
+        hint: 'e.g. https://dns.home.lan or https://dns.example.com:45452. A change made in the browser must come from exactly this address (protection against other sites acting with your session). ' +
+            'Empty: the address the browser used, as this server sees it (behind a reverse proxy set it here, or the proxy under Reverse proxies). Applied at the next start.',
+        check: (value) => value === '' || BASE_URL.test(value) || 'must be an http:// or https:// address without a path',
+    },
+    {
         group: 'Management API', key: 'dnsWriteRoles', env: 'ODIN_DNS_WRITE_ROLES', type: 'list', fallback: ['admin'], label: 'Roles that may change zones, records and the blocking',
         hint: `Comma separated: ${ROLES.join(', ')}. editor is always one of them. Which zones a user may read and change is set on the user (Users).`,
         check: rolesCheck,
