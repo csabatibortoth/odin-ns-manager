@@ -282,7 +282,7 @@ function showForgot() {
         submitLabel: 'Send the link',
         onSubmit: async (values) => {
             await api('POST', '/service/password-reset/request', { body: values, quiet: true });
-            $done.empty().append(ui.banner('info', 'If there is an account with this address, a mail with a link is on its way. The link works for an hour.'));
+            $done.empty().append(ui.banner('info', 'If there is an account with this address, a mail with a link is on its way. The link works for 30 minutes.'));
         },
     });
     showAccountPage('Lost password', 'A link to choose a new one is mailed to the address of your account.', $form, $done);
@@ -292,7 +292,7 @@ function showForgot() {
 async function showReset(token) {
     let valid = false;
     try {
-        valid = (await api('GET', `/service/password-reset/${encodeURIComponent(token)}`, { quiet: true })).valid;
+        valid = (await api('POST', '/service/password-reset/check', { body: { token }, quiet: true })).valid;
     } catch (err) {
         ui.notice('error', errorText(err));
     }
@@ -308,7 +308,7 @@ async function showReset(token) {
         submitLabel: 'Change the password',
         onSubmit: async (values, raw) => {
             if (raw.password !== raw.repeat) throw ui.fieldError('repeat', 'The two passwords are not the same');
-            await api('POST', `/service/password-reset/${encodeURIComponent(token)}`, { body: values, quiet: true });
+            await api('POST', '/service/password-reset/confirm', { body: { ...values, token }, quiet: true });
             history.replaceState(null, '', '#/login');
             reroute();
             ui.notice('ok', 'Your password is changed. Sign in with it.');

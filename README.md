@@ -564,9 +564,11 @@ The *Send a test e-mail* button of the group checks the settings.
 
 **Lost password.** When e-mail is set up and the address of the interface is
 given, the sign in page offers *Forgot your password?*. The user enters the
-e-mail address of their account and gets a link that works for one hour and one
-use. The answer does not tell whether the address is known, and the requests
-are limited. The links are kept in memory, so a restart makes them invalid.
+e-mail address of their account and gets a link that works for 30 minutes and
+one use. The answer does not tell whether the address is known, and the requests
+are limited. Only a hash of each link is stored, in the database, so a restart
+keeps the links; a password change (or *sign out everywhere*) makes the older
+links of the account invalid.
 
 ## Plugins
 
