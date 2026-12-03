@@ -887,6 +887,7 @@ temporary file; they need no database.
 
 #### Fixed
 
+- **After the update to 2.13.0 the admins of an existing installation acted as readers** ("You are not allowed to do this" on the Users page), and users of the older version saw no zones: Odin did not run the start-up step of freya 2.8.0 that counts the admins, turns `user` into `reader` and keeps the zone access of the existing users. 2.13.1 runs it at every start; nothing to do but update.
 - **An update now installs the packages again when they changed.** The installers installed the packages only when there were none, so the update to 2.13.0 kept freya-ns-api 2.7.0 and the management API did not start ("Cannot find module ... auditService"; the DNS server kept working). Now an update runs `npm ci` whenever `package-lock.json` differs from the one the packages came from (its SHA-256 is kept in `node_modules/.odin-packages`).
 
 #### Upgrading
