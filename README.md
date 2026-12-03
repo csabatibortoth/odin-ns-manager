@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.15.0** - see the [release notes](#release-notes).
+Current version: **2.16.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -72,6 +72,10 @@ reader without zones and a reader of every zone, against an instance with signin
 two zones and three users. `odin-tokens-e2e.mjs <port> <admin password>` (signing in on) makes, uses and revokes
 API tokens, synchronizes the instance from itself with a token, and ends by signing the admin out everywhere; it
 creates a zone and a user and changes the synchronization settings (switched off again at the end).
+`odin-2fa-e2e.mjs <port> <admin password>` (signing in on, `FREYA_TOTP_KEY` set) sets up two-factor sign-in on the
+Account page, signs in with a code and with a recovery code, resets another user's on the Users page and switches it
+off; with a third argument `required` (and `ODIN_TOTP_REQUIRED_FOR_ADMINS=true`) it checks that an admin without it
+can only set it up. It creates a user.
 `odin-session-e2e.mjs <port> <admin password>` (signing in on) signs in with the form and checks that the session
 is an HttpOnly cookie that no script reads, that a change without the CSRF header is refused, and that signing out
 ends it; it creates two zones.
@@ -272,6 +276,7 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_AUDIT_RETENTION_DAYS` | `365` | Days an event of the [audit trail](#audit-trail) is kept. `0`: forever. A change applies to the events written after it |
 | `ODIN_AUDIT_ROLES` | `admin` | Roles that may read the audit trail (Service > Audit) |
 | `ODIN_AUTH_ENABLED` | `true` | Set to `false` to skip token checks. For local development only |
+| `ODIN_TOTP_REQUIRED_FOR_ADMINS` | `false` | Admins must use [two-factor sign-in](#two-factor-sign-in): an admin without it can only set it up after the password. Can be switched on only when `FREYA_TOTP_KEY` is in the environment |
 | `ODIN_PUBLIC_ORIGIN` | – | The address of this server in the browser, e.g. `https://dns.home.lan`: a change made in the browser must come from exactly this address. Empty: the address the browser used, as this server sees it. Set it, or `ODIN_TRUSTED_PROXIES`, behind a reverse proxy that does HTTPS |
 | `ODIN_UI_ENABLED` | `true` | Serve the user interface next to the API |
 | `ODIN_DNS_WRITE_ROLES` | `admin` | Roles that may change zones, records and the blocking, comma separated, e.g. `admin,user`. Every signed-in user may read them |
@@ -843,6 +848,39 @@ the interface makes carries the header `X-CSRF-Protection: 1` and must come from
 a reload does not end it; *Sign out* ends it. Scripts keep using `Authorization: Bearer`, with the token of
 `POST /api/auth/login` or an [API token](#api-tokens).
 
+## Two-factor sign-in
+
+Every user can add a second step to the password: the six-digit code of an authenticator app (any app for TOTP
+codes), under **Account > Two-factor sign-in**. The setup shows a QR code (drawn in the browser; the setup key is
+sent nowhere else), proves it with one code, and then shows **10 recovery codes once**: each signs in once when the
+phone is not at hand. Signing in then asks for the code after the password.
+
+Type one recovery code at a time: a code is spent when it is checked, so two sign-ins sent at the same moment with
+two different codes give one session but may spend both. When few are left, switch it off and on again under
+Account for 10 new ones.
+
+It needs a key that encrypts the secrets in the database. Put it into `odin.env` (`/etc/odin-ns-manager/odin.env`,
+readable by root only), never into the settings, and restart Odin:
+
+```
+FREYA_TOTP_KEY=<the output of: openssl rand -base64 32>
+```
+
+**Back up `odin.env` with the database.** Without the key, or with another one, codes can not be checked: the users
+who set it up can then sign in only with a recovery code (never with the password alone), or an admin resets it.
+
+- **An admin resets it** for a user who lost the phone and the codes: *Users > Reset 2FA*. Their sessions end; their
+  API tokens stay valid, and the dialog offers to revoke them too.
+- **The last admin lost everything:** on the server, as the user of Odin and with its environment,
+  `node scripts/reset-2fa.js <user name>` in the program folder (audited as the server's command line).
+- **A new key:** stop Odin; `FREYA_TOTP_KEY_OLD=<old> FREYA_TOTP_KEY_NEW=<new> node scripts/rotate-totp-key.js`
+  with the rest of `odin.env`; put the new key into `odin.env` and start Odin. A run that was cut short is run again.
+- **Each server on its own:** it protects the account on this server only. It is not exported and not synchronized:
+  on a secondary, set it up there (with its own key).
+- **Admins must use it:** the setting *Admins must use two-factor sign-in* (`ODIN_TOTP_REQUIRED_FOR_ADMINS`). An admin
+  without it is signed in only to set it up. Set the key first.
+- The codes depend on the time: the card shows the server's clock. Keep the server's time right (NTP).
+
 ## API tokens
 
 Scripts and secondary servers use an **API token** instead of a person's password. Every user makes their own
@@ -918,6 +956,18 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.16.0
+
+#### New
+
+- **Two-factor sign-in** (AES-19, freya-ns-api 2.11.0): codes of an authenticator app and recovery codes, set up under Account; the second step at sign-in; the reset of another user's on the Users page (it says how many API tokens of theirs stay valid, and can revoke them); `scripts/reset-2fa.js` and `scripts/rotate-totp-key.js` on the server. See [Two-factor sign-in](#two-factor-sign-in).
+- Setting **Admins must use two-factor sign-in** (`ODIN_TOTP_REQUIRED_FOR_ADMINS`, off).
+- The Users page marks the users with two-factor sign-in.
+
+#### Upgrading
+
+- Nothing changes until `FREYA_TOTP_KEY` is in `odin.env`. Then back up `odin.env` together with the database.
 
 ### 2.15.0
 

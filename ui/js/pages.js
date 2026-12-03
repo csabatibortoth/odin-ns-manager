@@ -1,7 +1,7 @@
 // The pages of the user interface. Each one renders into the element it is given.
 
 import { generateGrid, generateTabs, generateField } from '../vendor/athena-ui/athena-ui.js';
-import { api, session, events, isAdmin, canWriteDns, canEditZone, canMonitor } from './api.js';
+import { api, session, events, mustSetUpTwoFactor, isAdmin, canWriteDns, canEditZone, canMonitor } from './api.js';
 import {
     el, control, button, select, table, pager, badge, activeBadge, notice, showError,
     formDialog, inlineForm, confirmDialog, fieldError, formatDate, formatDuration, formatBytes,
@@ -11,6 +11,7 @@ import { THEMES, MODES, appearance, setTheme, setMode, onAppearanceChange } from
 import { lineChart, formatNumber } from './charts.js';
 import { topLists } from './monitoring.js';
 import { tokensSection, userTokensDialog } from './tokens.js';
+import { twoFactorSection, resetTwoFactorDialog } from './twofactor.js';
 
 const RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SRV', 'TXT'];
 const LOOKUP_TYPES = [...RECORD_TYPES.slice(0, 6), 'SOA', 'SRV', 'TXT'];
@@ -699,7 +700,7 @@ export async function users($page) {
                         ],
                     },
                     { title: 'Zones', cell: (user) => zoneAccessText(user) },
-                    { title: 'State', cell: (user) => activeBadge(user.active) },
+                    { title: 'State', cell: (user) => [activeBadge(user.active), user.twoFactor ? [' ', badge('2FA', 'ok')] : null] },
                     { title: 'Last sign-in', cell: (user) => formatDate(user.lastLoginAt) },
                     {
                         title: '',
@@ -711,6 +712,7 @@ export async function users($page) {
                                     button('Edit', () => userDialog(user, load), 'small'),
                                     button('Password', () => passwordDialog(user), 'small'),
                                     button('Tokens', () => userTokensDialog(user).catch(showError), 'small'),
+                                    user.twoFactor ? button('Reset 2FA', () => resetTwoFactorDialog(user, load).catch(showError), 'small') : null,
                                     button('Delete', () => deleteUser(user, load), 'small danger'),
                                 ],
                     },
@@ -938,6 +940,11 @@ function appearanceCard() {
 
 // The signed-in user changes their own account here
 export async function account($page) {
+    // a limited session (an admin who must set up two-factor sign-in, AES-19): only that, until it is done
+    if (mustSetUpTwoFactor()) {
+        $page.append(head('Account'), twoFactorSection({ onSessionChange: () => events.setupDone().then(() => events.userChanged()).catch(showError) }));
+        return;
+    }
     const $profile = el('section', { class: 'card' });
     const $facts = el('div');
 
@@ -1004,7 +1011,8 @@ export async function account($page) {
     );
 
     const $tokens = tokensSection({ onSignOutEverywhere: () => setTimeout(() => events.signedOut('You are signed out everywhere, and your API tokens are revoked.')) });
-    $page.append(head('Account'), el('div', { class: 'cards wide' }, $profile, $password, appearanceCard()), $tokens, $facts);
+    const $twoFactor = twoFactorSection();
+    $page.append(head('Account'), el('div', { class: 'cards wide' }, $profile, $password, appearanceCard()), $twoFactor, $tokens, $facts);
     await load();
 }
 

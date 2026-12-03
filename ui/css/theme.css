@@ -1452,3 +1452,26 @@ input[type="file"].input {
         font-size: max(16px, 1em);
     }
 }
+
+/* Two-factor sign-in (AES-19): the QR code of the setup key, white around it for the camera, and the recovery codes */
+.qr-holder {
+    display: flex;
+    justify-content: center;
+    margin: 0.5rem 0;
+}
+.qr-code {
+    width: 13rem;
+    height: 13rem;
+    background: #fff;
+    border-radius: 0.25rem;
+}
+.setup-key {
+    font-family: var(--font-mono, monospace);
+    word-break: break-all;
+    user-select: all;
+}
+.recovery-codes {
+    columns: 2;
+    font-family: var(--font-mono, monospace);
+    padding-left: 1.5rem;
+}

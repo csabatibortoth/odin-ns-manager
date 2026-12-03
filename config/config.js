@@ -179,6 +179,14 @@ const SETTINGS = [
         check: (value) => value.every((entry) => cidr.parseEntry(entry)) || 'must be addresses or ranges like 127.0.0.1 or 10.0.0.0/8',
     },
     {
+        group: 'Management API', key: 'totpRequiredForAdmins', env: 'ODIN_TOTP_REQUIRED_FOR_ADMINS', type: 'bool', fallback: false,
+        label: 'Admins must use two-factor sign-in',
+        hint: 'An admin without it can only set it up after the password. Needs the key FREYA_TOTP_KEY in the environment of the server ' +
+            '(openssl rand -base64 32, in odin.env; never in these settings). Applied at the next start.',
+        // without the key the next start would fail: admins could not sign in
+        check: (value) => !value || Boolean(process.env.FREYA_TOTP_KEY) || 'needs FREYA_TOTP_KEY in the environment of the server first (see the README, Two-factor sign-in)',
+    },
+    {
         group: 'Management API', key: 'publicOrigin', env: 'ODIN_PUBLIC_ORIGIN', type: 'string', fallback: '', label: 'Address of this server in the browser',
         empty: true, max: 253,
         hint: 'e.g. https://dns.home.lan or https://dns.example.com:45452. A change made in the browser must come from exactly this address (protection against other sites acting with your session). ' +

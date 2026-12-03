@@ -12,8 +12,9 @@
 import {
     init, clearWrapper, clearHeaderMenu, generateHeaderMenu, generateLoginForm, generateDropdown, createRouter,
 } from '../vendor/athena-ui/athena-ui.js';
-import { api, session, events, onSessionEnd, isAdmin, canMonitor, canAudit, canReadGlobal } from './api.js';
-import { el, notice, clearNotices, closeDialog, errorText } from './ui.js';
+import { api, session, events, onSessionEnd, mustSetUpTwoFactor, isAdmin, canMonitor, canAudit, canReadGlobal } from './api.js';
+import { el, notice, clearNotices, closeDialog, errorText, showError } from './ui.js';
+import { showSecondFactor } from './twofactor.js';
 import * as pages from './pages.js';
 import { blocking } from './blocking.js';
 import { queries, clients } from './monitoring.js';
@@ -55,7 +56,7 @@ const menuList = () => {
 
 async function loadPlugins() {
     try {
-        const entries = session.user ? await api('GET', '/service/plugins/menu', { quiet: true }) : [];
+        const entries = session.user && !mustSetUpTwoFactor() ? await api('GET', '/service/plugins/menu', { quiet: true }) : [];
         pluginItems = entries.map((entry) => ({ group: entry.group, label: entry.label, route: 'plugin', arg: entry.plugin, script: entry.script, render: pluginPage }));
     } catch {
         pluginItems = [];
@@ -74,7 +75,7 @@ const slug = (text) => text.toLowerCase().replace(/\W+/g, '-');
 const itemId = (item) => `menu-${item.arg ? `${item.route}-${item.arg}` : item.route || slug(item.label)}`;
 const groupId = (group) => `menu-group-${slug(group)}`;
 const allowed = (item) =>
-    Boolean(session.user) && (!item.admin || isAdmin()) && (!item.monitor || canMonitor()) && (!item.own || Boolean(session.user.id)) && (!item.when || item.when());
+    Boolean(session.user) && (!mustSetUpTwoFactor() || item.route === 'account' || item.label === 'Sign out') && (!item.admin || isAdmin()) && (!item.monitor || canMonitor()) && (!item.own || Boolean(session.user.id)) && (!item.when || item.when());
 const who = () => (session.user ? session.user.displayName || session.user.username : '');
 const hrefOf = (item) => (item.arg ? `#/${item.route}/${encodeURIComponent(item.arg)}` : `#/${item.route}`);
 
@@ -220,6 +221,7 @@ function guard({ params }) {
         else showLogin();
         return false;
     }
+    if (mustSetUpTwoFactor() && page !== 'account') return '/account';
     if (MOVED[page]) return `/${MOVED[page]}`;
     if (!menuList().some((candidate) => candidate.route === page && (!candidate.arg || candidate.arg === id) && allowed(candidate))) return '/dashboard';
     return undefined;
@@ -331,17 +333,49 @@ async function login({ username, password }) {
     try {
         // session "cookie": the server sets an HttpOnly cookie and sends no token (AES-17)
         const result = await api('POST', '/auth/login', { body: { username: username.trim(), password, session: 'cookie' }, quiet: true });
-        session.user = result.user;
-        clearNotices();
-        await loadPlugins();
-        buildMenu();
-        reroute(); // the page that was asked for before signing in
+        if (result.twoFactor) {
+            // the password was right; the second factor decides (AES-19)
+            clearNotices();
+            clearWrapper();
+            showSecondFactor($('#wrapper'), result.challenge, {
+                recoveryOnly: result.recoveryOnly,
+                onDone: (done) => finishSignIn(done).catch(showError),
+                onBack: (message) => {
+                    showLogin();
+                    if (message) notice('error', message);
+                },
+            });
+            return;
+        }
+        await finishSignIn(result);
     } catch (err) {
         notice('error', err.status === 401 ? 'Wrong username or password' : errorText(err));
         $('#loginForm-password-control').val('').trigger('focus');
     } finally {
         $submit.prop('disabled', false);
     }
+}
+
+// After the password (and the second factor): the session is there
+async function finishSignIn(result) {
+    session.user = { ...result.user, twoFactorSetupRequired: Boolean(result.twoFactorSetupRequired) };
+    clearNotices();
+    await loadPlugins();
+    buildMenu();
+    if (mustSetUpTwoFactor()) history.replaceState(null, '', '#/account');
+    reroute(); // the page that was asked for before signing in
+    if (mustSetUpTwoFactor()) notice('info', 'Admins of this server must use two-factor sign-in: set it up to go on.');
+    if (result.recoveryCodesLeft !== undefined) {
+        notice(result.recoveryCodesLeft <= 3 ? 'error' : 'info', `You signed in with a recovery code: ${result.recoveryCodesLeft} left. Set up two-factor sign-in again under Account if your phone is lost.`);
+    }
+}
+
+// The setup of two-factor sign-in is done: a limited session is a full one now (the server issued it again)
+async function setupDone() {
+    if (!session.user) return;
+    session.user = await api('GET', '/auth/me', { quiet: true });
+    await loadPlugins();
+    buildMenu();
 }
 
 // The user is signed out, by themselves or by the server
@@ -398,6 +432,7 @@ async function start() {
     onAppearanceChange(({ theme }) => menu?.update({ orientation: orientationOf(theme) }));
     refreshTheme(); // the stylesheet is loaded now: the bar of the browser takes its color
     events.userChanged = buildMenu;
+    events.setupDone = setupDone;
     events.signedOut = signedOut;
     onSessionEnd(() => {
         if (session.user) signedOut('Your session has ended. Sign in again.', 'info');
