@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test } = require('node:test');
+const { after, test } = require('node:test');
 
 for (const name of Object.keys(process.env)) if (name.startsWith('ODIN_')) delete process.env[name];
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'odin-block-audit-'));
@@ -26,11 +26,17 @@ stub('freya-ns-api/model/mongoDB/manager', {
     BlockEntry: { find: () => ({ select: () => ({ lean: () => ({ cursor: () => (async function* none() {})() }) }) }) },
 });
 const downloads = [];
+let downloadFails = false;
 stub('freya-ns-api/services/blockingService/blockListService', {
     refreshList: async (id) => {
         downloads.push(id);
+        if (downloadFails) {
+            // as the real download does: the error is recorded with the list, and the list is answered
+            Object.assign(LIST, { status: 'error', updatedAt: new Date(Date.now()) });
+            return { id, status: 'error', lastError: 'getaddrinfo ENOTFOUND lists.example.invalid' };
+        }
         // as the real download does: the list is not due any more
-        Object.assign(LIST, { status: 'ok', refreshedAt: new Date(), updatedAt: new Date(), entryCount: 1 });
+        Object.assign(LIST, { status: 'ok', refreshedAt: new Date(Date.now()), updatedAt: new Date(Date.now()), entryCount: 1 });
         return { id, status: 'ok' };
     },
 });
@@ -47,6 +53,7 @@ stub('freya-ns-api/model/mongoDB/auditEventModel', {
 });
 
 const blockService = require('../services/serverService/blockService');
+after(() => fs.rmSync(folder, { recursive: true, force: true }));
 const auditService = require('freya-ns-api/services/auditService/auditService');
 const settle = async () => {
     for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -75,5 +82,21 @@ test('a list that is due is downloaded only after its audit event is written', a
     assert.deepEqual(downloads, ['list1']);
     const [event] = auditEvents;
     assert.deepEqual([event.action, event.outcome, event.actor.via, event.target.id, event.target.name, event.details.trigger], ['blocklist.refresh', 'ok', 'system', 'list1', 'Ads', 'schedule']);
-    fs.rmSync(folder, { recursive: true, force: true });
+});
+
+test('a scheduled download that fails is audited as failed, without its error', async () => {
+    auditEvents.length = 0;
+    downloadFails = true;
+    Object.assign(LIST, { status: 'pending', refreshedAt: null, updatedAt: null });
+    const realNow = Date.now;
+    Date.now = () => realNow() + 40 * 60_000; // past the pause of the first test
+    try {
+        await blockService.sync();
+        await settle();
+    } finally {
+        Date.now = realNow;
+    }
+    const [event] = auditEvents;
+    assert.deepEqual([event.action, event.outcome, event.target.id], ['blocklist.refresh', 'failed', 'list1']);
+    assert.ok(!JSON.stringify(auditEvents).includes('ENOTFOUND'), 'the error stays with the list');
 });

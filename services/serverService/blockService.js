@@ -139,7 +139,13 @@ async function load() {
         downloading = true;
         // audited first, as every change (AES-22 review): when the event can not be written, nothing is downloaded
         require('freya-ns-api/services/auditService/auditService')
-            .run('blocklist.refresh', { target: { kind: 'blocklist', id: String(due._id), name: due.name }, details: { trigger: 'schedule' } }, () => listService().refreshList(String(due._id)))
+            .run(
+                'blocklist.refresh',
+                { target: { kind: 'blocklist', id: String(due._id), name: due.name }, details: { trigger: 'schedule' } },
+                () => listService().refreshList(String(due._id)),
+                // a failed download is answered with the list and its error: failed in the audit (AES-22 review)
+                { outcome: (list) => (list?.status === 'error' ? 'failed' : 'ok') }
+            )
             .catch((err) => {
                 // the audit can not be written (logged there): wait as after a failed download. Any other error: the
                 // list was deleted meanwhile, or the download failed, which is recorded with the list
