@@ -53,8 +53,7 @@ test('a reader gets into /service/refused with monitoringRoles ["admin", "user"]
     try {
         const token = jwt.sign({ tv: 0 }, signingKey, { subject: 'reader', expiresIn: '5m' });
         const res = await fetch(`http://127.0.0.1:${server.address().port}/api/service/refused`, { headers: { authorization: `Bearer ${token}` } });
-        assert.notEqual(res.status, 403);
-        assert.notEqual(res.status, 401);
+        assert.equal(res.status, 200, await res.text());
     } finally {
         server.closeAllConnections();
         await new Promise((resolve) => server.close(resolve));
