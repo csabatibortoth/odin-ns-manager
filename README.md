@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.13.0** - see the [release notes](#release-notes).
+Current version: **2.13.1** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -882,6 +882,17 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.13.1
+
+#### Fixed
+
+- **After the update to 2.13.0 the admins of an existing installation acted as readers** ("You are not allowed to do this" on the Users page), and users of the older version saw no zones: Odin did not run the start-up step of freya 2.8.0 that counts the admins, turns `user` into `reader` and keeps the zone access of the existing users. 2.13.1 runs it at every start; nothing to do but update.
+- **An update now installs the packages again when they changed.** The installers installed the packages only when there were none, so the update to 2.13.0 kept freya-ns-api 2.7.0 and the management API did not start ("Cannot find module ... auditService"; the DNS server kept working). Now an update runs `npm ci` whenever `package-lock.json` differs from the one the packages came from (its SHA-256 is kept in `node_modules/.odin-packages`).
+
+#### Upgrading
+
+- A server still on 2.13.0 without its API: run `cd /opt/odin-ns-manager && sudo npm ci --omit=dev --no-audit --no-fund && sudo chown -R root:root /opt/odin-ns-manager && sudo systemctl restart odin-ns-manager` once, or update to 2.13.1 with the installer of 2.13.1.
 
 ### 2.13.0
 

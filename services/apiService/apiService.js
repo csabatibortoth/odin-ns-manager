@@ -146,6 +146,9 @@ async function startApi({ onDnsChange } = {}) {
     const serverService = require('freya-ns-api/services/serverService/serverService');
     const { createApp } = require('freya-ns-api/app');
 
+    // As freya's own start (AES-21): "user" becomes reader, the users of an older version keep their zone access,
+    // and the last-admin guard counts the admins. Without it, an upgraded server's admins act as readers.
+    await userService.prepareRoles();
     await userService.ensureDefaultAdmin();
     configureDnsChallenge(onDnsChange);
     // Our own routes and the user interface come first; everything else,

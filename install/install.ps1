@@ -342,10 +342,16 @@ function FetchApp {
 
     Push-Location $AppDir
     try {
-        # The repository does not carry the packages (since 2.12.0): they are installed when they are missing, also by an update
-        if (-not (Test-Path -LiteralPath 'node_modules\express')) {
+        # The repository does not carry the packages (since 2.12.0). They are installed from package-lock.json when
+        # they are missing, and again whenever the lock file changed: an update that moves a dependency (2.13.0 needs
+        # freya-ns-api 2.8.0) must not keep the old packages. The stamp holds the SHA-256 of the lock they came from.
+        $stamp = 'node_modules\.odin-packages'
+        $lockSum = (Get-FileHash -Algorithm SHA256 -LiteralPath 'package-lock.json').Hash.ToLowerInvariant()
+        $installed = if (Test-Path -LiteralPath $stamp) { (Get-Content -LiteralPath $stamp -Raw).Trim() } else { '' }
+        if (-not (Test-Path -LiteralPath 'node_modules\express') -or $installed -ne $lockSum) {
             Say 'Installing the packages ...'
-            Run 'npm.cmd' @('install', '--omit=dev', '--no-audit', '--no-fund', '--silent')
+            Run 'npm.cmd' @('ci', '--omit=dev', '--no-audit', '--no-fund', '--silent')
+            Set-Content -LiteralPath $stamp -Value $lockSum -NoNewline
         }
         # The service can not ask git for the build itself
         if (Test-Path -LiteralPath 'build.json') { Remove-Item -LiteralPath 'build.json' -Force }
