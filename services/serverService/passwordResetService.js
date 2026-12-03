@@ -80,7 +80,7 @@ async function request(email) {
 async function accountOf(entry) {
     if (!entry || entry.expiresAt.getTime() <= Date.now()) return null;
     const User = require('freya-ns-api/model/mongoDB/userModel');
-    const user = await User.findOne({ _id: entry.user, active: true }).select('+passwordHash');
+    const user = await User.findOne({ _id: entry.user, active: true }).select('username tokenVersion').lean();
     return user && (user.tokenVersion ?? 0) === entry.tokenVersion ? user : null;
 }
 
@@ -101,10 +101,19 @@ async function reset(token, password) {
     const user = await accountOf(entry);
     if (!user) throw invalidLink();
 
+    // Compare and set (AES-23 review): the password changes only while the account still has the sign-in version
+    // the link was made for, and the same write moves that version on. Of two DIFFERENT links of one account used at
+    // the same moment, only the first write matches; the second finds a newer version and is refused, so it can
+    // not overwrite the password that was just chosen. (An account of before tokenVersion has none: that is 0.)
     const { hashPassword } = require('freya-ns-api/services/authService/authService');
-    user.passwordHash = await hashPassword(password);
-    user.tokenVersion = (user.tokenVersion ?? 0) + 1; // signs the user out everywhere, and ends the other links
-    await user.save();
+    const passwordHash = await hashPassword(password);
+    const User = require('freya-ns-api/model/mongoDB/userModel');
+    const version = entry.tokenVersion === 0 ? { $in: [0, null] } : entry.tokenVersion;
+    const { modifiedCount } = await User.updateOne(
+        { _id: entry.user, active: true, tokenVersion: version },
+        { $set: { passwordHash }, $inc: { tokenVersion: 1 } } // signs the user out everywhere, and ends the other links
+    );
+    if (!modifiedCount) throw invalidLink();
     await Reset().deleteMany({ user: entry.user });
     logs().addSecurityLogInfoEntry('Password reset by mail: ', user.username);
 }

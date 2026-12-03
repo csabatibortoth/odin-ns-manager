@@ -23,15 +23,12 @@ const stub = (request, exports) => {
 const logger = new Proxy({}, { get: () => () => {} });
 stub('../services/apiService/apiService', { logService: logger });
 
+// freya's real user model on the test database: the password change is a conditional write there, so it is
+// tested where it happens (AES-23 review)
+const User = require('freya-ns-api/model/mongoDB/userModel');
 const ADA = new mongoose.Types.ObjectId();
-const users = [{ _id: ADA, username: 'ada', email: 'ada@example.com', displayName: 'Ada', active: true, passwordHash: 'old', tokenVersion: 0, save: async function () { this.saved = (this.saved ?? 0) + 1; } }];
-const same = (a, b) => String(a) === String(b);
-stub('freya-ns-api/model/mongoDB/userModel', {
-    findOne: (filter) => {
-        const found = users.find((user) => (filter.email ? user.email === filter.email : same(user._id, filter._id)) && user.active === filter.active);
-        return Object.assign(Promise.resolve(found || null), { select: () => Promise.resolve(found || null) });
-    },
-});
+const ada = () => User.findById(ADA).select('+passwordHash').lean();
+const setAda = (fields) => User.updateOne({ _id: ADA }, { $set: fields });
 stub('freya-ns-api/services/authService/authService', { hashPassword: async (password) => `hash:${password}` });
 
 const config = require('../config/config');
@@ -59,6 +56,7 @@ before(async () => {
     try {
         await mongoose.connect(`${MONGO}/${DB}`, { serverSelectionTimeoutMS: 1500 });
         up = true;
+        await User.create({ _id: ADA, username: 'ada', email: 'ada@example.com', displayName: 'Ada', passwordHash: 'old', tokenVersion: 0 });
     } catch { /* skipped below */ }
 });
 after(async () => {
@@ -105,8 +103,8 @@ withDb('the link changes the password once: a wrong password does not use it up,
     await assert.rejects(resetService.reset(first, 'short'), /Validation failed/);
     assert.equal(await resetService.check(first), true, 'still good after a refused password');
     await resetService.reset(first, 'a-new-password');
-    assert.equal(users[0].passwordHash, 'hash:a-new-password');
-    assert.equal(users[0].tokenVersion, 1, 'signed out everywhere');
+    assert.equal((await ada()).passwordHash, 'hash:a-new-password');
+    assert.equal((await ada()).tokenVersion, 1, 'signed out everywhere');
     assert.equal(await resetService.check(first), false);
     await assert.rejects(resetService.reset(first, 'another-password'), /not valid any more/);
     assert.equal(await resetService.check(second), false, 'the other link of the account ended too');
@@ -115,11 +113,29 @@ withDb('the link changes the password once: a wrong password does not use it up,
 
 withDb('two requests with the same link at the same moment: exactly one changes the password', async () => {
     const token = await newLink();
-    users[0].saved = 0;
+    const before = (await ada()).tokenVersion;
     const results = await Promise.allSettled([resetService.reset(token, 'password-one'), resetService.reset(token, 'password-two')]);
     assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
     assert.match(results.find((result) => result.status === 'rejected').reason.message, /not valid any more/);
-    assert.equal(users[0].saved, 1);
+    assert.equal((await ada()).tokenVersion, before + 1, 'changed once');
+});
+
+withDb('two DIFFERENT good links used at the same moment: exactly one wins, and the other can not overwrite its password', async () => {
+    for (let round = 0; round < 10; round += 1) {
+        const one = await newLink();
+        const two = await newLink();
+        const before = (await ada()).tokenVersion;
+        assert.equal(await resetService.check(one), true);
+        assert.equal(await resetService.check(two), true);
+        const results = await Promise.allSettled([resetService.reset(one, `one-password-${round}`), resetService.reset(two, `two-password-${round}`)]);
+        const won = results.findIndex((result) => result.status === 'fulfilled');
+        assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1, `round ${round}: one wins`);
+        assert.match(results[1 - won].reason.message, /not valid any more/);
+        const now = await ada();
+        assert.equal(now.passwordHash, `hash:${won === 0 ? 'one' : 'two'}-password-${round}`, 'the password of the winner stays');
+        assert.equal(now.tokenVersion, before + 1, 'moved on once');
+        assert.equal(await links().countDocuments(), 0);
+    }
 });
 
 withDb('an expired link is refused, also before MongoDB has removed it', async () => {
@@ -131,18 +147,18 @@ withDb('an expired link is refused, also before MongoDB has removed it', async (
 
 withDb('a password change (or sign out everywhere) elsewhere ends the links that were sent before it', async () => {
     const token = await newLink();
-    users[0].tokenVersion += 1; // what freya's password change and "sign out everywhere" do
+    await User.updateOne({ _id: ADA }, { $inc: { tokenVersion: 1 } }); // what freya's password change and "sign out everywhere" do
     assert.equal(await resetService.check(token), false);
     await assert.rejects(resetService.reset(token, 'a-fourth-password'), /not valid any more/);
 });
 
 withDb('a link of a deactivated account does not work', async () => {
     const token = await newLink();
-    users[0].active = false;
+    await setAda({ active: false });
     try {
         assert.equal(await resetService.check(token), false);
         await assert.rejects(resetService.reset(token, 'a-fifth-password'), /not valid any more/);
-    } finally { users[0].active = true; }
+    } finally { await setAda({ active: true }); }
 });
 
 test('a token of the wrong shape is refused without a look into the database', async () => {
