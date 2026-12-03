@@ -262,6 +262,8 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_ACME_DNS_WAIT` / `ODIN_ACME_DNS_SETTLE` | `120` / `60` | `dns-01`: seconds to wait until the record is answered, and then the seconds to wait before the authority is asked (0 switches it off; needs freya-ns-api 2.5.1) |
 | `ODIN_DOCS_ENABLED` | `true` | The Swagger UI of the API at `/api/docs` |
 | `ODIN_MONITORING_ROLES` | `admin` | Roles that may read the query log, the clients and the metrics |
+| `ODIN_AUDIT_RETENTION_DAYS` | `365` | Days an event of the [audit trail](#audit-trail) is kept. `0`: forever. A change applies to the events written after it |
+| `ODIN_AUDIT_ROLES` | `admin` | Roles that may read the audit trail (Service > Audit) |
 | `ODIN_AUTH_ENABLED` | `true` | Set to `false` to skip token checks. For local development only |
 | `ODIN_UI_ENABLED` | `true` | Serve the user interface next to the API |
 | `ODIN_DNS_WRITE_ROLES` | `admin` | Roles that may change zones, records and the blocking, comma separated, e.g. `admin,user`. Every signed-in user may read them |
@@ -803,6 +805,20 @@ The manager adds these, for the service itself:
 | POST | `/service/zones/reload` | admin | Reads the zones from the database now |
 | POST | `/service/cache/clear` | admin | Empties the cache of upstream answers |
 | GET | `/service/logs?target=&date=&lines=` | admin | The end of a log file: `log`, `error` or `security`, of a day written as `YYYY-MM-DD` |
+
+## Audit trail
+
+Service > Audit (for the roles of `ODIN_AUDIT_ROLES`, admins by default) shows who changed what, when, from
+which address, and how it ended. Every change is written there **before** it is made: of the zones, records and
+blocking, the users and their passwords, the settings, the certificate, an import or export, the synchronization
+(also when it runs by itself), a lost-password mail and its link, a call of a plugin, the DNS cache. If the event
+can not be written, the change is refused and nothing is changed. The sign-ins are recorded too.
+
+Only the names of the fields that were sent are kept, with a few harmless values (a TTL, a record type, a role, a
+name). Passwords, keys, tokens, the values of settings and the data of records never are: a TXT record can hold a
+verification token. "Unknown" means the server stopped while making the change; it may or may not have happened.
+The events are kept for `ODIN_AUDIT_RETENTION_DAYS` (365 by default) and can not be changed or deleted from the
+interface. The API is `GET /api/audit` of freya-ns-api.
 
 ## Logs
 

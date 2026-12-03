@@ -147,6 +147,14 @@ const SETTINGS = [
         group: 'Monitoring', key: 'monitoringRoles', env: 'ODIN_MONITORING_ROLES', type: 'list', fallback: ['admin'], label: 'Roles that may read the monitoring',
         hint: `Comma separated: ${ROLES.join(', ')}.`, check: rolesCheck,
     },
+    {
+        group: 'Management API', key: 'auditRetentionDays', env: 'ODIN_AUDIT_RETENTION_DAYS', type: 'int', fallback: 365, label: 'Keep the audit trail for (days)', min: 0, max: 36500,
+        hint: 'Who changed what, when and from where (Service > Audit). 0: forever. A change applies to the events written after it.',
+    },
+    {
+        group: 'Management API', key: 'auditRoles', env: 'ODIN_AUDIT_ROLES', type: 'list', fallback: ['admin'], label: 'Roles that may read the audit trail',
+        hint: `Comma separated: ${ROLES.join(', ')}.`, check: rolesCheck,
+    },
 
     { group: 'Management API', key: 'apiEnabled', env: 'ODIN_API_ENABLED', type: 'bool', fallback: true, label: 'Management API', editable: false },
     { group: 'Management API', key: 'uiEnabled', env: 'ODIN_UI_ENABLED', type: 'bool', fallback: true, label: 'User interface', editable: false },

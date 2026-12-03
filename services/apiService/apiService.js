@@ -65,6 +65,8 @@ const FREYA_ENV = {
     FREYA_TRUSTED_PROXIES: (config.trustedProxies ?? []).join(','),
     FREYA_DNS_WRITE_ROLES: config.dnsWriteRoles,
     FREYA_MONITORING_ROLES: config.monitoringRoles,
+    FREYA_AUDIT_RETENTION_DAYS: config.auditRetentionDays,
+    FREYA_AUDIT_ROLES: config.auditRoles,
     FREYA_QUERY_LOG_RETENTION_DAYS: config.queryLogRetentionDays,
     FREYA_METRICS_RETENTION_DAYS: config.metricsRetentionDays,
     FREYA_DOCS_ENABLED: config.docsEnabled,
@@ -172,6 +174,8 @@ async function startApi({ onDnsChange } = {}) {
         require('freya-ns-api/services/blockingService/blockListService').startSchedule(),
         require('freya-ns-api/services/monitoringService/monitoringService').startSchedule(),
         require('freya-ns-api/services/certificateService/certificateService').startSchedule(),
+        // marks the changes that the server stopped in the middle of as unknown (AES-22)
+        require('freya-ns-api/services/auditService/auditService').startSchedule(),
     ].filter(Boolean);
     return httpServer;
 }

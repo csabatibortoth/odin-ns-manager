@@ -76,6 +76,15 @@ function assertSetUp() {
 
 // Copies once. Resolves with the report of the import; a failure is
 // remembered, logged and mailed, and thrown to the caller.
+// The primary as host[:port] only: an address may hold a user and a password
+function primaryHost() {
+    try {
+        return new URL(config.syncUrl).host;
+    } catch {
+        return null;
+    }
+}
+
 async function run(trigger = 'schedule') {
     if (state.running) throw Object.assign(new Error('A synchronization is running already'), { status: 409 });
     state.running = true;
@@ -88,7 +97,18 @@ async function run(trigger = 'schedule') {
         if (document?.format !== 'freya-ns-api-export') throw new Error('The primary did not answer with an export');
 
         const backupService = require('freya-ns-api/services/backupService/backupService');
-        const result = await backupService.importData(document, { existing: config.syncExisting }, { username: 'synchronization' });
+        // Audited first, as every change (AES-22): when the event can not be written, nothing is imported
+        const auditService = require('freya-ns-api/services/auditService/auditService');
+        const details = { sections: config.syncSections, existing: config.syncExisting, trigger };
+        const finish = await auditService.begin('sync.import', { target: { kind: 'server', name: primaryHost() }, details });
+        let result;
+        try {
+            result = await backupService.importData(document, { existing: config.syncExisting }, { username: 'synchronization' });
+        } catch (err) {
+            finish({ outcome: 'failed', details });
+            throw err;
+        }
+        finish({ outcome: 'ok', details: { ...details, refused: result.errors?.length ?? 0 } });
 
         state.primary = { version: document.version, exportedAt: document.exportedAt };
         state.lastResult = result;

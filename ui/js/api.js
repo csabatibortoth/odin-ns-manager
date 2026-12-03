@@ -22,6 +22,8 @@ export const isAdmin = () => session.user?.role === 'admin';
 export const canWriteDns = () => Boolean(session.info?.dnsWriteRoles?.includes(session.user?.role));
 // May the user read the query log, the clients and the metrics?
 export const canMonitor = () => Boolean((session.info?.monitoringRoles || ['admin']).includes(session.user?.role));
+// May the user read the audit trail?
+export const canAudit = () => Boolean((session.info?.auditRoles || ['admin']).includes(session.user?.role));
 // For what is not JSON, such as a download: the header that signs a request
 export const authHeader = () => (token ? { Authorization: `Bearer ${token}` } : {});
 

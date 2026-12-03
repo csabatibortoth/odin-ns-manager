@@ -189,6 +189,7 @@ function finish(router) {
 
 function createRouter() {
     const { authenticate, requireRole } = require('freya-ns-api/services/authService/authService');
+    const { audited } = require('freya-ns-api/services/auditService/auditService');
     const HttpError = require('freya-ns-api/services/httpError');
     const { logService } = require('./apiService');
 
@@ -205,6 +206,7 @@ function createRouter() {
             authEnabled: config.authEnabled,
             dnsWriteRoles: config.dnsWriteRoles,
             monitoringRoles: config.monitoringRoles,
+            auditRoles: config.auditRoles,
             docsEnabled: config.docsEnabled,
             passwordReset: passwordResetService.isAvailable(),
         });
@@ -231,7 +233,7 @@ function createRouter() {
     });
 
     // body: { key: value } - null brings a setting back to its default
-    router.patch('/config', authenticate, adminOnly, (req, res) => {
+    router.patch('/config', authenticate, audited('settings.update', { kind: 'settings' }), adminOnly, (req, res) => {
         const changed = config.update(req.body);
         if (changed.length) logService.addSecurityLogInfoEntry('Settings changed by ', req.user.username, ': ', changed.join(', '));
         res.json({ changed, ...config.describe() });
@@ -241,13 +243,13 @@ function createRouter() {
         res.json(await lookup(req.query));
     });
 
-    router.post('/zones/reload', authenticate, adminOnly, async (req, res) => {
+    router.post('/zones/reload', authenticate, audited('dns.zones.reload', { kind: 'dns' }), adminOnly, async (req, res) => {
         await zoneService.refresh();
         logService.addInfoLogBasicInfoEntry('DNS zones reloaded by ', req.user.username);
         res.json(status().zones);
     });
 
-    router.post('/cache/clear', authenticate, adminOnly, (req, res) => {
+    router.post('/cache/clear', authenticate, audited('dns.cache.clear', { kind: 'dns' }), adminOnly, (req, res) => {
         const cleared = searchService.cacheSize();
         searchService.clearCache();
         logService.addInfoLogBasicInfoEntry('DNS cache cleared by ', req.user.username, ': ', cleared, ' entries');
@@ -265,7 +267,7 @@ function createRouter() {
     });
 
     // body: { to } - a mail to see that the settings work
-    router.post('/mail/test', authenticate, adminOnly, async (req, res) => {
+    router.post('/mail/test', authenticate, audited('mail.test', { kind: 'mail' }), adminOnly, async (req, res) => {
         const to = typeof req.body?.to === 'string' ? req.body.to.trim() : '';
         if (!/^[^\s@]+@[^\s@]+$/.test(to)) throw new HttpError(400, 'Validation failed', { to: 'to must be an e-mail address' });
         try {
@@ -290,8 +292,13 @@ function createRouter() {
         next();
     };
 
-    router.post('/password-reset/request', throttle, async (req, res) => {
-        await passwordResetService.request(req.body?.email);
+    // The account of a link is in the audit trail only, never in the answer: that is the same for every address
+    const auditAccount = (res, user) => {
+        if (user) res.locals.auditTarget = { kind: 'user', id: user._id ?? user.id, name: user.username };
+    };
+
+    router.post('/password-reset/request', throttle, audited('password.reset.request', { kind: 'user' }), async (req, res) => {
+        auditAccount(res, await passwordResetService.request(req.body?.email));
         res.json({ sent: true }); // the same for every address
     });
 
@@ -300,8 +307,8 @@ function createRouter() {
         res.json({ valid: await passwordResetService.check(req.body?.token) });
     });
 
-    router.post('/password-reset/confirm', throttle, async (req, res) => {
-        await passwordResetService.reset(req.body?.token, req.body?.password);
+    router.post('/password-reset/confirm', throttle, audited('password.reset', { kind: 'user' }), async (req, res) => {
+        auditAccount(res, await passwordResetService.reset(req.body?.token, req.body?.password));
         res.json({ changed: true });
     });
 
@@ -311,7 +318,7 @@ function createRouter() {
         res.json(syncService.state());
     });
 
-    router.post('/sync/run', authenticate, adminOnly, async (req, res) => {
+    router.post('/sync/run', authenticate, audited('sync.run', { kind: 'sync' }), adminOnly, async (req, res) => {
         if (!config.syncEnabled) throw new HttpError(409, 'The synchronization is switched off in the settings');
         try {
             await syncService.run('manual');

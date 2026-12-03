@@ -193,8 +193,13 @@ function menu(role) {
 // /api/plugins/<name>/...: the routers of the plugins, for signed in users of the roles of the plugin
 function createRouter() {
     const { authenticate, requireRole } = require('freya-ns-api/services/authService/authService');
+    const { audited } = require('freya-ns-api/services/auditService/auditService');
+    // A call of a plugin that may change something is audited before the plugin sees it (AES-22): the plugin
+    // is the target, the role check comes after the event, so a refused call is in the audit trail too.
+    const audit = audited('plugin.call', { kind: 'plugin', param: 'name' });
+    const auditChanges = (req, res, next) => (['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? next() : audit(req, res, next));
     const router = express.Router();
-    router.use('/:name', authenticate, (req, res, next) => {
+    router.use('/:name', authenticate, auditChanges, (req, res, next) => {
         const plugin = plugins.get(req.params.name);
         if (!plugin || plugin.state !== 'running' || !plugin.router) return res.status(404).json({ error: 'Not found' });
         return requireRole(...plugin.manifest.roles)(req, res, () => plugin.router(req, res, next));

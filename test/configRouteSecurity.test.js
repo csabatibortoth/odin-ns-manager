@@ -38,6 +38,23 @@ require.cache[userModelPath] = {
     },
 };
 
+// The audit trail (AES-22) without MongoDB: the real middleware, with the events kept here
+const auditEvents = [];
+const auditModelPath = require.resolve('freya-ns-api/model/mongoDB/auditEventModel');
+require.cache[auditModelPath] = {
+    id: auditModelPath,
+    filename: auditModelPath,
+    loaded: true,
+    exports: {
+        create: async (event) => {
+            const stored = { _id: String(auditEvents.length), ...event };
+            auditEvents.push(stored);
+            return stored;
+        },
+        updateOne: async ({ _id }, { $set }) => Object.assign(auditEvents[Number(_id)], $set),
+    },
+};
+
 const quietLog = new Proxy({}, { get: () => () => {} });
 const apiServicePath = require.resolve('../services/apiService/apiService');
 require.cache[apiServicePath] = {
@@ -106,6 +123,10 @@ httpTest('authenticated non-admin callers cannot patch service configuration', a
     const result = await patchConfig(`Bearer ${token('member')}`);
     assert.equal(result.status, 403);
     assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, 'utf8')), originalSettings);
+    await require('freya-ns-api/services/auditService/auditService').settled();
+    const event = auditEvents.at(-1);
+    assert.deepEqual([event.action, event.outcome, event.actor.username], ['settings.update', 'denied', 'qa-member'], 'a refused change is audited');
+    assert.ok(!JSON.stringify(auditEvents).includes('should-not'), 'values of settings are never in the audit');
 });
 
 httpTest('an admin cannot set the environment-only token-file path through HTTP', async () => {
@@ -128,3 +149,23 @@ for (const [key, value, env] of [
         assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, 'utf8')), originalSettings);
     });
 }
+
+test('every route of the service that changes something is audited (AES-22)', () => {
+    // Not audited: checking a reset link changes nothing (the confirm that uses it is audited)
+    const EXEMPT = new Set(['POST /password-reset/check']);
+    const changing = [];
+    for (const layer of router.stack) {
+        if (!layer.route) continue;
+        for (const method of Object.keys(layer.route.methods)) {
+            if (['get', 'head', 'options'].includes(method)) continue;
+            const handlers = layer.route.stack.map((entry) => entry.handle);
+            changing.push({ name: `${method.toUpperCase()} ${layer.route.path}`, audit: handlers.findIndex((handle) => handle.auditAction), authorize: handlers.findIndex((handle) => handle.authorizes) });
+        }
+    }
+    assert.ok(changing.length >= 8, `found ${changing.length}`);
+    for (const route of changing) {
+        if (EXEMPT.has(route.name)) continue;
+        assert.ok(route.audit >= 0, `${route.name} has no audit`);
+        if (route.authorize >= 0) assert.ok(route.authorize > route.audit, `${route.name} checks the role before its audit event`);
+    }
+});
