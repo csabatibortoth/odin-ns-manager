@@ -38,6 +38,10 @@ jobs:
       - name: Tool versions
         run: node --version; npm --version
       - run: npm ci
+      # AES-25: the advisories of the production dependencies are in the log of every run. Report only for now: it does not fail the run
+      - name: npm audit (production dependencies, report only)
+        continue-on-error: true
+        run: npm audit --omit=dev
       # the tests start Odin with its database address fixed to 127.0.0.1: forward that port to the MongoDB service
       - name: Test
         run: |
