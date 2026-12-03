@@ -62,6 +62,7 @@ const FREYA_ENV = {
     FREYA_ACME_HOOK: config.acmeHook,
     FREYA_ACME_HOOK_TIMEOUT: config.acmeHookTimeout,
     FREYA_AUTH_ENABLED: config.authEnabled,
+    FREYA_TRUSTED_PROXIES: (config.trustedProxies ?? []).join(','),
     FREYA_DNS_WRITE_ROLES: config.dnsWriteRoles,
     FREYA_MONITORING_ROLES: config.monitoringRoles,
     FREYA_QUERY_LOG_RETENTION_DAYS: config.queryLogRetentionDays,
@@ -150,6 +151,8 @@ async function startApi({ onDnsChange } = {}) {
     const express = require('express');
     const app = express();
     app.disable('x-powered-by');
+    // X-Forwarded-For only from the proxies of the settings (AES-18): our own throttles count req.ip too
+    if (config.trustedProxies?.length) app.set('trust proxy', config.trustedProxies);
     app.use('/api/service', require('./serviceRoutes').createRouter());
     app.use('/api/plugins', require('../pluginService/pluginService').createRouter());
     app.use('/plugins', require('../pluginService/pluginService').createStatic());

@@ -156,6 +156,14 @@ const SETTINGS = [
         group: 'Management API', key: 'authEnabled', env: 'ODIN_AUTH_ENABLED', type: 'bool', fallback: true, label: 'Users have to sign in',
         hint: 'Without it everybody who reaches the API is an admin. For local development only.',
     },
+
+    {
+        group: 'Management API', key: 'trustedProxies', env: 'ODIN_TRUSTED_PROXIES', type: 'list', fallback: [],
+        label: 'Reverse proxies in front of this server',
+        hint: 'Addresses or ranges, comma separated, e.g. 127.0.0.1. Only from these is X-Forwarded-For believed as the address of the client, ' +
+            'which the limits of failed sign-ins and of lost password requests count. Empty: the address of the connection. Applied at the next start.',
+        check: (value) => value.every((entry) => cidr.parseEntry(entry)) || 'must be addresses or ranges like 127.0.0.1 or 10.0.0.0/8',
+    },
     {
         group: 'Management API', key: 'dnsWriteRoles', env: 'ODIN_DNS_WRITE_ROLES', type: 'list', fallback: ['admin'], label: 'Roles that may change zones, records and the blocking',
         hint: `Comma separated: ${ROLES.join(', ')}. Every signed-in user may read them.`,
