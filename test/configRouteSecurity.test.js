@@ -47,6 +47,7 @@ require.cache[auditModelPath] = {
     loaded: true,
     exports: {
         create: async (event) => {
+            if (auditEvents.down) throw new Error('the audit store is down');
             const stored = { _id: String(auditEvents.length), ...event };
             auditEvents.push(stored);
             return stored;
@@ -149,6 +150,18 @@ for (const [key, value, env] of [
         assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, 'utf8')), originalSettings);
     });
 }
+
+httpTest('when the audit can not be written, an admin is told so with 503 and the setting is not changed', async () => {
+    auditEvents.down = true;
+    try {
+        const result = await patchConfig(`Bearer ${token('admin')}`, { companyName: 'Not saved' });
+        assert.equal(result.status, 503);
+        assert.match(result.body.error, /audit trail can not be written/);
+    } finally {
+        auditEvents.down = false;
+    }
+    assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, 'utf8')), originalSettings);
+});
 
 test('every route of the service that changes something is audited (AES-22)', () => {
     // Not audited: checking a reset link changes nothing (the confirm that uses it is audited)

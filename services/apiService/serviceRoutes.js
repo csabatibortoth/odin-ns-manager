@@ -181,7 +181,9 @@ function finish(router) {
     router.use((err, req, res, next) => {
         const status = err.status || err.statusCode || 500;
         if (status >= 500) logService.addErrorLogErrorEntry(`${req.method} ${req.originalUrl} - `, err.stack || err);
-        res.status(status).json({ error: status >= 500 ? 'Internal server error' : err.message, details: status >= 500 ? undefined : err.details });
+        // an error marked expose was made for the client (503: the audit can not be written, nothing was changed)
+        const hide = status >= 500 && !err.expose;
+        res.status(status).json({ error: hide ? 'Internal server error' : err.message, details: hide ? undefined : err.details });
     });
 
     return router;

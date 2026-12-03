@@ -95,12 +95,15 @@ let timer = null;
 let failing = false;
 let loadedAt = null;
 let downloading = false;
+// When the audit of a download could not be written: no download is started before this time (else the list
+// stays due, and the next round would try again at once, round after round)
+let auditPausedUntil = 0;
 
 async function load() {
     const { BlockList, BlockEntry, BlockRule, BlockSettings } = models();
     const [stored, lists, storedRules] = await Promise.all([
         BlockSettings.findById(BlockSettings.ID).lean(),
-        BlockList.find({ active: true }).select('status refreshedAt entryCount updatedAt').lean(),
+        BlockList.find({ active: true }).select('name status refreshedAt entryCount updatedAt').lean(),
         BlockRule.find({ active: true }).select('domain action includeSubdomains').lean(),
     ]);
 
@@ -125,6 +128,7 @@ async function load() {
     // when it is added; asking for it here waits for that download.
     if (downloading) return;
     const now = Date.now();
+    if (now < auditPausedUntil) return;
     const due = lists.find((list) => {
         if (list.status === 'pending') return true;
         const age = list.refreshedAt ? now - list.refreshedAt.getTime() : Infinity;
@@ -133,9 +137,14 @@ async function load() {
     });
     if (due) {
         downloading = true;
-        listService()
-            .refreshList(String(due._id))
-            .catch(() => {}) // deleted meanwhile; a failed download is recorded with the list
+        // audited first, as every change (AES-22 review): when the event can not be written, nothing is downloaded
+        require('freya-ns-api/services/auditService/auditService')
+            .run('blocklist.refresh', { target: { kind: 'blocklist', id: String(due._id), name: due.name }, details: { trigger: 'schedule' } }, () => listService().refreshList(String(due._id)))
+            .catch((err) => {
+                // the audit can not be written (logged there): wait as after a failed download. Any other error: the
+                // list was deleted meanwhile, or the download failed, which is recorded with the list
+                if (err?.status === 503) auditPausedUntil = Date.now() + RETRY_MINUTES * 60000;
+            })
             .finally(() => {
                 downloading = false;
                 sync();

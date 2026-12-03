@@ -811,7 +811,8 @@ The manager adds these, for the service itself:
 Service > Audit (for the roles of `ODIN_AUDIT_ROLES`, admins by default) shows who changed what, when, from
 which address, and how it ended. Every change is written there **before** it is made: of the zones, records and
 blocking, the users and their passwords, the settings, the certificate, an import or export, the synchronization
-(also when it runs by itself), a lost-password mail and its link, a call of a plugin, the DNS cache. If the event
+(also when it runs by itself), a lost-password mail and its link, a call of a plugin, the DNS cache, and the
+scheduled download of a block list (when its event can not be written, the download waits 15 minutes). If the event
 can not be written, the change is refused and nothing is changed. The sign-ins are recorded too.
 
 Only the names of the fields that were sent are kept, with a few harmless values (a TTL, a record type, a role, a
