@@ -69,6 +69,10 @@ const FREYA_ENV = {
     FREYA_DOCS_ENABLED: config.docsEnabled,
     // The lists are downloaded by our own block service, every nsBlocklistRefresh hours
     FREYA_BLOCKLIST_REFRESH_CRON: '',
+    // Networks of our own that may serve block lists (the download refuses non-public addresses); an address alone is a /32 or /128
+    FREYA_BLOCKLIST_ALLOW_NETWORKS: (config.nsBlocklistAllowNetworks ?? [])
+        .map((entry) => (String(entry).includes('/') ? entry : `${entry}/${String(entry).includes(':') ? 128 : 32}`))
+        .join(','),
     FREYA_DB_ADDRESS: config.modelServerAddress,
     FREYA_DB_PORT: config.modelServerPort,
     FREYA_DB_USER: config.modelServerUser,
