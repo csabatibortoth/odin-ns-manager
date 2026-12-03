@@ -342,7 +342,7 @@ function FetchApp {
 
     Push-Location $AppDir
     try {
-        # The packages are part of the repository; they are only installed when a source came without them
+        # The repository does not carry the packages (since 2.12.0): they are installed when they are missing, also by an update
         if (-not (Test-Path -LiteralPath 'node_modules\express')) {
             Say 'Installing the packages ...'
             Run 'npm.cmd' @('install', '--omit=dev', '--no-audit', '--no-fund', '--silent')

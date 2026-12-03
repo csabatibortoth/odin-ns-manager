@@ -358,7 +358,7 @@ fetch_app() {
     # The service is started through install/launch.js, which the versions before 2.3.0 do not have
     [ -f "$APP_DIR/install/launch.js" ] || die "This version of the program is older than its installer (2.3.0): choose a newer one with --branch, such as --branch master."
 
-    # The packages are part of the repository; they are only installed when a source came without them
+    # The repository does not carry the packages (since 2.12.0): they are installed when they are missing, also by an update
     if [ ! -d "$APP_DIR/node_modules/express" ]; then
         say "Installing the packages ..."
         (cd "$APP_DIR" && npm install --omit=dev --no-audit --no-fund --silent)
@@ -366,7 +366,7 @@ fetch_app() {
     # What the server is built on has to load here: a package that came incomplete, or with the names of
     # its files in another case than this system wants them, is installed again from the registry
     if ! (cd "$APP_DIR" && node -e 'for (const name of ["express", "mongoose", "njord-ns-server", "freya-ns-api/package.json", "bragi-ns-client"]) require(name)') >/dev/null 2>&1; then
-        say "The packages that came with the program do not load on this system: installing them again ..."
+        say "The installed packages do not load on this system: installing them again ..."
         rm -rf "$APP_DIR/node_modules"
         (cd "$APP_DIR" && quiet npm ci --omit=dev --no-audit --no-fund) || die "The packages could not be installed."
     fi

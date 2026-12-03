@@ -126,7 +126,7 @@ const SETTINGS = [
     {
         group: 'Blocking', key: 'nsBlocklistAllowNetworks', env: 'ODIN_NS_BLOCKLIST_ALLOW_NETWORKS', type: 'list', fallback: [],
         label: 'Networks of your own that may serve block lists',
-        hint: 'Block lists are downloaded from public addresses only (freya-ns-api 2.6.2 and later): a list on a server of your own network is refused. ' +
+        hint: 'Block lists are downloaded from public addresses only (since freya-ns-api 2.7.0): a list on a server of your own network is refused. ' +
             'CIDR ranges or addresses, comma separated, e.g. 192.168.2.0/24. Empty: public servers only. Applied at the next start.',
         check: (value) => value.every((entry) => cidr.parseEntry(entry)) || 'must be addresses or ranges like 192.168.2.0/24 or fd00::/8',
     },
