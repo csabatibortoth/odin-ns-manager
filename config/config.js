@@ -9,9 +9,14 @@
 // are saved, and take effect at the next start of the server.
 const fs = require('fs');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 const { Resolver } = require('dns');
 const cidr = require('../services/serverService/cidr');
+
+// The log folder when nothing is set (the installers set one): a Windows path only on Windows. Elsewhere that text was taken as a
+// folder name relative to freya-ns-api, and the logs ended up in node_modules (AES-86).
+const DEFAULT_LOG_FOLDER = process.platform === 'win32' ? 'C:\\Temp\\Odin\\Logs' : path.join(os.tmpdir(), 'odin-ns-manager', 'logs');
 
 const env = process.env;
 const SETTINGS_FILE = path.resolve(__dirname, '..', env.ODIN_SETTINGS_FILE || 'config/settings.json');
@@ -43,7 +48,7 @@ const SETTINGS = [
     },
     { group: 'General', key: 'secret', env: 'ODIN_SECRET', type: 'string', fallback: 'Test', label: 'Token signing key', editable: false, secret: true },
     { group: 'General', key: 'logingEnabled', env: 'ODIN_LOGGING_ENABLED', type: 'bool', fallback: true, label: 'File logging' },
-    { group: 'General', key: 'basicLogFolder', env: 'ODIN_LOG_FOLDER', type: 'string', fallback: 'C:\\Temp\\Odin\\Logs', label: 'Log folder', max: 260 },
+    { group: 'General', key: 'basicLogFolder', env: 'ODIN_LOG_FOLDER', type: 'string', fallback: DEFAULT_LOG_FOLDER, label: 'Log folder', max: 260 },
 
     {
         group: 'DNS server', key: 'serverIPAddress', env: 'ODIN_NS_ADDRESS', type: 'string', fallback: '127.0.0.1', label: 'Listen address',
