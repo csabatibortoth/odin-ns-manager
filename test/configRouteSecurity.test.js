@@ -26,7 +26,7 @@ process.env.FREYA_LOG_FOLDER = path.join(folder, 'logs');
 
 const users = {
     admin: { _id: 'admin', username: 'qa-admin', role: 'admin', active: true, tokenVersion: 0 },
-    member: { _id: 'member', username: 'qa-member', role: 'user', active: true, tokenVersion: 0 },
+    member: { _id: 'member', username: 'qa-member', role: 'reader', allZones: 'read', active: true, tokenVersion: 0 },
 };
 const userModelPath = require.resolve('freya-ns-api/model/mongoDB/userModel');
 require.cache[userModelPath] = {
@@ -35,6 +35,28 @@ require.cache[userModelPath] = {
     loaded: true,
     exports: {
         findById: (id) => ({ select: () => ({ lean: async () => users[id] || null }) }),
+    },
+};
+
+// The last-admin guard (AES-21) without MongoDB: the admin of this test is counted
+const guardModelPath = require.resolve('freya-ns-api/model/mongoDB/authGuardModel');
+require.cache[guardModelPath] = { id: guardModelPath, filename: guardModelPath, loaded: true, exports: { exists: async ({ admins }) => admins === 'admin' } };
+
+// The audit trail (AES-22) without MongoDB: the real middleware, with the events kept here
+const auditEvents = [];
+const auditModelPath = require.resolve('freya-ns-api/model/mongoDB/auditEventModel');
+require.cache[auditModelPath] = {
+    id: auditModelPath,
+    filename: auditModelPath,
+    loaded: true,
+    exports: {
+        create: async (event) => {
+            if (auditEvents.down) throw new Error('the audit store is down');
+            const stored = { _id: String(auditEvents.length), ...event };
+            auditEvents.push(stored);
+            return stored;
+        },
+        updateOne: async ({ _id }, { $set }) => Object.assign(auditEvents[Number(_id)], $set),
     },
 };
 
@@ -106,6 +128,10 @@ httpTest('authenticated non-admin callers cannot patch service configuration', a
     const result = await patchConfig(`Bearer ${token('member')}`);
     assert.equal(result.status, 403);
     assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, 'utf8')), originalSettings);
+    await require('freya-ns-api/services/auditService/auditService').settled();
+    const event = auditEvents.at(-1);
+    assert.deepEqual([event.action, event.outcome, event.actor.username], ['settings.update', 'denied', 'qa-member'], 'a refused change is audited');
+    assert.ok(!JSON.stringify(auditEvents).includes('should-not'), 'values of settings are never in the audit');
 });
 
 httpTest('an admin cannot set the environment-only token-file path through HTTP', async () => {
@@ -128,3 +154,58 @@ for (const [key, value, env] of [
         assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, 'utf8')), originalSettings);
     });
 }
+
+httpTest('when the audit can not be written, an admin is told so with 503 and the setting is not changed', async () => {
+    auditEvents.down = true;
+    try {
+        const result = await patchConfig(`Bearer ${token('admin')}`, { companyName: 'Not saved' });
+        assert.equal(result.status, 503);
+        assert.match(result.body.error, /audit trail can not be written/);
+    } finally {
+        auditEvents.down = false;
+    }
+    assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, 'utf8')), originalSettings);
+});
+
+test('every route of the service that changes something is audited (AES-22)', () => {
+    // Not audited: checking a reset link changes nothing (the confirm that uses it is audited)
+    const EXEMPT = new Set(['POST /password-reset/check']);
+    const changing = [];
+    for (const layer of router.stack) {
+        if (!layer.route) continue;
+        for (const method of Object.keys(layer.route.methods)) {
+            if (['get', 'head', 'options'].includes(method)) continue;
+            const handlers = layer.route.stack.map((entry) => entry.handle);
+            changing.push({ name: `${method.toUpperCase()} ${layer.route.path}`, audit: handlers.findIndex((handle) => handle.auditAction), authorize: handlers.findIndex((handle) => handle.authorizes) });
+        }
+    }
+    assert.ok(changing.length >= 8, `found ${changing.length}`);
+    for (const route of changing) {
+        if (EXEMPT.has(route.name)) continue;
+        assert.ok(route.audit >= 0, `${route.name} has no audit`);
+        if (route.authorize >= 0) assert.ok(route.authorize > route.audit, `${route.name} checks the role before its audit event`);
+    }
+});
+
+// AES-21: every route of Odin's own API has a rule of who may use it; a new route without one fails here
+test('every route of /api/service has a rule of who may use it', () => {
+    // open to everybody, with the reason: what a client needs before signing in, and the lost-password flow
+    const OPEN = new Set(['GET /info', 'POST /password-reset/request', 'POST /password-reset/check', 'POST /password-reset/confirm']);
+    const missing = [];
+    let count = 0;
+    for (const layer of router.stack) {
+        if (!layer.route) continue;
+        for (const method of Object.keys(layer.route.methods)) {
+            count++;
+            const name = `${method.toUpperCase()} ${layer.route.path}`;
+            if (!OPEN.has(name) && !layer.route.stack.some((entry) => entry.handle.authorizes)) missing.push(name);
+        }
+    }
+    assert.ok(count >= 15, `found ${count} routes`);
+    assert.deepEqual(missing, []);
+});
+
+test('the plugin routes are checked by the roles of their plugin', () => {
+    const plugins = require('../services/pluginService/pluginService').createRouter();
+    assert.ok(plugins.stack.some((layer) => layer.handle?.authorizes), 'the dispatcher is marked');
+});

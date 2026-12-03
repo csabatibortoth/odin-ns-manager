@@ -55,10 +55,11 @@ async function request(email) {
 
     const User = require('freya-ns-api/model/mongoDB/userModel');
     const user = await User.findOne({ email: email.trim().toLowerCase(), active: true });
-    if (!user) return;
+    if (!user) return null;
     const now = Date.now();
-    if (await Reset().exists({ user: user._id, createdAt: { $gt: new Date(now - COOLDOWN) } })) return;
-    if (await Reset().countDocuments({ expiresAt: { $gt: new Date(now) } }) >= MAX_PENDING) return;
+    // the account is returned for the audit trail only (never shown to the client): also when no mail goes out
+    if (await Reset().exists({ user: user._id, createdAt: { $gt: new Date(now - COOLDOWN) } })) return user;
+    if (await Reset().countDocuments({ expiresAt: { $gt: new Date(now) } }) >= MAX_PENDING) return user;
 
     const token = crypto.randomBytes(32).toString('base64url');
     await Reset().create({ hash: hash(token), user: user._id, tokenVersion: user.tokenVersion ?? 0, createdAt: new Date(now), expiresAt: new Date(now + LIFETIME) });
@@ -74,6 +75,7 @@ async function request(email) {
     } catch (err) {
         logs().addErrorLogErrorEntry('Lost password mail could not be sent: ', err.message);
     }
+    return user;
 }
 
 // The account of a link that is still good, or null
@@ -116,6 +118,7 @@ async function reset(token, password) {
     if (!modifiedCount) throw invalidLink();
     await Reset().deleteMany({ user: entry.user });
     logs().addSecurityLogInfoEntry('Password reset by mail: ', user.username);
+    return user; // for the audit trail
 }
 
 module.exports = { isAvailable, request, check, reset, LIFETIME_MINUTES };

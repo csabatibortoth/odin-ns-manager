@@ -21,8 +21,9 @@ const DEFAULT_LOG_FOLDER = process.platform === 'win32' ? 'C:\\Temp\\Odin\\Logs'
 const env = process.env;
 const SETTINGS_FILE = path.resolve(__dirname, '..', env.ODIN_SETTINGS_FILE || 'config/settings.json');
 
-const ROLES = ['admin', 'user'];
-const rolesCheck = (value) => (value.length > 0 && value.every((role) => ROLES.includes(role))) || `must be one or more of: ${ROLES.join(', ')}`;
+// AES-21: admin, editor, reader. "user", the role of older versions, is still accepted: it is read as reader.
+const ROLES = ['admin', 'editor', 'reader'];
+const rolesCheck = (value) => (value.length > 0 && value.every((role) => [...ROLES, 'user'].includes(role))) || `must be one or more of: ${ROLES.join(', ')}`;
 const HOST_NAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/i;
 const BASE_URL = /^https?:\/\/[^\s/]+\/?$/i;
 const TRUE_WORDS =['1', 'true', 'yes', 'on'];
@@ -147,6 +148,14 @@ const SETTINGS = [
         group: 'Monitoring', key: 'monitoringRoles', env: 'ODIN_MONITORING_ROLES', type: 'list', fallback: ['admin'], label: 'Roles that may read the monitoring',
         hint: `Comma separated: ${ROLES.join(', ')}.`, check: rolesCheck,
     },
+    {
+        group: 'Management API', key: 'auditRetentionDays', env: 'ODIN_AUDIT_RETENTION_DAYS', type: 'int', fallback: 365, label: 'Keep the audit trail for (days)', min: 0, max: 36500,
+        hint: 'Who changed what, when and from where (Service > Audit). 0: forever. A change applies to the events written after it.',
+    },
+    {
+        group: 'Management API', key: 'auditRoles', env: 'ODIN_AUDIT_ROLES', type: 'list', fallback: ['admin'], label: 'Roles that may read the audit trail',
+        hint: `Comma separated: ${ROLES.join(', ')}.`, check: rolesCheck,
+    },
 
     { group: 'Management API', key: 'apiEnabled', env: 'ODIN_API_ENABLED', type: 'bool', fallback: true, label: 'Management API', editable: false },
     { group: 'Management API', key: 'uiEnabled', env: 'ODIN_UI_ENABLED', type: 'bool', fallback: true, label: 'User interface', editable: false },
@@ -171,7 +180,7 @@ const SETTINGS = [
     },
     {
         group: 'Management API', key: 'dnsWriteRoles', env: 'ODIN_DNS_WRITE_ROLES', type: 'list', fallback: ['admin'], label: 'Roles that may change zones, records and the blocking',
-        hint: `Comma separated: ${ROLES.join(', ')}. Every signed-in user may read them.`,
+        hint: `Comma separated: ${ROLES.join(', ')}. editor is always one of them. Which zones a user may read and change is set on the user (Users).`,
         check: rolesCheck,
     },
     { group: 'Management API', key: 'docsEnabled', env: 'ODIN_DOCS_ENABLED', type: 'bool', fallback: true, label: 'Swagger UI at /api/docs' },
@@ -433,7 +442,10 @@ if (env[LEGACY.nsBlockMode] !== undefined) legacy.nsBlockMode = env[LEGACY.nsBlo
 function wanted(setting) {
     let value = fromEnv(setting);
     if (value !== undefined && setting.options && !setting.options.some((option) => option.value === value)) value = undefined;
-    return value ?? stored[setting.key] ?? setting.fallback;
+    value = value ?? stored[setting.key] ?? setting.fallback;
+    // a role list (AES-21 review): "user" of older versions is reader, from the environment and the settings file
+    // alike, so that Odin's own checks read it as freya's do
+    return setting.check === rolesCheck ? [...new Set(value.map((role) => (role === 'user' ? 'reader' : role)))] : value;
 }
 
 const config = {};

@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.12.0** - see the [release notes](#release-notes).
+Current version: **2.13.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -67,7 +67,9 @@ and ports), never against a server in use: `odin-e2e.mjs` creates and deletes a
 zone, `odin-shots.mjs` adds example zone data to an empty database,
 `odin-readme-shots.mjs` changes the server name to `odin-demo`, and
 `odin-seed.mjs` creates users and records, listens on port 45470 and sends DNS
-traffic.
+traffic. `odin-access-e2e.mjs <port> <admin password>` checks what the interface offers to a limited editor, a
+reader without zones and a reader of every zone, against an instance with signing in on; it creates and deletes
+two zones and three users.
 
 The browser tests drive Chrome through the CDP helper in `test/ui/cdp.mjs`.
 Its MIT license is included alongside it.
@@ -262,6 +264,8 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_ACME_DNS_WAIT` / `ODIN_ACME_DNS_SETTLE` | `120` / `60` | `dns-01`: seconds to wait until the record is answered, and then the seconds to wait before the authority is asked (0 switches it off; needs freya-ns-api 2.5.1) |
 | `ODIN_DOCS_ENABLED` | `true` | The Swagger UI of the API at `/api/docs` |
 | `ODIN_MONITORING_ROLES` | `admin` | Roles that may read the query log, the clients and the metrics |
+| `ODIN_AUDIT_RETENTION_DAYS` | `365` | Days an event of the [audit trail](#audit-trail) is kept. `0`: forever. A change applies to the events written after it |
+| `ODIN_AUDIT_ROLES` | `admin` | Roles that may read the audit trail (Service > Audit) |
 | `ODIN_AUTH_ENABLED` | `true` | Set to `false` to skip token checks. For local development only |
 | `ODIN_UI_ENABLED` | `true` | Serve the user interface next to the API |
 | `ODIN_DNS_WRITE_ROLES` | `admin` | Roles that may change zones, records and the blocking, comma separated, e.g. `admin,user`. Every signed-in user may read them |
@@ -804,6 +808,35 @@ The manager adds these, for the service itself:
 | POST | `/service/cache/clear` | admin | Empties the cache of upstream answers |
 | GET | `/service/logs?target=&date=&lines=` | admin | The end of a log file: `log`, `error` or `security`, of a day written as `YYYY-MM-DD` |
 
+## Users and what they may do
+
+Service > Users (admins) manages who may sign in. There are three roles: **admin** (everything, also the users
+and the service), **editor** and **reader**. Which zones an editor may change and a reader may read is set on the
+user: under *Every zone* (none, read or edit) and per zone. A new user sees no zone until it is given; the
+standalone records and the blocking need access to every zone. A zone a user may not read is not in their lists.
+The server checks all of it, on every request; the interface only leaves out what the user may not do.
+
+Users of an older version keep what they had: `user` became `reader` with every zone to read (and to edit, when
+`ODIN_DNS_WRITE_ROLES` named it). An admin can not change their own role, and the last admin can not be removed,
+demoted or deactivated, also not by two changes at once. A user marked *admin change not finished* (the server
+stopped in the middle of the change) acts as a reader: edit and save them to finish it. A change of role signs the
+user out. The synchronization copies the zone access with the users, by the names of the zones.
+
+## Audit trail
+
+Service > Audit (for the roles of `ODIN_AUDIT_ROLES`, admins by default) shows who changed what, when, from
+which address, and how it ended. Every change is written there **before** it is made: of the zones, records and
+blocking, the users and their passwords, the settings, the certificate, an import or export, the synchronization
+(also when it runs by itself), a lost-password mail and its link, a call of a plugin, the DNS cache, and the
+scheduled download of a block list (when its event can not be written, the download waits 15 minutes). If the event
+can not be written, the change is refused and nothing is changed. The sign-ins are recorded too.
+
+Only the names of the fields that were sent are kept, with a few harmless values (a TTL, a record type, a role, a
+name). Passwords, keys, tokens, the values of settings and the data of records never are: a TXT record can hold a
+verification token. "Unknown" means the server stopped while making the change; it may or may not have happened.
+The events are kept for `ODIN_AUDIT_RETENTION_DAYS` (365 by default) and can not be changed or deleted from the
+interface. The API is `GET /api/audit` of freya-ns-api.
+
 ## Logs
 
 When logging is enabled, three files are written per day to the log folder:
@@ -849,6 +882,22 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.13.0
+
+#### New
+
+- **Audit trail** (Service > Audit, AES-22). Every change is written there before it is made: of the zones, records and blocking, the users and passwords, the settings, the certificate, an import or export, the synchronization, a lost-password mail, a plugin call, the DNS cache, and the scheduled block-list downloads. If the event can not be written, the change is refused and nothing changes. Sign-ins are recorded too. No password, key, token or record value is stored. Settings `ODIN_AUDIT_RETENTION_DAYS` (365) and `ODIN_AUDIT_ROLES` (admin). See [Audit trail](#audit-trail).
+- **Roles admin, editor, reader and zone access per user** (AES-21). On the Users page an admin gives each user access to every zone (none, read, edit) or to single zones; the interface only offers what the user may do, and the server checks all of it. See [Users and what they may do](#users-and-what-they-may-do).
+- **The last admin is protected**, also against two changes at once; an admin change cut short shows "admin change not finished" (acts as a reader until saved again).
+- Plugins: roles `editor` and `reader`, and `api.can()` to check zone access.
+
+#### Upgrading
+
+- Nothing to do by hand. At the first start, users with role `user` become readers, and every existing user keeps exactly the zone access they had. Role settings naming `user` are read as `reader`.
+- **A user created after the update sees no zone** until an admin gives access in Service > Users.
+- An admin can not change their own role; a change of role signs the user out.
+- freya-ns-api 2.8.0.
 
 ### 2.12.0
 

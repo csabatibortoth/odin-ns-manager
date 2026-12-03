@@ -24,6 +24,18 @@ stub('freya-ns-api/services/backupService/backupService', {
     },
 });
 
+// The audit trail (AES-22) without MongoDB: every import is written before it is made
+const auditEvents = [];
+stub('freya-ns-api/model/mongoDB/auditEventModel', {
+    create: async (event) => {
+        if (auditEvents.down) throw new Error('the audit store is down');
+        const stored = { _id: String(auditEvents.length), ...event };
+        auditEvents.push(stored);
+        return stored;
+    },
+    updateOne: async ({ _id }, { $set }) => Object.assign(auditEvents[Number(_id)], $set),
+});
+
 const config = require('../config/config');
 const mailService = require('../services/serverService/mailService');
 const syncService = require('../services/serverService/syncService');
@@ -78,6 +90,25 @@ test('a run signs in, reads the export of the chosen sections and imports it', a
     assert.equal(state.lastError, null);
     assert.equal(state.primary.version, '2.2.0');
     assert.ok(state.lastSuccessAt);
+});
+
+test('the import is audited before it is made, and not made when the audit can not be written', async () => {
+    await require('freya-ns-api/services/auditService/auditService').settled();
+    const event = auditEvents.find((entry) => entry.action === 'sync.import');
+    assert.equal(event.outcome, 'ok');
+    assert.equal(event.actor.via, 'system');
+    assert.equal(event.target.kind, 'server');
+    assert.ok(!/[@:]\/\//.test(event.target.name ?? ''), 'only the host of the primary, never a user or password of its address');
+    assert.equal(event.details.trigger, 'manual');
+
+    const before = imported.length;
+    auditEvents.down = true;
+    try {
+        await assert.rejects(syncService.run('manual'), (err) => err.status === 503);
+    } finally {
+        auditEvents.down = false;
+    }
+    assert.equal(imported.length, before, 'nothing was imported');
 });
 
 test('a failure is kept, mailed once, and a mail tells when it works again', async () => {
