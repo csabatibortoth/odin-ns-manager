@@ -60,6 +60,29 @@ require.cache[auditModelPath] = {
     },
 };
 
+// An API token (AES-20) of the admin with every scope, without MongoDB
+const crypto = require('node:crypto');
+const API_SECRET = 'S'.repeat(43);
+const API_TOKEN = `odin_${'a'.repeat(24)}_${API_SECRET}`;
+const apiTokenPath = require.resolve('freya-ns-api/model/mongoDB/apiTokenModel');
+require.cache[apiTokenPath] = {
+    id: apiTokenPath,
+    filename: apiTokenPath,
+    loaded: true,
+    exports: {
+        findById: (id) => ({
+            select: () => ({
+                lean: async () => (id === 'a'.repeat(24) ? {
+                    _id: id, owner: 'admin', name: 'all scopes', hash: crypto.createHash('sha256').update(API_SECRET).digest('hex'),
+                    scopes: ['zones:read', 'zones:write', 'blocking:read', 'blocking:write', 'monitoring:read', 'backup:export', 'users:export'],
+                    zones: [], networks: [], expiresAt: new Date(Date.now() + 86_400_000), lastUsedAt: new Date(), revokedAt: null, ownerEpoch: 0,
+                } : null),
+            }),
+        }),
+        updateOne: async () => ({}),
+    },
+};
+
 const quietLog = new Proxy({}, { get: () => () => {} });
 const apiServicePath = require.resolve('../services/apiService/apiService');
 require.cache[apiServicePath] = {
@@ -165,6 +188,23 @@ httpTest('when the audit can not be written, an admin is told so with 503 and th
         auditEvents.down = false;
     }
     assert.deepEqual(JSON.parse(fs.readFileSync(settingsFile, 'utf8')), originalSettings);
+});
+
+httpTest('an API token, even an admin\'s with every scope, is refused on every route of Odin\'s own (AES-20)', async () => {
+    const routes = [];
+    for (const layer of router.stack) {
+        if (!layer.route) continue;
+        for (const method of Object.keys(layer.route.methods)) routes.push([method.toUpperCase(), layer.route.path]);
+    }
+    assert.ok(routes.length >= 15, `found ${routes.length}`);
+    for (const [method, route] of routes) {
+        if (route === '/info' || route.startsWith('/password-reset')) continue; // open before signing in
+        const res = await fetch(`${baseUrl}/api/service${route.replace(/:(\w+)/g, 'x')}`, { method, headers: { authorization: `Bearer ${API_TOKEN}`, 'content-type': 'application/json' }, body: method === 'GET' ? undefined : '{}' });
+        assert.equal(res.status, 403, `${method} ${route}`);
+    }
+    // the same token works where its scope allows: it is valid, only not here
+    const me = await fetch(`${baseUrl}/api/service/status`, { headers: { authorization: `Bearer ${token('admin')}` } });
+    assert.equal(me.status, 200);
 });
 
 test('every route of the service that changes something is audited (AES-22)', () => {

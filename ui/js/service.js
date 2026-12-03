@@ -296,9 +296,20 @@ export async function sync($page) {
         if (!state.enabled) {
             $body.append(
                 banner('warn', 'This server does not copy from a primary: the synchronization is switched off.'),
-                el('p', {}, 'Switch it on, and set the primary and the account to sign in with, in the ', link('#/settings', 'settings'), ' (group Synchronization).')
+                el('p', {}, 'Switch it on, and set the primary and its API token, in the ', link('#/settings', 'settings'), ' (group Synchronization).')
             );
         }
+        // the API token of the primary (AES-20): warned about 14 days before it ends, and the older way by password
+        const daysLeft = state.tokenExpiresAt ? Math.floor((new Date(state.tokenExpiresAt).getTime() - Date.now()) / 86_400_000) : null;
+        if (state.enabled && daysLeft !== null && daysLeft <= 14) {
+            $body.append(banner('warn', `The API token of the primary ends ${daysLeft <= 0 ? 'today' : `in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}: make a new one on the primary (Account, API tokens) and set it here, or the copying stops.`));
+        }
+        if (state.enabled && state.signIn === 'password') {
+            $body.append(banner('info', 'This server signs in to the primary with an admin password. An API token with the scope backup:export is safer: this server then keeps no password of the primary.'));
+        }
+        const signIn = state.signIn === 'token'
+            ? [badge('API token', 'ok'), state.tokenExpiresAt ? el('span', { class: 'muted', text: ` until ${formatDate(state.tokenExpiresAt)}` }) : null]
+            : badge('Admin password', 'warn');
         const result = state.lastError
             ? el('span', { class: 'field-error break', text: state.lastError })
             : state.lastSuccessAt ? badge('Worked', 'ok') : '–';
@@ -312,6 +323,7 @@ export async function sync($page) {
                         ['Address', state.url ? el('span', { class: 'mono break', text: state.url }) : '–'],
                         ['Copies', state.sections.map((name) => SECTION_NAMES[name] || name).join(', ') || '–'],
                         ['Every', `${state.interval} min`],
+                        ['Signs in with', signIn],
                         ['Version of the primary', state.primary?.version || '–'],
                     ],
                     button('Synchronize now', async () => {

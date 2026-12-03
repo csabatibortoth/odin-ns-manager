@@ -1,7 +1,8 @@
-// Keeps this server in step with a primary one. On a schedule it signs in to the
-// primary, reads its export (/api/backup/export) and imports it here, the way
-// the import of the user interface does. The primary needs no setting, only an
-// admin account to sign in with.
+// Keeps this server in step with a primary one. On a schedule it reads the export
+// of the primary (/api/backup/export) and imports it here, the way the import of
+// the user interface does. The primary needs no setting, only an API token of an
+// admin with the scope backup:export (AES-20), or, the older way, an admin
+// account to sign in with.
 //
 // The copy goes one way, from the primary to this server. As with every import,
 // nothing is deleted here: a zone that was deleted on the primary stays.
@@ -16,7 +17,7 @@ const MAX_BYTES = 200 * 1024 * 1024;
 
 const logs = () => require('../apiService/apiService').logService;
 
-const state = { running: false, lastRunAt: null, lastSuccessAt: null, lastError: null, lastResult: null, primary: null, trigger: null };
+const state = { running: false, lastRunAt: null, lastSuccessAt: null, lastError: null, lastResult: null, primary: null, trigger: null, tokenExpiresAt: null };
 let timer = null;
 let onApplied = () => {};
 
@@ -68,8 +69,8 @@ function request(method, path, { body, token } = {}) {
 }
 
 function assertSetUp() {
-    if (!config.syncUrl || !config.syncUser || !config.syncPassword) {
-        throw Object.assign(new Error('Set the address of the primary and the user and password to sign in with'), { status: 409 });
+    if (!config.syncUrl || (!config.syncToken && (!config.syncUser || !config.syncPassword))) {
+        throw Object.assign(new Error('Set the address of the primary and an API token of it (or a user and password to sign in with)'), { status: 409 });
     }
     if (!config.syncSections.length) throw Object.assign(new Error('Choose what to copy'), { status: 409 });
 }
@@ -92,7 +93,15 @@ async function run(trigger = 'schedule') {
     state.lastRunAt = new Date();
     try {
         assertSetUp();
-        const { token } = await request('POST', '/api/auth/login', { body: { username: config.syncUser, password: config.syncPassword } });
+        let token = config.syncToken;
+        if (token) {
+            // the token's expiry, for the status: it is shown, and warned about, before the copying stops
+            const me = await request('GET', '/api/auth/me', { token });
+            state.tokenExpiresAt = me?.token?.expiresAt ? new Date(me.token.expiresAt) : null;
+        } else {
+            state.tokenExpiresAt = null;
+            ({ token } = await request('POST', '/api/auth/login', { body: { username: config.syncUser, password: config.syncPassword } }));
+        }
         const document = await request('GET', `/api/backup/export?include=${encodeURIComponent(config.syncSections.join(','))}`, { token });
         if (document?.format !== 'freya-ns-api-export') throw new Error('The primary did not answer with an export');
 
@@ -151,7 +160,7 @@ function stop() {
 
 function getState() {
     const next = config.syncEnabled && state.lastRunAt ? new Date(state.lastRunAt.getTime() + config.syncInterval * 60 * 1000) : null;
-    return { enabled: config.syncEnabled, url: config.syncUrl, sections: config.syncSections, interval: config.syncInterval, ...state, nextRunAt: next };
+    return { enabled: config.syncEnabled, url: config.syncUrl, sections: config.syncSections, interval: config.syncInterval, signIn: config.syncToken ? 'token' : 'password', ...state, nextRunAt: next };
 }
 
 module.exports = { run, start, stop, state: getState };

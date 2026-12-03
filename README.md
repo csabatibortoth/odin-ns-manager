@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.13.1** - see the [release notes](#release-notes).
+Current version: **2.14.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -69,7 +69,9 @@ zone, `odin-shots.mjs` adds example zone data to an empty database,
 `odin-seed.mjs` creates users and records, listens on port 45470 and sends DNS
 traffic. `odin-access-e2e.mjs <port> <admin password>` checks what the interface offers to a limited editor, a
 reader without zones and a reader of every zone, against an instance with signing in on; it creates and deletes
-two zones and three users.
+two zones and three users. `odin-tokens-e2e.mjs <port> <admin password>` (signing in on) makes, uses and revokes
+API tokens, synchronizes the instance from itself with a token, and ends by signing the admin out everywhere; it
+creates a zone and a user and changes the synchronization settings (switched off again at the end).
 
 The browser tests drive Chrome through the CDP helper in `test/ui/cdp.mjs`.
 Its MIT license is included alongside it.
@@ -523,8 +525,10 @@ is only for the answers of the upstream; the own zones are not in it.
 
 Several installed servers can hold the same zones, records and blocking. One of
 them is the **primary**; the others are **secondaries** that copy from it. The
-primary needs no setting: it only needs an admin account that the secondaries
-sign in with (a dedicated one is best).
+primary needs no setting: an admin makes an **API token** there (Account > API
+tokens, scope *Export*, and *Export also the users* to copy the users), and each
+secondary uses it. The older way, an admin user and password of the primary,
+still works when no token is set; it will be removed in a later version.
 
 On a secondary, open [Settings](#settings), group *Synchronization*, and set:
 
@@ -532,7 +536,8 @@ On a secondary, open [Settings](#settings), group *Synchronization*, and set:
 | --- | --- | --- |
 | Copy from a primary server | `ODIN_SYNC_ENABLED` | Switches it on |
 | Address of the primary | `ODIN_SYNC_URL` | For example `https://primary.example.com:45452` |
-| Admin user / password | `ODIN_SYNC_USER`, `ODIN_SYNC_PASSWORD` | The account on the primary |
+| API token of the primary | `ODIN_SYNC_TOKEN` | Made on the primary with the scope `backup:export` (and `users:export` to copy the users) |
+| Admin user / password (without a token) | `ODIN_SYNC_USER`, `ODIN_SYNC_PASSWORD` | The older way: an account on the primary |
 | Synchronize every (minutes) | `ODIN_SYNC_INTERVAL` | Default 15 |
 | What to copy | `ODIN_SYNC_SECTIONS` | `zones`, `records`, `blocking`, `users` (default: the first three) |
 | What is here already | `ODIN_SYNC_EXISTING` | `overwrite` (default) or `skip` |
@@ -540,8 +545,10 @@ On a secondary, open [Settings](#settings), group *Synchronization*, and set:
 
 Every run reads `/api/backup/export` of the primary and imports it here, like
 the import of the Backup page does. The **Synchronization** page of the
-interface shows the last run and can start one at once. The password is better
-kept in the environment than in the settings file.
+interface shows the last run, how the secondary signs in, when its token ends
+(a warning from 14 days before), and can start a run at once. The token, or the
+password, is better kept in the environment than in the settings file. A token
+lives at most a year: make the next one on the primary before it ends.
 
 The copy goes one way, and an import never deletes: a zone that was deleted on
 the primary has to be deleted on the secondaries as well. Changes made on a
@@ -822,6 +829,21 @@ demoted or deactivated, also not by two changes at once. A user marked *admin ch
 stopped in the middle of the change) acts as a reader: edit and save them to finish it. A change of role signs the
 user out. The synchronization copies the zone access with the users, by the names of the zones.
 
+## API tokens
+
+Scripts and secondary servers use an **API token** instead of a person's password. Every user makes their own
+under Account > *API tokens*: a name, what it may do (read or change the zones, read or change the blocking, read
+the monitoring, and for admins the export of a secondary), optionally one zone only and the networks it may come
+from, and when it ends (at most a year). A token for one zone reaches nothing else: it can not also read the
+blocking or the monitoring, or export (the dialog does not offer it). It is shown once, with a copy button; the server keeps only a hash. Send it
+as `Authorization: Bearer odin_...` to the [management API](#management-api).
+
+A token may do what it allows **and** its owner may do at the time; it never does what only an admin may do (users,
+settings, the service pages of Odin), except the export, and it can not make tokens. Changing the password, being
+deactivated, and *Sign out everywhere* on the Account page end every token of the user; a plain sign-out does not.
+An admin sees and revokes the tokens of every user under Users > *Tokens*. Making, revoking and refused tokens are in
+the [audit trail](#audit-trail).
+
 ## Audit trail
 
 Service > Audit (for the roles of `ODIN_AUDIT_ROLES`, admins by default) shows who changed what, when, from
@@ -882,6 +904,21 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.14.0
+
+#### New
+
+- **API tokens** (AES-20, freya-ns-api 2.9.0): Account > *API tokens* makes named tokens for scripts and secondaries, with what they may do, an end (at most a year), optionally one zone and some networks; shown once. Users > *Tokens* lets an admin see and revoke them. *Sign out everywhere* on the Account page also ends the tokens. See [API tokens](#api-tokens).
+- **A secondary synchronizes with an API token** (`ODIN_SYNC_TOKEN`, scope `backup:export`) instead of an admin password of the primary. The Synchronization page shows how it signs in and warns 14 days before the token ends.
+
+#### Changed
+
+- Odin's own routes (`/api/service/...`) refuse API tokens: they are for the user interface.
+
+#### Upgrading
+
+- Nothing has to change: a secondary with a user and password keeps working. To move it to a token: on the primary, Account > API tokens > New token with *Export*; on the secondary, set *API token of the primary* and clear the user and password.
 
 ### 2.13.1
 
