@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.12.0** - see the [release notes](#release-notes).
+Current version: **2.13.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -882,6 +882,22 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.13.0
+
+#### New
+
+- **Audit trail** (Service > Audit, AES-22). Every change is written there before it is made: of the zones, records and blocking, the users and passwords, the settings, the certificate, an import or export, the synchronization, a lost-password mail, a plugin call, the DNS cache, and the scheduled block-list downloads. If the event can not be written, the change is refused and nothing changes. Sign-ins are recorded too. No password, key, token or record value is stored. Settings `ODIN_AUDIT_RETENTION_DAYS` (365) and `ODIN_AUDIT_ROLES` (admin). See [Audit trail](#audit-trail).
+- **Roles admin, editor, reader and zone access per user** (AES-21). On the Users page an admin gives each user access to every zone (none, read, edit) or to single zones; the interface only offers what the user may do, and the server checks all of it. See [Users and what they may do](#users-and-what-they-may-do).
+- **The last admin is protected**, also against two changes at once; an admin change cut short shows "admin change not finished" (acts as a reader until saved again).
+- Plugins: roles `editor` and `reader`, and `api.can()` to check zone access.
+
+#### Upgrading
+
+- Nothing to do by hand. At the first start, users with role `user` become readers, and every existing user keeps exactly the zone access they had. Role settings naming `user` are read as `reader`.
+- **A user created after the update sees no zone** until an admin gives access in Service > Users.
+- An admin can not change their own role; a change of role signs the user out.
+- freya-ns-api 2.8.0.
 
 ### 2.12.0
 
