@@ -3,3 +3,4 @@ build.json
 sslcert/
 plugins/*/data/
 config/plugin-data/
+node_modules/

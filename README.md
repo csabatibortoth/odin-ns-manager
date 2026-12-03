@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.11.1** - see the [release notes](#release-notes).
+Current version: **2.12.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -215,7 +215,7 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_TYPE` | `DEV` | Environment type. Queries are printed to the console in `DEV`. Anything else requires a private `ODIN_SECRET` |
 | `ODIN_SECRET` | `Test` | Key used to sign the login tokens of the API |
 | `ODIN_SERVER_NAME` / `ODIN_COMPANY_NAME` | `odin-ns-manager-1` / `YourCompany` | Shown in the welcome message of the API |
-| `ODIN_LOGGING_ENABLED` / `ODIN_LOG_FOLDER` | `true` / `C:\Temp\Odin\Logs` | File logging |
+| `ODIN_LOGGING_ENABLED` / `ODIN_LOG_FOLDER` | `true` / `C:\Temp\Odin\Logs` on Windows, `<temp folder>/odin-ns-manager/logs` elsewhere (the installers set their own) | File logging |
 
 ### DNS server
 
@@ -564,9 +564,11 @@ The *Send a test e-mail* button of the group checks the settings.
 
 **Lost password.** When e-mail is set up and the address of the interface is
 given, the sign in page offers *Forgot your password?*. The user enters the
-e-mail address of their account and gets a link that works for one hour and one
-use. The answer does not tell whether the address is known, and the requests
-are limited. The links are kept in memory, so a restart makes them invalid.
+e-mail address of their account and gets a link that works for 30 minutes and
+one use. The answer does not tell whether the address is known, and the requests
+are limited. Only a hash of each link is stored, in the database, so a restart
+keeps the links; a password change (or *sign out everywhere*) makes the older
+links of the account invalid.
 
 ## Plugins
 
@@ -847,6 +849,33 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.12.0
+
+#### Security
+
+- **Lost password links survive a restart and are used once.** A link is stored only as a hash in MongoDB (collection `passwordresets`), works for **30 minutes** (was an hour, in memory), can be used once (also when it is sent twice at the same moment), and ends when the password is changed in any way. Two different links of one account used at the same moment can no longer overwrite each other's password. The token is sent in the body of the requests, not in the address, which a proxy in front logs (AES-23).
+- **Failed sign-ins are limited** (freya-ns-api 2.7.0): per account from one address, per account from everywhere and per address. While an account waits, the sign-in answers like a wrong password, also for the right one, so the waits tell nothing about which accounts exist; an address that tried too many accounts gets "Too many failed sign-ins" with the time to wait (AES-18).
+- **Block lists are downloaded from public addresses only** (freya-ns-api 2.7.0), with a time limit, at most 3 redirects and a size limit that also counts unpacked data. Their addresses are shortened in the logs and for users who may not change them, because an address can hold a download token (AES-24).
+- Dependencies updated (node-forge 1.4.4, mongoose 9.13.1, mssql 12.8.4, nodemailer 10.6.3, router 2.3.0, jquery 4.1.0, freya-ns-api 2.7.0); `npm audit` of the production dependencies: 0.
+
+#### New
+
+- Setting **Networks of your own that may serve block lists** (Blocking, `ODIN_NS_BLOCKLIST_ALLOW_NETWORKS`).
+- Setting **Reverse proxies in front of this server** (Management API, `ODIN_TRUSTED_PROXIES`): only from these is `X-Forwarded-For` believed.
+
+#### Changed
+
+- The boxes inside a page and the note of the dashboard use Athena's alert and note, with their colours in light and dark (AES-83).
+- The repository no longer carries `node_modules`: the installer runs `npm install` (AES-65). Tests run on Gitea Actions with MongoDB and an `npm audit` report.
+- Off Windows the default log folder is `<temp>/odin-ns-manager/logs` (it was a Windows path); the installers set their own folder, as before (AES-86).
+
+#### Upgrading from 2.11.1
+
+- **The server needs `registry.npmjs.org`** during the update: the update removes the old `node_modules` from the repository and the installer installs them (`install.sh` / `install.ps1` run `npm install --omit=dev` when they are missing). An instance updated with a bare `git pull` must run `npm install --omit=dev` itself before it starts.
+- **Block lists from your own network** stop downloading ("not a public address") until you add the network in **Networks of your own that may serve block lists**, e.g. `192.168.2.0/24`.
+- **Behind a reverse proxy** add its address in **Reverse proxies in front of this server**, or every client counts as the proxy for the sign-in limits.
+- Lost password links mailed before the update stop working: ask for a new one.
 
 ### 2.11.1
 

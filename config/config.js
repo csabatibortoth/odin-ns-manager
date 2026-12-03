@@ -9,9 +9,14 @@
 // are saved, and take effect at the next start of the server.
 const fs = require('fs');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 const { Resolver } = require('dns');
 const cidr = require('../services/serverService/cidr');
+
+// The log folder when nothing is set (the installers set one): a Windows path only on Windows. Elsewhere that text was taken as a
+// folder name relative to freya-ns-api, and the logs ended up in node_modules (AES-86).
+const DEFAULT_LOG_FOLDER = process.platform === 'win32' ? 'C:\\Temp\\Odin\\Logs' : path.join(os.tmpdir(), 'odin-ns-manager', 'logs');
 
 const env = process.env;
 const SETTINGS_FILE = path.resolve(__dirname, '..', env.ODIN_SETTINGS_FILE || 'config/settings.json');
@@ -43,7 +48,7 @@ const SETTINGS = [
     },
     { group: 'General', key: 'secret', env: 'ODIN_SECRET', type: 'string', fallback: 'Test', label: 'Token signing key', editable: false, secret: true },
     { group: 'General', key: 'logingEnabled', env: 'ODIN_LOGGING_ENABLED', type: 'bool', fallback: true, label: 'File logging' },
-    { group: 'General', key: 'basicLogFolder', env: 'ODIN_LOG_FOLDER', type: 'string', fallback: 'C:\\Temp\\Odin\\Logs', label: 'Log folder', max: 260 },
+    { group: 'General', key: 'basicLogFolder', env: 'ODIN_LOG_FOLDER', type: 'string', fallback: DEFAULT_LOG_FOLDER, label: 'Log folder', max: 260 },
 
     {
         group: 'DNS server', key: 'serverIPAddress', env: 'ODIN_NS_ADDRESS', type: 'string', fallback: '127.0.0.1', label: 'Listen address',
@@ -119,6 +124,14 @@ const SETTINGS = [
     },
 
     {
+        group: 'Blocking', key: 'nsBlocklistAllowNetworks', env: 'ODIN_NS_BLOCKLIST_ALLOW_NETWORKS', type: 'list', fallback: [],
+        label: 'Networks of your own that may serve block lists',
+        hint: 'Block lists are downloaded from public addresses only (since freya-ns-api 2.7.0): a list on a server of your own network is refused. ' +
+            'CIDR ranges or addresses, comma separated, e.g. 192.168.2.0/24. Empty: public servers only. Applied at the next start.',
+        check: (value) => value.every((entry) => cidr.parseEntry(entry)) || 'must be addresses or ranges like 192.168.2.0/24 or fd00::/8',
+    },
+
+    {
         group: 'Monitoring', key: 'nsQueryLogEnabled', env: 'ODIN_NS_QUERY_LOG_ENABLED', type: 'bool', fallback: true, label: 'Record the queries', live: true,
         hint: 'The query log, the clients and the hourly metrics. It shows what every client looks up.',
     },
@@ -147,6 +160,14 @@ const SETTINGS = [
     {
         group: 'Management API', key: 'authEnabled', env: 'ODIN_AUTH_ENABLED', type: 'bool', fallback: true, label: 'Users have to sign in',
         hint: 'Without it everybody who reaches the API is an admin. For local development only.',
+    },
+
+    {
+        group: 'Management API', key: 'trustedProxies', env: 'ODIN_TRUSTED_PROXIES', type: 'list', fallback: [],
+        label: 'Reverse proxies in front of this server',
+        hint: 'Addresses or ranges, comma separated, e.g. 127.0.0.1. Only from these is X-Forwarded-For believed as the address of the client, ' +
+            'which the limits of failed sign-ins and of lost password requests count. Empty: the address of the connection. Applied at the next start.',
+        check: (value) => value.every((entry) => cidr.parseEntry(entry)) || 'must be addresses or ranges like 127.0.0.1 or 10.0.0.0/8',
     },
     {
         group: 'Management API', key: 'dnsWriteRoles', env: 'ODIN_DNS_WRITE_ROLES', type: 'list', fallback: ['admin'], label: 'Roles that may change zones, records and the blocking',

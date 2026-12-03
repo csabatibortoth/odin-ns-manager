@@ -62,6 +62,7 @@ const FREYA_ENV = {
     FREYA_ACME_HOOK: config.acmeHook,
     FREYA_ACME_HOOK_TIMEOUT: config.acmeHookTimeout,
     FREYA_AUTH_ENABLED: config.authEnabled,
+    FREYA_TRUSTED_PROXIES: (config.trustedProxies ?? []).join(','),
     FREYA_DNS_WRITE_ROLES: config.dnsWriteRoles,
     FREYA_MONITORING_ROLES: config.monitoringRoles,
     FREYA_QUERY_LOG_RETENTION_DAYS: config.queryLogRetentionDays,
@@ -69,6 +70,10 @@ const FREYA_ENV = {
     FREYA_DOCS_ENABLED: config.docsEnabled,
     // The lists are downloaded by our own block service, every nsBlocklistRefresh hours
     FREYA_BLOCKLIST_REFRESH_CRON: '',
+    // Networks of our own that may serve block lists (the download refuses non-public addresses); an address alone is a /32 or /128
+    FREYA_BLOCKLIST_ALLOW_NETWORKS: (config.nsBlocklistAllowNetworks ?? [])
+        .map((entry) => (String(entry).includes('/') ? entry : `${entry}/${String(entry).includes(':') ? 128 : 32}`))
+        .join(','),
     FREYA_DB_ADDRESS: config.modelServerAddress,
     FREYA_DB_PORT: config.modelServerPort,
     FREYA_DB_USER: config.modelServerUser,
@@ -146,6 +151,8 @@ async function startApi({ onDnsChange } = {}) {
     const express = require('express');
     const app = express();
     app.disable('x-powered-by');
+    // X-Forwarded-For only from the proxies of the settings (AES-18): our own throttles count req.ip too
+    if (config.trustedProxies?.length) app.set('trust proxy', config.trustedProxies);
     app.use('/api/service', require('./serviceRoutes').createRouter());
     app.use('/api/plugins', require('../pluginService/pluginService').createRouter());
     app.use('/plugins', require('../pluginService/pluginService').createStatic());

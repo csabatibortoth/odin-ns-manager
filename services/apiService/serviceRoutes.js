@@ -295,12 +295,13 @@ function createRouter() {
         res.json({ sent: true }); // the same for every address
     });
 
-    router.get('/password-reset/:token', throttle, (req, res) => {
-        res.json({ valid: passwordResetService.check(req.params.token) });
+    // The token is in the body, not in the address: a proxy in front of the server logs the addresses (AES-23)
+    router.post('/password-reset/check', throttle, async (req, res) => {
+        res.json({ valid: await passwordResetService.check(req.body?.token) });
     });
 
-    router.post('/password-reset/:token', throttle, async (req, res) => {
-        await passwordResetService.reset(req.params.token, req.body?.password);
+    router.post('/password-reset/confirm', throttle, async (req, res) => {
+        await passwordResetService.reset(req.body?.token, req.body?.password);
         res.json({ changed: true });
     });
 

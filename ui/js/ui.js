@@ -7,7 +7,7 @@
 /* global $ */
 
 import {
-    showToast, showDialog as athenaDialog, showFormDialog, generateForm, generateTable, generateButton, generateBadge, generateCard, generatePagination, generateStat, generateBreadcrumbs,
+    showToast, showDialog as athenaDialog, showFormDialog, generateForm, generateTable, generateButton, generateBadge, generateAlert, generateCard, generatePagination, generateStat, generateBreadcrumbs,
 } from '../vendor/athena-ui/athena-ui.js';
 import { HTMLControlGenerator } from '../vendor/athena-ui/controls.js';
 
@@ -69,9 +69,14 @@ export const activeBadge = (active) => (active ? badge('Active', 'ok') : badge('
 
 // A figure of the dashboard: the stat of Athena UI, with a note below it
 export function stat(label, value, note) {
-    const { element } = generateStat({ label, value });
-    if (note) element.append(el('div', { class: 'tile-note muted', text: note })[0]);
-    return $(element);
+    return $(generateStat({ label, value, note }).element);
+}
+
+// A box in a page: kind 'warn' or 'info'. The alert of Athena UI (it needs a holder, or it would be put at the end of the body)
+export function banner(kind, text) {
+    const holder = document.createElement('div');
+    generateAlert({ parent: holder, type: kind === 'warn' ? 'warning' : 'info', message: text });
+    return $(holder.firstElementChild);
 }
 
 ///--- Texts
