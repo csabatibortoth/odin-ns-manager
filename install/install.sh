@@ -358,10 +358,15 @@ fetch_app() {
     # The service is started through install/launch.js, which the versions before 2.3.0 do not have
     [ -f "$APP_DIR/install/launch.js" ] || die "This version of the program is older than its installer (2.3.0): choose a newer one with --branch, such as --branch master."
 
-    # The repository does not carry the packages (since 2.12.0): they are installed when they are missing, also by an update
-    if [ ! -d "$APP_DIR/node_modules/express" ]; then
+    # The repository does not carry the packages (since 2.12.0). They are installed from package-lock.json when they
+    # are missing, and again whenever the lock file changed: an update that moves a dependency (2.13.0 needs
+    # freya-ns-api 2.8.0) must not keep the old packages. The stamp holds the SHA-256 of the lock they came from.
+    STAMP="$APP_DIR/node_modules/.odin-packages"
+    LOCK_SUM="$(sha256sum "$APP_DIR/package-lock.json" | cut -d' ' -f1)"
+    if [ ! -d "$APP_DIR/node_modules/express" ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$LOCK_SUM" ]; then
         say "Installing the packages ..."
-        (cd "$APP_DIR" && npm install --omit=dev --no-audit --no-fund --silent)
+        (cd "$APP_DIR" && quiet npm ci --omit=dev --no-audit --no-fund) || die "The packages could not be installed."
+        echo "$LOCK_SUM" > "$STAMP"
     fi
     # What the server is built on has to load here: a package that came incomplete, or with the names of
     # its files in another case than this system wants them, is installed again from the registry
@@ -369,6 +374,7 @@ fetch_app() {
         say "The installed packages do not load on this system: installing them again ..."
         rm -rf "$APP_DIR/node_modules"
         (cd "$APP_DIR" && quiet npm ci --omit=dev --no-audit --no-fund) || die "The packages could not be installed."
+        echo "$LOCK_SUM" > "$STAMP"
     fi
     # The service does not own the folder, and can not ask git for the build itself
     rm -f "$APP_DIR/build.json"
