@@ -442,7 +442,10 @@ if (env[LEGACY.nsBlockMode] !== undefined) legacy.nsBlockMode = env[LEGACY.nsBlo
 function wanted(setting) {
     let value = fromEnv(setting);
     if (value !== undefined && setting.options && !setting.options.some((option) => option.value === value)) value = undefined;
-    return value ?? stored[setting.key] ?? setting.fallback;
+    value = value ?? stored[setting.key] ?? setting.fallback;
+    // a role list (AES-21 review): "user" of older versions is reader, from the environment and the settings file
+    // alike, so that Odin's own checks read it as freya's do
+    return setting.check === rolesCheck ? [...new Set(value.map((role) => (role === 'user' ? 'reader' : role)))] : value;
 }
 
 const config = {};
