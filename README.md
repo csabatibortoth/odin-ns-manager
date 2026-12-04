@@ -18,6 +18,32 @@ It brings four packages together:
 | [bragi-ns-client](https://github.com/csabatibortoth/bragi-ns-client) | The DNS client: a cached replacement of `dns.lookup` for outgoing connections, and the DNSSEC validation of the forwarded addresses |
 | [athena-ui-js](https://github.com/csabatibortoth/athena-ui) | The user interface: page layout, menu, login form and dialogs |
 
+### Which versions belong together
+
+Each package has its own version number and repository. A release of Odin pins the others in its `package-lock.json`;
+the installer and `npm ci` install exactly those. This is what each release of Odin was built and tested with (from
+the lock file of its tag); another combination is not tested. An update of Odin brings its packages along, so they are
+never updated one by one on a server.
+
+| Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
+| --- | --- | --- | --- | --- |
+| 2.16.0 | 2.11.0 | 2.1.0 | 2.1.0 | 2.14.0 |
+| 2.15.0 | 2.10.0 | 2.1.0 | 2.1.0 | 2.14.0 |
+| 2.14.0 | 2.9.0 | 2.1.0 | 2.1.0 | 2.14.0 |
+| 2.13.0, 2.13.1 | 2.8.0 | 2.1.0 | 2.1.0 | 2.14.0 |
+| 2.12.0 | 2.7.0 | 2.1.0 | 2.1.0 | 2.14.0 |
+| 2.11.1 | 2.6.0 | 2.1.0 | 2.1.0 | 2.14.0 |
+| 2.11.0 | 2.6.0 | 2.1.0 | 2.1.0 | 2.13.0 |
+| 2.10.1 | 2.6.0 | 2.1.0 | 2.1.0 | 2.10.0 |
+| 2.10.0 | 2.6.0 | 2.1.0 | 2.1.0 | 2.7.0 |
+| 2.9.0 | 2.5.1 | 2.1.0 | 2.1.0 | 2.7.0 |
+| 2.8.1 | 2.3.1 | 2.1.0 | 2.1.0 | 2.7.0 |
+| 2.8.0 | 2.3.1 | 2.1.0 | 2.1.0 | 2.6.0 |
+| 2.7.0 | 2.3.1 | 2.1.0 | 2.1.0 | 2.5.0 |
+| 2.4.0 to 2.6.1 | 2.3.1 | 2.1.0 | 2.1.0 | 1.0.0 |
+| 2.2.0 to 2.3.0 | 2.2.0 | 2.1.0 | 2.0.0 | 0.4.1 |
+| 2.0.0 | 2.0.0 | 2.1.0 | 2.0.0 | – |
+
 ## Status
 
 | Area | Status |
