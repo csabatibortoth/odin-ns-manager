@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.19.0** - see the [release notes](#release-notes).
+Current version: **2.20.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 2.20.0 | 2.13.0 | 2.5.0 | 2.1.0 | 2.14.0 |
 | 2.19.0 | 2.12.0 | 2.4.0 | 2.1.0 | 2.14.0 |
 | 2.18.0 | 2.12.0 | 2.4.0 | 2.1.0 | 2.14.0 |
 | 2.17.1 | 2.12.0 | 2.3.0 | 2.1.0 | 2.14.0 |
@@ -1148,7 +1149,7 @@ temporary file; they need no database.
 
 ## Release notes
 
-### Unreleased
+### 2.20.0
 
 #### New features
 
