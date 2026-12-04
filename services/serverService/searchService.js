@@ -10,10 +10,14 @@
 const named = require('njord-ns-server');
 const { lookup, createLookup, DNSSEC_BOGUS } = require('bragi-ns-client');
 const config = require('../../config/config');
+const blockService = require('./blockService');
 
 const UPSTREAM_SETTINGS = ['nsUpstreamServers', 'nsUpstreamTimeout', 'nsUpstreamTries', 'nsDnssec'];
 // The record types DNSSEC is checked for: the ones bragi-ns-client looks up
 const FAMILIES = { A: 4, AAAA: 6 };
+
+// The longest CNAME chain that is followed for the blocking (AES-49); resolvers stop at about as many
+const MAX_ALIASES = 8;
 
 const createRecursor = () =>
     named.createRecursor({
@@ -84,15 +88,35 @@ function remember(key, entry, ttl) {
     if (cache.size > config.nsCacheMaxEntries) cache.delete(cache.keys().next().value);
 }
 
+// The names a name is an alias of, in the order of the chain (AES-49: CNAME cloaking). The resolver of node gives the
+// addresses at the end of a chain but not the chain, so it is asked for the CNAME of each name. [] when the name is
+// no alias or the upstream does not say; a loop or a chain longer than MAX_ALIASES ends the walk.
+async function aliasesOf(name) {
+    const chain = [];
+    const seen = new Set([name.toLowerCase()]);
+    let current = name;
+    while (chain.length < MAX_ALIASES) {
+        const answers = await recursor.lookup(current, 'CNAME').catch(() => []);
+        const target = answers[0]?.record?.target?.replace(/\.$/, '');
+        if (!target || seen.has(target.toLowerCase())) break;
+        seen.add(target.toLowerCase());
+        chain.push(target);
+        current = target;
+    }
+    return chain;
+}
+
 function fetch(key, name, type) {
     let task = pending.get(key);
     if (task) return task;
 
     const asked = recursor.lookup(name, type).then((answers) => ({ answers }), (error) => ({ error }));
     const verdict = secureLookup && FAMILIES[type] ? validate(name, type) : null;
-    task = Promise.all([asked, verdict])
+    // Asked next to the lookup itself, so it adds no wait unless the chain is long; only when something can block
+    const aliases = type !== 'CNAME' && blockService.active() ? aliasesOf(name) : [];
+    task = Promise.all([asked, verdict, aliases])
         .then(
-            ([result, known]) => checked(name, type, result, known),
+            ([result, known, chain]) => ({ ...checked(name, type, result, known), aliases: chain }),
             (error) => {
                 dnssec.bogus++;
                 return { error };
@@ -127,10 +151,11 @@ async function find(name, type) {
 
     if (entry.error) throw entry.error;
     const secure = entry.secure === true;
-    if (entry.expires <= now) return { answers: entry.answers, secure }; // fresh, or not cacheable
+    const aliases = entry.aliases || [];
+    if (entry.expires <= now) return { answers: entry.answers, secure, aliases }; // fresh, or not cacheable
 
     const left = Math.ceil((entry.expires - now) / 1000);
-    return { answers: entry.answers.map((answer) => ({ record: answer.record, ttl: Math.min(answer.ttl, left) })), secure };
+    return { answers: entry.answers.map((answer) => ({ record: answer.record, ttl: Math.min(answer.ttl, left) })), secure, aliases };
 }
 
 // Resolves with a list of { record, ttl } (see find)
@@ -140,11 +165,17 @@ async function search(name, type) {
 
 // Answers a query of the server: adds the records that are found, or sets the
 // response code when the lookup fails. Either way the query can then be sent.
+// Resolves with 'blocked' when the name is an alias of a blocked name (AES-49): it gets the answer of a blocked name.
+// That is decided at every answer, so a rule set later counts for the answers in the cache too.
 async function resolve(query) {
     const name = query.name();
     query._flags.ra = true; // recursion is available, as the recursor itself reports
     try {
-        const { answers, secure } = await find(name, query.type());
+        const { answers, secure, aliases } = await find(name, query.type());
+        if (blockService.blockedAlias(aliases)) {
+            blockService.answerBlocked(query);
+            return 'blocked';
+        }
         for (const answer of answers) {
             query.addAnswer(name, answer.record, answer.ttl);
         }

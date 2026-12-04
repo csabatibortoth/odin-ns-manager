@@ -87,7 +87,7 @@ nameServer.on('query', async (query) => {
             return;
         }
         if (!answered && blockService.resolve(query)) answered = 'blocked';
-        if (!answered) await searchService.resolve(query);
+        if (!answered && (await searchService.resolve(query)) === 'blocked') answered = 'blocked'; // an alias of a blocked name
         const own = answered === 'zones' || answered === 'records';
         const limited = sendLimited(query, own ? (query._flags.rcode === 3 ? 'nxdomain' : 'answer') : null);
         const ms = performance.now() - started;
