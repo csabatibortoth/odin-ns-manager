@@ -207,6 +207,39 @@ httpTest('an API token, even an admin\'s with every scope, is refused on every r
     assert.equal(me.status, 200);
 });
 
+// AES-61: restart now, for admins, audited; only where a service manager starts the server again
+httpTest('restart now: refused to a non-admin; 409 without a service manager; 202 and an orderly stop under systemd', async () => {
+    const restartService = require('../services/serverService/restartService');
+    const post = (id) => fetch(`${baseUrl}/api/service/restart`, { method: 'POST', headers: { authorization: `Bearer ${token(id)}` } });
+    const stops = [];
+    assert.equal((await post('member')).status, 403);
+    delete process.env.INVOCATION_ID;
+    delete process.env.RC_SVCNAME;
+    restartService.setShutDown(async (why) => { stops.push(why); });
+    const config = await (await fetch(`${baseUrl}/api/service/config`, { headers: { authorization: `Bearer ${token('admin')}` } })).json();
+    assert.deepEqual(config.restart, { available: false, supervisor: null, restarting: false });
+    const manual = await post('admin');
+    assert.equal(manual.status, 409, 'a server started by hand would only stop');
+    assert.match((await manual.json()).error, /can not restart itself/);
+    process.env.INVOCATION_ID = 'route-test';
+    try {
+        const res = await post('admin');
+        assert.equal(res.status, 202);
+        assert.deepEqual(await res.json(), { restarting: true });
+        for (let i = 0; i < 50 && !stops.length; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.deepEqual(stops, ['restart'], 'stopped once, in order, after the answer');
+        assert.equal((await post('admin')).status, 202, 'a second request while restarting');
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        assert.deepEqual(stops, ['restart'], 'does not stop twice');
+        await require('freya-ns-api/services/auditService/auditService').settled();
+        assert.ok(auditEvents.some((event) => event.action === 'service.restart' && event.outcome === 'ok' && event.actor.username === 'qa-admin'));
+        assert.ok(auditEvents.some((event) => event.action === 'service.restart' && event.outcome === 'denied' && event.actor.username === 'qa-member'));
+    } finally {
+        delete process.env.INVOCATION_ID;
+        restartService.setShutDown(null);
+    }
+});
+
 test('every route of the service that changes something is audited (AES-22)', () => {
     // Not audited: checking a reset link changes nothing (the confirm that uses it is audited)
     const EXEMPT = new Set(['POST /password-reset/check']);

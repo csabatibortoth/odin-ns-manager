@@ -115,6 +115,9 @@ export async function dashboard($page) {
                 ['Failed', s.dns.queries.failed],
                 ['Refused (not allowed to use the resolver)', s.dns.queries.refused],
                 ['Rate limited (dropped or cut short)', `${s.dns.queries.limited} (${s.dns.rateLimit.dropped} dropped, ${s.dns.rateLimit.slipped} "ask again over TCP", ${s.dns.rateLimit.truncated} too big for UDP)`],
+                // the limits of DNS over TCP (AES-30)
+                s.dns.tcp && s.dns.limits ? ['TCP connections', tcpLimitsText(s.dns.limits.tcp)] : null,
+                s.dns.limits ? ['Wrong EDNS0 questions', `${s.dns.limits.edns.formerr} malformed (FORMERR), ${s.dns.limits.edns.badvers} of an unknown version (BADVERS)`] : null,
                 ['Resolver for', el('span', { class: 'mono break', text: s.dns.recursion.allowed.includes('0.0.0.0/0') || s.dns.recursion.allowed.includes('::/0') ? 'everybody (open resolver)' : `${s.dns.recursion.allowed.length} range(s): see the settings` })],
             ]),
             card(
@@ -214,7 +217,7 @@ export async function zones($page, zoneId) {
 
     const load = async () => {
         const result = await api('GET', '/zones', {
-            query: { page: state.page, limit: PAGE_SIZE, q: state.q, active: state.active, sort: 'name' },
+            query: { page: state.page, limit: PAGE_SIZE, q: state.q, active: state.active, sort: 'name', checks: 'true' },
         });
         if (result.page > result.pages && result.pages > 0) {
             state.page = result.pages;
@@ -223,7 +226,11 @@ export async function zones($page, zoneId) {
         $list.empty().append(
             table(
                 [
-                    { title: 'Zone', cell: (zone) => link(`#/zones/${zone.id}`, zone.name) },
+                    {
+                        title: 'Zone',
+                        // the number of problems the checks of the zone find (AES-32): the zone's page says what they are
+                        cell: (zone) => [link(`#/zones/${zone.id}`, zone.name), zone.problems ? [' ', badge(`${zone.problems} problem${zone.problems === 1 ? '' : 's'}`, 'warn')] : null],
+                    },
                     { title: 'Primary name server', cell: (zone) => zone.soa.host },
                     { title: 'Serial', class: 'num', cell: (zone) => zone.soa.serial },
                     { title: 'TTL', class: 'num', cell: (zone) => zone.ttl },
@@ -349,17 +356,20 @@ async function zoneRecords($page, zoneId) {
     const state = { page: 1, q: '', type: '', active: '' };
     const write = canEditZone(zone.id);
     const $summary = el('div', { class: 'summary' });
+    const $checks = el('div', { class: 'zone-checks-holder' });
     const $list = el('div');
     const fact = (term, value) => el('span', {}, el('span', { text: `${term}: ` }), String(value));
 
     const load = async () => {
-        const [current, result] = await Promise.all([
+        const [current, result, checks] = await Promise.all([
             api('GET', `/zones/${zone.id}`),
             api('GET', `/zones/${zone.id}/records`, {
                 query: { page: state.page, limit: PAGE_SIZE, q: state.q, type: state.type, active: state.active, sort: 'name' },
             }),
+            api('GET', `/zones/${zone.id}/checks`, { quiet: true }).catch(() => ({ items: [] })),
         ]);
         zone = current;
+        $checks.empty().append(zoneChecks(zone, checks.items, write, load));
         if (result.page > result.pages && result.pages > 0) {
             state.page = result.pages;
             return load();
@@ -418,6 +428,7 @@ async function zoneRecords($page, zoneId) {
             write ? button('Add record', () => recordDialog(zone, null, load), 'primary') : null
         ),
         $summary,
+        $checks,
         el(
             'div',
             { class: 'toolbar' },
@@ -460,7 +471,35 @@ const TARGET_PLACEHOLDERS = {
 };
 
 // zone: the zone of the record; null for a standalone record
-function recordDialog(zone, record, done) {
+// The problems the checks of the zone found (AES-32), each with its repair: the record to add as it is (an NS record), or
+// the record dialog filled in with the name and the type, when an address has to be typed
+function zoneChecks(zone, problems, write, reload) {
+    if (!problems.length) return null;
+    const repair = (problem) => {
+        if (!write || !problem.repair) return null;
+        if (problem.repair.record) {
+            const { record } = problem.repair;
+            return button(`Add ${record.type} ${record.data.target}`, async () => {
+                try {
+                    await api('POST', `/zones/${zone.id}/records`, { body: record });
+                    notice('ok', `${record.type} record added`);
+                    await reload();
+                } catch (err) {
+                    showError(err);
+                }
+            }, 'small primary');
+        }
+        return button(`Add ${problem.repair.form.type} record`, () => recordDialog(zone, null, reload, problem.repair.form), 'small');
+    };
+    return el('section', { class: 'card zone-checks' },
+        el('h3', { text: `Checks: ${problems.length} problem${problems.length === 1 ? '' : 's'}` }),
+        el('ul', { class: 'check-list' }, problems.map((problem) => el('li', {},
+            badge(problem.severity === 'error' ? 'Error' : 'Warning', problem.severity === 'error' ? 'danger' : 'warn'),
+            ' ', el('span', { text: problem.message }), ' ', repair(problem)))));
+}
+
+// preset: { name, type } of a new record (the repair of a check)
+function recordDialog(zone, record, done, preset = null) {
     const data = record?.data || {};
     const of = (...types) => (raw) => types.includes(raw.type);
     const path = zone ? `/zones/${zone.id}/records` : '/records';
@@ -471,7 +510,7 @@ function recordDialog(zone, record, done) {
         fields: [
             zone
                 ? {
-                    name: 'name', label: 'Name', value: record ? relativeName(record.name, zone.name) : '', required: true, placeholder: 'www',
+                    name: 'name', label: 'Name', value: record ? relativeName(record.name, zone.name) : preset ? relativeName(preset.name, zone.name) : '', required: true, placeholder: 'www',
                     hint: `"@" for ${zone.name} itself, a name relative to the zone, or a fully qualified name. "*" may be the first label.`,
                 }
                 : {
@@ -480,7 +519,7 @@ function recordDialog(zone, record, done) {
                 },
             {
                 name: 'type', label: 'Type', type: 'select', options: options(RECORD_TYPES.map((type) => [type, type])),
-                value: record?.type || 'A', disabled: Boolean(record), hint: record ? 'The type of a record cannot be changed.' : null,
+                value: record?.type || preset?.type || 'A', disabled: Boolean(record), hint: record ? 'The type of a record cannot be changed.' : null,
             },
             {
                 name: 'data.target', label: (raw) => TARGET_LABELS[raw.type], value: data.target, required: true,
@@ -1031,6 +1070,51 @@ function settingText(setting, value) {
 
 const settingDefault = (setting) => setting.options?.find((option) => option.value === setting.fallback)?.text ?? setting.fallback;
 
+// Restart now (AES-61): the server stops in order and its service manager starts it again. The page waits until the
+// server answers again (GET /health), then shows the settings again
+function restartNow(show) {
+    confirmDialog({
+        title: 'Restart the server now?',
+        message: 'The settings that wait for a restart take effect. For a few seconds the DNS server does not answer and this page can not reach the server.',
+        confirmLabel: 'Restart now',
+        onConfirm: async () => {
+            await api('POST', '/service/restart');
+            notice('info', 'The server is restarting …');
+            waitForRestart(show).catch(showError); // the dialog closes now
+        },
+    });
+}
+
+async function waitForRestart(show) {
+    const up = async () => {
+        try {
+            return (await fetch('/health', { cache: 'no-store' })).ok;
+        } catch {
+            return false;
+        }
+    };
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    // first down (or 15 s: a restart that was quicker than the first look), then up again (at most 2 minutes)
+    for (let i = 0; i < 15 && (await up()); i++) await wait(1000);
+    for (let i = 0; i < 120; i++) {
+        if (await up()) {
+            notice('ok', 'The server is running again with the saved settings');
+            show(await api('GET', '/service/config'));
+            return;
+        }
+        await wait(1000);
+    }
+    notice('error', 'The server does not answer after 2 minutes: look at the service on the machine');
+}
+
+// The connections of DNS over TCP now, and what the limits did since the start (AES-30)
+function tcpLimitsText(tcp) {
+    const closed = tcp.idleClosed + tcp.messageTimeouts + tcp.lifetimeClosed + tcp.queryLimitClosed + tcp.bufferClosed;
+    return `${tcp.open} open; ${tcp.refused} refused over a limit; ${closed} closed by a limit ` +
+        `(${tcp.idleClosed} idle, ${tcp.messageTimeouts} too slow to send a question, ${tcp.lifetimeClosed} at the end of their life, ` +
+        `${tcp.queryLimitClosed} after the most questions, ${tcp.bufferClosed} not reading their answers)`;
+}
+
 // The server configuration, for the admins
 export async function settings($page) {
     const $notice = el('div');
@@ -1041,7 +1125,11 @@ export async function settings($page) {
         $notice.empty();
         if (result.restartNeeded) {
             $notice.append(
-                banner('warn', 'Some of the saved settings wait for a restart: the server still runs with the values it was started with. Restart the service to apply them.')
+                banner('warn', result.restart?.available
+                    ? 'Some of the saved settings wait for a restart: the server still runs with the values it was started with.'
+                    : 'Some of the saved settings wait for a restart: the server still runs with the values it was started with. Restart the service to apply them.'),
+                // only where a service manager starts the server again (AES-61)
+                result.restart?.available ? el('div', { class: 'actions' }, button('Restart now', () => restartNow(show), 'primary')) : null
             );
         }
 

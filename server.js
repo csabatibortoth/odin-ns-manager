@@ -12,9 +12,21 @@ const syncService = require('./services/serverService/syncService');
 const certificateWatch = require('./services/serverService/certificateWatch');
 const accessService = require('./services/serverService/accessService');
 const rateLimitService = require('./services/serverService/rateLimitService');
+const healthService = require('./services/serverService/healthService');
 const pluginService = require('./services/pluginService/pluginService');
 
-const nameServer = named.createServer({ name: config.serverName });
+// The limits of DNS over TCP (AES-30): seconds and KiB of the settings, in the milliseconds and bytes of njord
+const nameServer = named.createServer({
+    name: config.serverName,
+    tcpMaxConnections: config.nsTcpMaxConnections,
+    tcpMaxPerClient: config.nsTcpMaxPerClient,
+    tcpIdleTimeout: config.nsTcpIdleTimeout * 1000,
+    tcpMessageTimeout: config.nsTcpMessageTimeout * 1000,
+    tcpLifetime: config.nsTcpLifetime * 1000,
+    tcpMaxQueries: config.nsTcpMaxQueries,
+    tcpMaxBuffered: config.nsTcpMaxBufferedKb * 1024,
+});
+statusService.setServerStats(() => nameServer.stats());
 
 function listen(method, transport) {
     return new Promise((resolve, reject) => {
@@ -22,6 +34,7 @@ function listen(method, transport) {
         nameServer[method](config.nsServerPort, config.serverIPAddress, () => {
             nameServer.off('error', reject);
             console.log(`DNS server started on ${config.serverIPAddress} port ${config.nsServerPort} (${transport})`);
+            healthService.setListening(transport, true);
             resolve();
         });
     });
@@ -87,6 +100,12 @@ nameServer.on('query', async (query) => {
         queryLogService.note(query, { failed: true });
         logService.addErrorLogErrorEntry(`DNS Query failed: (${query.type()}) ${query.name()} - `, err.stack || err);
     }
+});
+
+// GET /health says so when the name server stops listening (AES-57)
+nameServer.on('close', () => {
+    healthService.setListening('udp', false);
+    healthService.setListening('tcp', false);
 });
 
 nameServer.on('clientError', (err) => {
@@ -177,6 +196,8 @@ async function main() {
     };
     process.on('SIGINT', shutDown);
     process.on('SIGTERM', shutDown);
+    // "Restart now" of the Settings page stops the same way; the service manager starts it again (AES-61)
+    require('./services/serverService/restartService').setShutDown(shutDown);
 }
 
 main().catch((err) => {

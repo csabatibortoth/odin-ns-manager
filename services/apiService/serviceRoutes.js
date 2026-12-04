@@ -21,6 +21,7 @@ const mailService = require('../serverService/mailService');
 const passwordResetService = require('../serverService/passwordResetService');
 const pluginService = require('../pluginService/pluginService');
 const syncService = require('../serverService/syncService');
+const restartService = require('../serverService/restartService');
 
 const LOOKUP_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SOA', 'SRV', 'TXT'];
 const LOG_TARGETS = ['log', 'error', 'security'];
@@ -64,6 +65,8 @@ function status() {
             recursion: accessService.state(),
             // The rate limit: what was dropped, what was answered with "ask again over TCP", what did not fit in a UDP packet
             rateLimit: rateLimitService.state(),
+            // The limits of DNS over TCP and the answers to wrong EDNS0 (AES-30): what they did since the start
+            limits: statusService.limits(),
         },
         zones: { enabled: config.nsZonesEnabled, refresh: config.nsZoneRefresh, ...zoneService.state() },
         blocking: { refresh: config.nsBlocklistRefresh, ...blockService.state() },
@@ -234,14 +237,28 @@ function createRouter() {
     });
 
     router.get('/config', authenticate, adminOnly, (req, res) => {
-        res.json(config.describe());
+        res.json({ ...config.describe(), restart: restartService.state() });
     });
 
     // body: { key: value } - null brings a setting back to its default
     router.patch('/config', authenticate, audited('settings.update', { kind: 'settings' }), adminOnly, (req, res) => {
         const changed = config.update(req.body);
         if (changed.length) logService.addSecurityLogInfoEntry('Settings changed by ', req.user.username, ': ', changed.join(', '));
-        res.json({ changed, ...config.describe() });
+        res.json({ changed, ...config.describe(), restart: restartService.state() });
+    });
+
+    // Restart now (AES-61): the settings that wait for a restart take effect. Only where a service manager starts the
+    // server again; the DNS server does not answer for the few seconds of the restart.
+    router.post('/restart', authenticate, audited('service.restart', { kind: 'service' }), adminOnly, (req, res) => {
+        if (!restartService.available()) {
+            throw new HttpError(409, 'This server can not restart itself: it does not run as a service of systemd or OpenRC. Restart it the way it was started.');
+        }
+        logService.addSecurityLogWarnEntry('Service restart requested by ', req.user.username);
+        res.status(202).json({ restarting: true });
+        // after the answer is sent and the audit event is written
+        res.once('finish', () => {
+            setTimeout(() => restartService.restart({ before: () => require('freya-ns-api/services/auditService/auditService').settled() }), 200);
+        });
     });
 
     router.get('/lookup', authenticate, signedIn, async (req, res) => {
