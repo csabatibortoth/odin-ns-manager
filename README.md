@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 2.17.1 | 2.12.0 | 2.3.0 | 2.1.0 | 2.14.0 |
 | 2.17.0 | 2.12.0 | 2.2.0 | 2.1.0 | 2.14.0 |
 | 2.16.0 | 2.11.0 | 2.1.0 | 2.1.0 | 2.14.0 |
 | 2.15.0 | 2.10.0 | 2.1.0 | 2.1.0 | 2.14.0 |
@@ -1024,12 +1025,12 @@ temporary file; they need no database.
 
 ## Release notes
 
-### Unreleased
+### 2.17.1
 
 #### Fixed
 
-- **CNAME cloaking** (AES-49): a forwarded name that is an alias of a blocked name, at any link of the chain, is blocked too: before, it was answered with the address of the blocked name. The chain is asked of the upstream next to the lookup, while blocking is on, and is in the cache with the answer; the query log marks it blocked. See [Blocking](#blocking).
-- **The AD bit** (AES-92, needs njord-ns-server with `query.adRequested()`): every answer copied the AD bit of the question, so a client that set it (`dig` does by default) was told that data nobody validated is authentic. Now AD is set only for a forwarded answer whose addresses DNSSEC validated (setting *DNSSEC for forwarded addresses*), and only for a client that asked for it (AD or DO). The own zones are not signed and never have it.
+- **CNAME cloaking** (AES-49): a forwarded name that is an alias of a blocked name, at any link of the chain, is blocked too: before, it was answered with the address of the blocked name. The chain is asked of the upstream next to the lookup, while blocking is on, and is in the cache with the answer; the query log marks it blocked. When the upstream fails the question for the chain (not "no CNAME"), the answer is SERVFAIL while blocking is on, and the next question asks again. See [Blocking](#blocking).
+- **The AD bit** (AES-92, njord-ns-server 2.3.0): every answer copied the AD bit of the question, so a client that set it (`dig` does by default) was told that data nobody validated is authentic. Now AD is set only for a forwarded answer whose addresses DNSSEC validated (setting *DNSSEC for forwarded addresses*), and only for a client that asked for it (AD or DO). The own zones are not signed and never have it.
 
 ### 2.17.0
 
