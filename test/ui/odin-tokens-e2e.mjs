@@ -10,6 +10,8 @@ const adminPassword = process.argv[3];
 const base = `http://127.0.0.1:${port}`;
 const stamp = Date.now().toString(36);
 const PASSWORD = "tokens-e2e-pass-1";
+// signs the browser in by cookie (AES-17), as the sign-in form does
+const pageSignIn = (page, username, password) => page.eval(`fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json", "x-csrf-protection": "1" }, body: JSON.stringify(${JSON.stringify({ username, password, session: "cookie" })}) }).then((res) => res.status)`);
 const results = [];
 const step = async (name, fn) => {
     try {
@@ -43,7 +45,7 @@ try {
     const page = await browser.newPage({ front: true });
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     await page.goto(`${base}/#/dashboard`);
-    await page.eval(`sessionStorage.setItem("odin.token", ${JSON.stringify(admin)})`);
+    assert.equal(await pageSignIn(page, "admin", adminPassword), 200);
     await page.eval("location.reload()");
     await page.waitFor(`document.querySelector("#header_menu .menu-item") && document.querySelector(".page-head h2")`, { timeout: 60000 });
     const open = async (route, heading) => {

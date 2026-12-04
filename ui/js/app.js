@@ -12,7 +12,7 @@
 import {
     init, clearWrapper, clearHeaderMenu, generateHeaderMenu, generateLoginForm, generateDropdown, createRouter,
 } from '../vendor/athena-ui/athena-ui.js';
-import { api, session, events, setToken, hasToken, onSessionEnd, isAdmin, canMonitor, canAudit, canReadGlobal } from './api.js';
+import { api, session, events, onSessionEnd, isAdmin, canMonitor, canAudit, canReadGlobal } from './api.js';
 import { el, notice, clearNotices, closeDialog, errorText } from './ui.js';
 import * as pages from './pages.js';
 import { blocking } from './blocking.js';
@@ -329,8 +329,8 @@ async function login({ username, password }) {
     }
     $submit.prop('disabled', true);
     try {
-        const result = await api('POST', '/auth/login', { body: { username: username.trim(), password }, quiet: true });
-        setToken(result.token);
+        // session "cookie": the server sets an HttpOnly cookie and sends no token (AES-17)
+        const result = await api('POST', '/auth/login', { body: { username: username.trim(), password, session: 'cookie' }, quiet: true });
         session.user = result.user;
         clearNotices();
         await loadPlugins();
@@ -346,7 +346,6 @@ async function login({ username, password }) {
 
 // The user is signed out, by themselves or by the server
 function signedOut(message, kind = 'ok') {
-    setToken(null);
     session.user = null;
     buildMenu();
     if (location.hash !== '#/login') history.replaceState(null, '', '#/login');
@@ -371,12 +370,11 @@ async function start() {
     } catch {
         session.info = null;
     }
-    if (session.info?.authEnabled === false || hasToken()) {
-        try {
-            session.user = await api('GET', '/auth/me', { quiet: true });
-        } catch {
-            setToken(null);
-        }
+    // signed in already (the cookie of this browser), or signing in is switched off: who am I
+    try {
+        session.user = await api('GET', '/auth/me', { quiet: true });
+    } catch {
+        session.user = null;
     }
 
     await init({
