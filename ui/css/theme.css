@@ -1475,3 +1475,17 @@ input[type="file"].input {
     font-family: var(--font-mono, monospace);
     padding-left: 1.5rem;
 }
+
+/* The problems of a zone (AES-32): one per line, its repair button at the end */
+.zone-checks .check-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+.zone-checks .check-list li {
+    padding: 6px 0;
+    line-height: 1.6;
+}
+.zone-checks .check-list li + li {
+    border-top: var(--athena-border-width, 1px) solid var(--athena-line);
+}

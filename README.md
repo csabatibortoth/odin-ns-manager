@@ -1003,6 +1003,7 @@ temporary file; they need no database.
 
 #### New
 
+- **Zone checks** (AES-32, needs freya-ns-api 2.12.0): the Zones page counts the problems of each zone, and the zone's page lists them: no NS record (an *Add NS* button adds it), a name server that is a CNAME, or a name server in a zone of this server without an address (*Add A record* opens the record dialog filled in). Names outside the zones of this server are not looked up.
 - **Health** (AES-57): `GET /health` for a load balancer or a monitor: the DNS sockets, the database and the HTTPS certificate, 503 when a part fails. See [Health](#health).
 
 #### Changed

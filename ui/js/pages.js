@@ -214,7 +214,7 @@ export async function zones($page, zoneId) {
 
     const load = async () => {
         const result = await api('GET', '/zones', {
-            query: { page: state.page, limit: PAGE_SIZE, q: state.q, active: state.active, sort: 'name' },
+            query: { page: state.page, limit: PAGE_SIZE, q: state.q, active: state.active, sort: 'name', checks: 'true' },
         });
         if (result.page > result.pages && result.pages > 0) {
             state.page = result.pages;
@@ -223,7 +223,11 @@ export async function zones($page, zoneId) {
         $list.empty().append(
             table(
                 [
-                    { title: 'Zone', cell: (zone) => link(`#/zones/${zone.id}`, zone.name) },
+                    {
+                        title: 'Zone',
+                        // the number of problems the checks of the zone find (AES-32): the zone's page says what they are
+                        cell: (zone) => [link(`#/zones/${zone.id}`, zone.name), zone.problems ? [' ', badge(`${zone.problems} problem${zone.problems === 1 ? '' : 's'}`, 'warn')] : null],
+                    },
                     { title: 'Primary name server', cell: (zone) => zone.soa.host },
                     { title: 'Serial', class: 'num', cell: (zone) => zone.soa.serial },
                     { title: 'TTL', class: 'num', cell: (zone) => zone.ttl },
@@ -349,17 +353,20 @@ async function zoneRecords($page, zoneId) {
     const state = { page: 1, q: '', type: '', active: '' };
     const write = canEditZone(zone.id);
     const $summary = el('div', { class: 'summary' });
+    const $checks = el('div', { class: 'zone-checks-holder' });
     const $list = el('div');
     const fact = (term, value) => el('span', {}, el('span', { text: `${term}: ` }), String(value));
 
     const load = async () => {
-        const [current, result] = await Promise.all([
+        const [current, result, checks] = await Promise.all([
             api('GET', `/zones/${zone.id}`),
             api('GET', `/zones/${zone.id}/records`, {
                 query: { page: state.page, limit: PAGE_SIZE, q: state.q, type: state.type, active: state.active, sort: 'name' },
             }),
+            api('GET', `/zones/${zone.id}/checks`, { quiet: true }).catch(() => ({ items: [] })),
         ]);
         zone = current;
+        $checks.empty().append(zoneChecks(zone, checks.items, write, load));
         if (result.page > result.pages && result.pages > 0) {
             state.page = result.pages;
             return load();
@@ -418,6 +425,7 @@ async function zoneRecords($page, zoneId) {
             write ? button('Add record', () => recordDialog(zone, null, load), 'primary') : null
         ),
         $summary,
+        $checks,
         el(
             'div',
             { class: 'toolbar' },
@@ -460,7 +468,35 @@ const TARGET_PLACEHOLDERS = {
 };
 
 // zone: the zone of the record; null for a standalone record
-function recordDialog(zone, record, done) {
+// The problems the checks of the zone found (AES-32), each with its repair: the record to add as it is (an NS record), or
+// the record dialog filled in with the name and the type, when an address has to be typed
+function zoneChecks(zone, problems, write, reload) {
+    if (!problems.length) return null;
+    const repair = (problem) => {
+        if (!write || !problem.repair) return null;
+        if (problem.repair.record) {
+            const { record } = problem.repair;
+            return button(`Add ${record.type} ${record.data.target}`, async () => {
+                try {
+                    await api('POST', `/zones/${zone.id}/records`, { body: record });
+                    notice('ok', `${record.type} record added`);
+                    await reload();
+                } catch (err) {
+                    showError(err);
+                }
+            }, 'small primary');
+        }
+        return button(`Add ${problem.repair.form.type} record`, () => recordDialog(zone, null, reload, problem.repair.form), 'small');
+    };
+    return el('section', { class: 'card zone-checks' },
+        el('h3', { text: `Checks: ${problems.length} problem${problems.length === 1 ? '' : 's'}` }),
+        el('ul', { class: 'check-list' }, problems.map((problem) => el('li', {},
+            badge(problem.severity === 'error' ? 'Error' : 'Warning', problem.severity === 'error' ? 'danger' : 'warn'),
+            ' ', el('span', { text: problem.message }), ' ', repair(problem)))));
+}
+
+// preset: { name, type } of a new record (the repair of a check)
+function recordDialog(zone, record, done, preset = null) {
     const data = record?.data || {};
     const of = (...types) => (raw) => types.includes(raw.type);
     const path = zone ? `/zones/${zone.id}/records` : '/records';
@@ -471,7 +507,7 @@ function recordDialog(zone, record, done) {
         fields: [
             zone
                 ? {
-                    name: 'name', label: 'Name', value: record ? relativeName(record.name, zone.name) : '', required: true, placeholder: 'www',
+                    name: 'name', label: 'Name', value: record ? relativeName(record.name, zone.name) : preset ? relativeName(preset.name, zone.name) : '', required: true, placeholder: 'www',
                     hint: `"@" for ${zone.name} itself, a name relative to the zone, or a fully qualified name. "*" may be the first label.`,
                 }
                 : {
@@ -480,7 +516,7 @@ function recordDialog(zone, record, done) {
                 },
             {
                 name: 'type', label: 'Type', type: 'select', options: options(RECORD_TYPES.map((type) => [type, type])),
-                value: record?.type || 'A', disabled: Boolean(record), hint: record ? 'The type of a record cannot be changed.' : null,
+                value: record?.type || preset?.type || 'A', disabled: Boolean(record), hint: record ? 'The type of a record cannot be changed.' : null,
             },
             {
                 name: 'data.target', label: (raw) => TARGET_LABELS[raw.type], value: data.target, required: true,
