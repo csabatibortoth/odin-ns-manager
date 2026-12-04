@@ -106,3 +106,43 @@ test('the checks are kept for 5 seconds; a socket that closes is told at once', 
     health.setListening('udp', false); // clears the kept answer
     assert.equal((await ask()).status, 503);
 });
+
+// AES-57 review: one probe at a time, and a probe that a socket change overtook is not published
+test('requests during a probe share it: one database ping for many requests', async (t) => {
+    if (!(await connect())) return t.skip('no MongoDB');
+    health.setListening('udp', true);
+    const db = mongoose.connection.db;
+    const original = db.admin;
+    let pings = 0;
+    db.admin = () => ({ ping: async () => { pings++; await new Promise((resolve) => setTimeout(resolve, 100)); return { ok: 1 }; } });
+    try {
+        health.reset();
+        const results = await Promise.all(Array.from({ length: 20 }, () => health.check({ tcpEnabled: false })));
+        assert.equal(pings, 1);
+        assert.ok(results.every((result) => result.status === 'ok'));
+    } finally {
+        db.admin = original;
+    }
+});
+
+test('a socket that closes during a probe: the probe is not published, the answer is fail', async (t) => {
+    if (!(await connect())) return t.skip('no MongoDB');
+    health.setListening('udp', true);
+    const db = mongoose.connection.db;
+    const original = db.admin;
+    let release;
+    let pings = 0;
+    db.admin = () => ({ ping: () => { pings++; return pings === 1 ? new Promise((resolve) => { release = () => resolve({ ok: 1 }); }) : Promise.resolve({ ok: 1 }); } });
+    try {
+        health.reset();
+        const pending = health.check({ tcpEnabled: false });
+        await new Promise((resolve) => setImmediate(resolve));
+        health.setListening('udp', false); // while the first probe waits for the database
+        release();
+        assert.equal((await pending).status, 'fail', 'the waiting request gets the new state');
+        assert.equal((await health.check({ tcpEnabled: false })).status, 'fail', 'and no stale ok was kept');
+    } finally {
+        db.admin = original;
+        health.setListening('udp', true);
+    }
+});
