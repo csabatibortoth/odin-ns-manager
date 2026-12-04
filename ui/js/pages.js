@@ -115,6 +115,9 @@ export async function dashboard($page) {
                 ['Failed', s.dns.queries.failed],
                 ['Refused (not allowed to use the resolver)', s.dns.queries.refused],
                 ['Rate limited (dropped or cut short)', `${s.dns.queries.limited} (${s.dns.rateLimit.dropped} dropped, ${s.dns.rateLimit.slipped} "ask again over TCP", ${s.dns.rateLimit.truncated} too big for UDP)`],
+                // the limits of DNS over TCP (AES-30)
+                s.dns.tcp && s.dns.limits ? ['TCP connections', tcpLimitsText(s.dns.limits.tcp)] : null,
+                s.dns.limits ? ['Wrong EDNS0 questions', `${s.dns.limits.edns.formerr} malformed (FORMERR), ${s.dns.limits.edns.badvers} of an unknown version (BADVERS)`] : null,
                 ['Resolver for', el('span', { class: 'mono break', text: s.dns.recursion.allowed.includes('0.0.0.0/0') || s.dns.recursion.allowed.includes('::/0') ? 'everybody (open resolver)' : `${s.dns.recursion.allowed.length} range(s): see the settings` })],
             ]),
             card(
@@ -1102,6 +1105,14 @@ async function waitForRestart(show) {
         await wait(1000);
     }
     notice('error', 'The server does not answer after 2 minutes: look at the service on the machine');
+}
+
+// The connections of DNS over TCP now, and what the limits did since the start (AES-30)
+function tcpLimitsText(tcp) {
+    const closed = tcp.idleClosed + tcp.messageTimeouts + tcp.lifetimeClosed + tcp.queryLimitClosed + tcp.bufferClosed;
+    return `${tcp.open} open; ${tcp.refused} refused over a limit; ${closed} closed by a limit ` +
+        `(${tcp.idleClosed} idle, ${tcp.messageTimeouts} too slow to send a question, ${tcp.lifetimeClosed} at the end of their life, ` +
+        `${tcp.queryLimitClosed} after the most questions, ${tcp.bufferClosed} not reading their answers)`;
 }
 
 // The server configuration, for the admins

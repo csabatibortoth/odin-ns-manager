@@ -97,4 +97,9 @@ function history(range = '1h', now = Date.now()) {
     };
 }
 
-module.exports = { startedAt, queries, countQuery, sample, start, stop, history, RANGES: Object.keys(RANGES) };
+// What the limits of the name server did (AES-30): set by server.js, null before
+let serverStats = () => null;
+const setServerStats = (fn) => { serverStats = fn; };
+const limits = () => serverStats();
+
+module.exports = { startedAt, queries, countQuery, sample, start, stop, history, setServerStats, limits, RANGES: Object.keys(RANGES) };

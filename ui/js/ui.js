@@ -306,7 +306,7 @@ export const fact = (term, value) => el('span', {}, el('span', { text: `${term}:
 
 // A card with a list of facts, and actions (buttons, links) in its footer
 export function card(title, rows, ...actions) {
-    const $facts = el('dl', {}, rows.map(([term, value]) => [el('dt', { text: term }), el('dd', {}, value)]));
+    const $facts = el('dl', {}, rows.filter(Boolean).map(([term, value]) => [el('dt', { text: term }), el('dd', {}, value)]));
     const footer = actions.filter(Boolean).flatMap((action) => (action.jquery ? action.get() : [action]));
     return $(generateCard({ title, content: $facts[0], footer: footer.length ? footer : undefined }).element);
 }

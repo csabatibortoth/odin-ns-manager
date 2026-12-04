@@ -15,7 +15,18 @@ const rateLimitService = require('./services/serverService/rateLimitService');
 const healthService = require('./services/serverService/healthService');
 const pluginService = require('./services/pluginService/pluginService');
 
-const nameServer = named.createServer({ name: config.serverName });
+// The limits of DNS over TCP (AES-30): seconds and KiB of the settings, in the milliseconds and bytes of njord
+const nameServer = named.createServer({
+    name: config.serverName,
+    tcpMaxConnections: config.nsTcpMaxConnections,
+    tcpMaxPerClient: config.nsTcpMaxPerClient,
+    tcpIdleTimeout: config.nsTcpIdleTimeout * 1000,
+    tcpMessageTimeout: config.nsTcpMessageTimeout * 1000,
+    tcpLifetime: config.nsTcpLifetime * 1000,
+    tcpMaxQueries: config.nsTcpMaxQueries,
+    tcpMaxBuffered: config.nsTcpMaxBufferedKb * 1024,
+});
+statusService.setServerStats(() => nameServer.stats());
 
 function listen(method, transport) {
     return new Promise((resolve, reject) => {

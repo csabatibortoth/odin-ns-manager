@@ -58,6 +58,40 @@ const SETTINGS = [
     },
     { group: 'DNS server', key: 'nsServerPort', env: 'ODIN_NS_PORT', type: 'int', fallback: 53, label: 'Port', min: 1, max: 65535 },
     { group: 'DNS server', key: 'nsTcpEnabled', env: 'ODIN_NS_TCP_ENABLED', type: 'bool', fallback: true, label: 'Listen on TCP next to UDP' },
+    // The limits of DNS over TCP (AES-30, njord-ns-server 2.2): 0 switches one off
+    {
+        group: 'DNS over TCP', key: 'nsTcpMaxConnections', env: 'ODIN_NS_TCP_MAX_CONNECTIONS', type: 'int', fallback: 256, min: 0, max: 65535,
+        label: 'Open TCP connections in all',
+        hint: 'A new connection over it is closed at once; the open ones are kept, so a flood of new connections can not push out the clients already served. 0: no limit.',
+    },
+    {
+        group: 'DNS over TCP', key: 'nsTcpMaxPerClient', env: 'ODIN_NS_TCP_MAX_PER_CLIENT', type: 'int', fallback: 16, min: 0, max: 65535,
+        label: 'Open TCP connections of one client',
+        hint: 'A client is an IPv4 address or an IPv6 /64; this machine (loopback) is not limited. Many users behind one NAT address count as one client. 0: no limit.',
+    },
+    {
+        group: 'DNS over TCP', key: 'nsTcpIdleTimeout', env: 'ODIN_NS_TCP_IDLE_TIMEOUT', type: 'int', fallback: 10, min: 0, max: 3600,
+        label: 'Close a connection idle for (seconds)',
+        hint: 'Counted from the last complete question, once every answer was sent. 0: never.',
+    },
+    {
+        group: 'DNS over TCP', key: 'nsTcpMessageTimeout', env: 'ODIN_NS_TCP_MESSAGE_TIMEOUT', type: 'int', fallback: 5, min: 0, max: 120,
+        label: 'A question must arrive whole within (seconds)',
+        hint: 'From its first byte. A client that sends a byte now and then to hold a connection (slowloris) is closed. 0: no limit.',
+    },
+    {
+        group: 'DNS over TCP', key: 'nsTcpLifetime', env: 'ODIN_NS_TCP_LIFETIME', type: 'int', fallback: 120, min: 0, max: 86400,
+        label: 'Longest life of a connection (seconds)',
+        hint: 'Then the questions already read are answered and the connection ends; the client opens a new one. 0: no limit.',
+    },
+    {
+        group: 'DNS over TCP', key: 'nsTcpMaxQueries', env: 'ODIN_NS_TCP_MAX_QUERIES', type: 'int', fallback: 1000, min: 0, max: 1000000,
+        label: 'Questions on one connection', hint: 'Then the same as at the end of its life. 0: no limit.',
+    },
+    {
+        group: 'DNS over TCP', key: 'nsTcpMaxBufferedKb', env: 'ODIN_NS_TCP_MAX_BUFFERED_KB', type: 'int', fallback: 256, min: 0, max: 65536,
+        label: 'Answers waiting for a client that does not read them (KiB)', hint: 'Past it the connection is closed. 0: no limit.',
+    },
     {
         group: 'DNS server', key: 'nsZonesEnabled', env: 'ODIN_NS_ZONES_ENABLED', type: 'bool', fallback: true,
         label: 'Answer the zones and records of the database',

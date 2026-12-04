@@ -65,6 +65,8 @@ function status() {
             recursion: accessService.state(),
             // The rate limit: what was dropped, what was answered with "ask again over TCP", what did not fit in a UDP packet
             rateLimit: rateLimitService.state(),
+            // The limits of DNS over TCP and the answers to wrong EDNS0 (AES-30): what they did since the start
+            limits: statusService.limits(),
         },
         zones: { enabled: config.nsZonesEnabled, refresh: config.nsZoneRefresh, ...zoneService.state() },
         blocking: { refresh: config.nsBlocklistRefresh, ...blockService.state() },

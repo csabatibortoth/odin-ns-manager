@@ -260,6 +260,10 @@ environment variable, what was saved in the browser, its default.
 | --- | --- | --- |
 | `ODIN_NS_ADDRESS` / `ODIN_NS_PORT` | `127.0.0.1` / `53` | Where the DNS server listens |
 | `ODIN_NS_TCP_ENABLED` | `true` | Listen on TCP next to UDP |
+| `ODIN_NS_TCP_MAX_CONNECTIONS` / `ODIN_NS_TCP_MAX_PER_CLIENT` | `256` / `16` | Open TCP connections in all, and of one client (an IPv4 address or an IPv6 /64; this machine is not held to the second). A new connection over a cap is closed at once; the open ones are kept. `0`: no limit |
+| `ODIN_NS_TCP_IDLE_TIMEOUT` / `ODIN_NS_TCP_MESSAGE_TIMEOUT` | `10` / `5` | Seconds a TCP connection may be idle (after its last complete question, with every answer sent), and within which a question must arrive whole from its first byte (against slowloris). `0`: no limit |
+| `ODIN_NS_TCP_LIFETIME` / `ODIN_NS_TCP_MAX_QUERIES` | `120` / `1000` | Seconds a TCP connection may live, and questions on it; then the questions already read are answered and it ends. `0`: no limit |
+| `ODIN_NS_TCP_MAX_BUFFERED_KB` | `256` | KiB of answers waiting for a client that does not read them; past it the connection is closed. `0`: no limit |
 | `ODIN_NS_ZONES_ENABLED` | `true` | Answer the zones and records of the database. Set to `false` to forward every query |
 | `ODIN_NS_ZONE_REFRESH` | `10` | Seconds between two checks of the database for changed zones |
 | `ODIN_NS_UPSTREAM` | `1.1.1.1,1.0.0.1` | Comma separated DNS servers that are asked for unknown names. Empty means the DNS servers of the system |
@@ -534,10 +538,13 @@ tool for that (reflection). Odin limits what it sends back from its own data, ov
 - **"No such name"** answers are counted per zone (random names below your zone cannot make endless fresh counters), and **REFUSED** answers per client network.
 - The surplus is dropped. Every `ODIN_NS_RATE_LIMIT_SLIP`-th limited answer (default 2) is sent as a tiny **truncated** answer instead (TC flag, nothing in it): a real client that was limited
   asks again over TCP, which cannot be forged and is not limited; the victim of a forged question gets almost nothing.
-- **Not limited:** TCP, the machine itself, the clients of the resolver list `ODIN_NS_RECURSION_ALLOWED` (switch `ODIN_NS_RATE_LIMIT_TRUST_RESOLVERS` off to limit them too: a
+- **Not limited:** TCP (it has limits of its own: see below), the machine itself, the clients of the resolver list `ODIN_NS_RECURSION_ALLOWED` (switch `ODIN_NS_RATE_LIMIT_TRUST_RESOLVERS` off to limit them too: a
   whole office asking the same name at once is normal), forwarded and blocked answers (only those clients get them).
 - **Size of UDP answers:** an answer that does not fit in a UDP packet is sent as a truncated one (512 bytes, or what the client announces with EDNS0, at most 1232 bytes: no fragmented packets).
-  The client then asks over TCP. (Odin does not answer with an EDNS0 option of its own yet.)
+  The client then asks over TCP. An answer to a question with EDNS0 carries an OPT record (UDP size 1232, version 0, DO clear), also when it is truncated, and its size counts.
+  An unknown EDNS version is answered BADVERS, a wrong OPT record FORMERR (counted in the status API `dns.limits.edns`).
+- **TCP** is not rate limited, but held to the limits of the *DNS over TCP* settings (`ODIN_NS_TCP_*`): connections in all and per client, idle time, the time a question
+  may take to arrive (against slowloris), the lifetime and the questions of a connection, unread answers. What they did is on the DNS server card and in the status API `dns.limits.tcp`.
 - Limited answers are counted (dashboard tile "Rate limited", the DNS server card, the status API `dns.rateLimit`, the Heimdall metric `aesir.dns.queries{kind=limited}`) and are **not written to the query log**.
 - The settings are live: a change takes effect at once. The table of counters is bounded (50,000 entries in memory).
 
@@ -1008,6 +1015,7 @@ temporary file; they need no database.
 
 #### New
 
+- **Limits of DNS over TCP and EDNS0** (AES-30, needs njord-ns-server 2.2.0): caps on TCP connections in all and per client, an idle timeout, a deadline for a question to arrive whole (slowloris), a lifetime and a question limit per connection, and a limit on unread answers, all in the new *DNS over TCP* settings (they take effect at a restart). Answers to a question with EDNS0 carry an OPT record (UDP size 1232), also when cut short to TC for UDP; an unknown EDNS version is answered BADVERS, a wrong OPT record FORMERR. The Service page shows what the limits did. The idle timeout of a TCP connection goes from 30 to 10 seconds.
 - **Restart now** (AES-61): the Settings page restarts the server when saved settings wait for a restart, where systemd or OpenRC starts it again (`POST /api/service/restart`, admins, audited). See [Settings](#settings).
 - **Zone checks** (AES-32, needs freya-ns-api 2.12.0): the Zones page counts the problems of each zone, and the zone's page lists them: no NS record (an *Add NS* button adds it), a name server that is a CNAME, or a name server in a zone of this server without an address (*Add A record* opens the record dialog filled in). Names outside the zones of this server are not looked up.
 - **Health** (AES-57): `GET /health` for a load balancer or a monitor: the DNS sockets, the database and the HTTPS certificate, 503 when a part fails. See [Health](#health).
