@@ -150,8 +150,8 @@ async function resolve(query) {
 
     query._flags.aa = true; // the answer is our own
     query._flags.ra = true; // server.js clears it for a client that may not use the recursion
-    if (type === 'AXFR') {
-        query.setError('erefuse'); // zone transfers are not offered
+    if (type === 'AXFR' || type === 'IXFR') {
+        query.setError('erefuse'); // zone transfers are answered by transferService, before this
         return source;
     }
 
@@ -184,6 +184,22 @@ async function resolve(query) {
         }
     }
     return source;
+}
+
+// The content of a zone for a transfer (transferService): its SOA, and every other record in the order of its names.
+// null when the name is not the name of one of our zones.
+function transferZone(name) {
+    const zone = zones.get(cleanName(name));
+    const soa = zone?.nodes.get(zone.name)?.get('SOA')?.[0];
+    if (!soa) return null;
+    const records = [];
+    for (const [owner, node] of zone.nodes) {
+        for (const [type, list] of node) {
+            if (type === 'SOA') continue;
+            for (const { record, ttl } of list) records.push({ name: owner, record, ttl });
+        }
+    }
+    return { name: zone.name, soa, records };
 }
 
 ///--- Loading from the database
@@ -301,6 +317,7 @@ config.onChange((keys) => {
 
 module.exports = {
     resolve,
+    transferZone,
     refresh,
     start,
     stop,

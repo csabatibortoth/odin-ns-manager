@@ -269,6 +269,8 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_NS_ZONES_ENABLED` | `true` | Answer the zones and records of the database. Set to `false` to forward every query |
 | `ODIN_NS_ZONE_REFRESH` | `10` | Seconds between two checks of the database for changed zones |
 | `ODIN_NS_UPSTREAM` | `1.1.1.1,1.0.0.1` | Comma separated DNS servers that are asked for unknown names. Empty means the DNS servers of the system |
+| `ODIN_NS_TRANSFER_ALLOWED` | empty | Comma separated addresses and CIDR ranges of the secondary name servers that may copy the zones. Empty: no zone transfer for anybody. See [Zone transfers](#zone-transfers) |
+| `ODIN_NS_TRANSFER_KEY_NAME` / `ODIN_NS_TRANSFER_KEY_ALGORITHM` / `ODIN_NS_TRANSFER_KEY_SECRET` | empty / `hmac-sha256` / empty | The TSIG key the secondaries must sign with (name and secret both set): `hmac-sha256`, `-384` or `-512`, the secret in base64 |
 | `ODIN_NS_RECURSION_ALLOWED` | loopback and private networks | Comma separated addresses and CIDR ranges of the clients that may use this server as a resolver. Everybody else gets `REFUSED` for names that are not in one of your own zones. See [Who may use the resolver](#who-may-use-the-resolver) |
 | `ODIN_NS_RATE_LIMIT_ENABLED` / `ODIN_NS_RATE_LIMIT_PER_SECOND` | `true` / `20` | Rate limit of the answers to one client network (UDP): identical answers per second, see [Rate limiting](#rate-limiting) |
 | `ODIN_NS_RATE_LIMIT_SLIP` / `ODIN_NS_RATE_LIMIT_TRUST_RESOLVERS` | `2` / `true` | Every n-th limited answer is sent as a short "ask again over TCP" (0 never, 1 always); do not limit the clients of the resolver list |
@@ -400,7 +402,39 @@ name. Positive answers carry no authority section (minimal responses, as BIND
 and Knot answer by default): the NS records are answered when they are asked.
 The RA flag is set only for the clients that may use the recursion.
 
-Zone transfers (AXFR) are refused.
+### Zone transfers
+
+A secondary name server (BIND, Knot, NSD, PowerDNS) can keep a copy of the
+zones with zone transfers (AXFR). A transfer hands out every name of a zone at
+once, so it is closed until it is set up:
+
+- Only the addresses of *Secondary name servers that may copy the zones*
+  (`ODIN_NS_TRANSFER_ALLOWED`) get one. Empty, the default: nobody.
+- Only over TCP, and only for the name of a zone itself.
+- With a TSIG key (RFC 8945) set, the request must also be signed with it, and
+  every message of the answer is signed. An address can be faked on a shared
+  network; the key can not. Use one: `tsig-keygen -a hmac-sha256
+  transfer.example.com` writes a key for both sides.
+- Each transfer is in the security log, with the zone, its serial, the number of
+  records, the secondary and the key. Refused ones too, at most once per client
+  every ten minutes.
+
+An IXFR is answered with the whole zone, which RFC 1995 allows. A query signed
+with the key (the SOA query a secondary sends first) is answered signed; one
+signed with an unknown key, a wrong secret or a clock more than five minutes off
+gets NOTAUTH. A BIND secondary:
+
+```
+key "transfer.example.com" { algorithm hmac-sha256; secret "<the base64 secret>"; };
+zone "example.com" {
+    type secondary;
+    file "example.com.db";
+    primaries { 192.0.2.53 key "transfer.example.com"; };
+};
+```
+
+The secondary asks again at the refresh interval of the SOA record. Changes are
+not announced to it yet (NOTIFY).
 
 ### Standalone records
 
@@ -1035,6 +1069,10 @@ temporary file; they need no database.
 ## Release notes
 
 ### Unreleased
+
+#### New features
+
+- **Zone transfers** (AES-27, needs njord-ns-server with `named.tsig`): secondary name servers can copy the zones (AXFR; IXFR is answered with the whole zone). Closed by default: only the addresses of `ODIN_NS_TRANSFER_ALLOWED`, only over TCP, and with a TSIG key set (`ODIN_NS_TRANSFER_KEY_*`) only when the request is signed with it; every message of the answer is signed. Each transfer is in the security log. Any signed query is answered signed, and one with an unknown key or a wrong signature gets NOTAUTH. Checked with a BIND 9.18 secondary. See [Zone transfers](#zone-transfers).
 
 #### Fixed
 
