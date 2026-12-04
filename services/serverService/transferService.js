@@ -75,10 +75,9 @@ function authenticate(query) {
         query.setSigner(named.tsig.signer(check));
         return null;
     }
-    // NOTAUTH, with the TSIG error the client can show; a broken TSIG record is a FORMERR
+    // NOTAUTH, with the TSIG error the client can show (BADTIME and BADTRUNC signed); a broken TSIG record is a FORMERR
     query.setError(check.error === 'FORMERR' ? 'eformat' : 'enotauth');
-    if (check.error === 'BADTIME') query.setSigner(named.tsig.signer(check));
-    else if (check.error !== 'FORMERR') query.setSigner(named.tsig.errorRecord(check));
+    if (check.error !== 'FORMERR') query.setSigner(named.tsig.errorRecord(check));
     counters.refused++;
     const client = cidr.normalize(query._client?.address) || String(query._client?.address);
     logRefusedTsig(client, query, check);

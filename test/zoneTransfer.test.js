@@ -62,7 +62,7 @@ async function start(name, extra) {
 const wire = (name) => Buffer.concat([...name.split('.').filter(Boolean).map((l) => Buffer.concat([Buffer.from([l.length]), Buffer.from(l)])), Buffer.from([0])]);
 const u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16BE(n); return b; };
 const u48 = (n) => { const b = Buffer.alloc(6); b.writeUIntBE(n, 0, 6); return b; };
-const TYPES = { AXFR: 252, IXFR: 251, SOA: 6 };
+const TYPES = { AXFR: 252, IXFR: 251, SOA: 6, TXT: 16 };
 const question = (name, type) => Buffer.concat([Buffer.from([0x43, 0x21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]), wire(name), u16(TYPES[type]), u16(1)]);
 const vars = (time, key = KEY) => Buffer.concat([wire(key), u16(255), Buffer.alloc(4), wire('hmac-sha256'), u48(time), u16(300), u16(0), u16(0)]);
 const hmac = (secret, ...parts) => crypto.createHmac('sha256', Buffer.from(secret, 'base64')).update(Buffer.concat(parts)).digest();
@@ -148,6 +148,9 @@ before(async () => {
     await mongoose.connection.collection('records').insertMany([
         { zone: zone.insertedId, name: 'example.test', type: 'NS', ttl: null, data: { target: 'ns1.example.test' }, active: true, createdAt: now, updatedAt: now },
         { zone: zone.insertedId, name: 'ns1.example.test', type: 'A', ttl: null, data: { target: '192.0.2.53' }, active: true, createdAt: now, updatedAt: now },
+        // two TXT records: 460 bytes unsigned, over 512 with the TSIG record (about 94 bytes)
+        { zone: zone.insertedId, name: 'big.example.test', type: 'TXT', ttl: 60, data: { target: 'a'.repeat(200) }, active: true, createdAt: now, updatedAt: now },
+        { zone: zone.insertedId, name: 'big.example.test', type: 'TXT', ttl: 60, data: { target: 'b'.repeat(200) }, active: true, createdAt: now, updatedAt: now },
         ...Array.from({ length: RECORDS }, (_, i) => ({ zone: zone.insertedId, name: `h${i}.example.test`, type: 'TXT', ttl: 60, data: { target: 'x'.repeat(150) }, active: true, createdAt: now, updatedAt: now })),
     ]);
 });
@@ -177,14 +180,14 @@ withDb('a secondary of the list gets the whole zone over TCP, between two SOAs; 
     const { dns, http } = await start('list', { ODIN_NS_TRANSFER_ALLOWED: '127.0.0.2' });
     const messages = await tcp(dns, question('example.test', 'AXFR'));
     assert.ok(messages.length > 1, `${messages.length} messages`);
-    assert.equal(answers(messages), RECORDS + 4, 'SOA, NS, A, the TXT records, SOA');
+    assert.equal(answers(messages), RECORDS + 6, 'SOA, NS, A, the TXT records (and two of big), SOA');
     assert.ok(messages.every((m) => rcode(m) === 0 && (m[2] & 0x04)), 'NOERROR and AA in every message');
     assert.equal(records(messages[0])[0].type, 6, 'starts with the SOA');
     const last = records(messages.at(-1)).filter((r) => r.section === 'answer');
     assert.equal(last.at(-1).type, 6, 'ends with the SOA');
 
     // IXFR: the whole zone as well (RFC 1995 4)
-    assert.equal(answers(await tcp(dns, question('example.test', 'IXFR'))), RECORDS + 4);
+    assert.equal(answers(await tcp(dns, question('example.test', 'IXFR'))), RECORDS + 6);
     // another client, UDP, a name inside the zone and a name that is not ours: REFUSED
     assert.equal(rcode((await tcp(dns, question('example.test', 'AXFR'), '127.0.0.3'))[0]), REFUSED);
     assert.equal(rcode(await udp(dns, question('example.test', 'AXFR'))), REFUSED);
@@ -195,7 +198,7 @@ withDb('a secondary of the list gets the whole zone over TCP, between two SOAs; 
     assert.equal(status.dns.queries.refused, 4);
     await new Promise((resolve) => setTimeout(resolve, 300));
     const log = securityLog(path.join(folder, 'list'));
-    assert.match(log, /Zone transfer \(AXFR\): example\.test serial 42, 604 records to 127\.0\.0\.2 \(no TSIG key\)/);
+    assert.match(log, /Zone transfer \(AXFR\): example\.test serial 42, 606 records to 127\.0\.0\.2 \(no TSIG key\)/);
     assert.match(log, /Zone transfer \(IXFR\): example\.test/);
     assert.match(log, /Zone transfer refused: example\.test to 127\.0\.0\.3 - not in the list of secondaries/);
     // the second refusal of 127.0.0.2 (the name not ours) within ten minutes is not logged again
@@ -222,9 +225,18 @@ withDb('with a TSIG key: unsigned REFUSED, a wrong secret NOTAUTH (BADSIG), the 
     assert.equal(rcode(otherKey), NOTAUTH);
     assert.equal(otherKey.readUInt16BE(6), 0);
 
+    // a signed UDP answer that fits 512 bytes only without its TSIG record: TC, NOERROR, only the question and the TSIG
+    const unsignedBig = await udp(dns, question('big.example.test', 'TXT'));
+    assert.ok(unsignedBig.length <= 512 && unsignedBig.length + 94 > 512, `${unsignedBig.length} bytes unsigned`);
+    assert.equal(unsignedBig.readUInt16BE(6), 2);
+    const big = await udp(dns, signed(question('big.example.test', 'TXT'), SECRET).buf);
+    assert.ok(big.length <= 512, `${big.length} bytes`);
+    assert.deepEqual([rcode(big), Boolean(big[2] & 0x02), big.readUInt16BE(6), big.readUInt16BE(8), big.readUInt16BE(10)], [0, true, 0, 0, 1]);
+    assert.equal(records(big).at(-1).type, 250, 'signed');
+
     const request = signed(question('example.test', 'AXFR'), SECRET);
     const messages = await tcp(dns, request.buf);
-    assert.equal(answers(messages), RECORDS + 4);
+    assert.equal(answers(messages), RECORDS + 6);
     // each MAC checked: the first over the request MAC, the message and the TSIG variables; the next ones chained
     let prior = request.mac;
     messages.forEach((message, index) => {

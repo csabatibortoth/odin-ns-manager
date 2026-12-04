@@ -61,7 +61,9 @@ function sendLimited(query, kind) {
     }
     if (query.transport() === 'udp') {
         query.encode();
-        if (query._raw.len > rateLimitService.udpLimit(questionPacket)) {
+        // a signed answer gets its TSIG record after this: its room counts. One that does not fit is sent with TC,
+        // only the question and the TSIG (RFC 8945 5.3)
+        if (query._raw.len + (query._signer?.reserve ?? 0) > rateLimitService.udpLimit(questionPacket)) {
             rateLimitService.truncate(query);
             rateLimitService.noteTruncated();
         }
