@@ -243,12 +243,13 @@ withDb('with a TSIG key: unsigned REFUSED, a wrong secret NOTAUTH (BADSIG), the 
     assert.deepEqual([rcode(big), Boolean(big[2] & 0x02), big.readUInt16BE(6), big.readUInt16BE(8), big.readUInt16BE(10)], [0, true, 0, 0, 1]);
     assert.equal(records(big).at(-1).type, 250, 'signed');
 
-    // review AES-28 #3: a signed message of another opcode (NOTIFY, UPDATE) gets NOTIMP, signed; with an unknown key NOTAUTH
-    for (const opcode of [4, 5]) {
+    // review AES-28 #3: a signed message of another opcode gets its error signed: UPDATE NOTIMP, a NOTIFY from no primary
+    // REFUSED (Odin as a secondary); with an unknown key NOTAUTH
+    for (const [opcode, code] of [[4, 5], [5, 4]]) {
         const other = question('example.test', 'SOA');
         other[2] = opcode << 3;
         const notimp = await udp(dns, signed(other, SECRET).buf);
-        assert.deepEqual([rcode(notimp), (notimp[2] >> 3) & 0x0f, records(notimp).at(-1).type], [4, opcode, 250], `opcode ${opcode}: NOTIMP, signed`);
+        assert.deepEqual([rcode(notimp), (notimp[2] >> 3) & 0x0f, records(notimp).at(-1).type], [code, opcode, 250], `opcode ${opcode}: ${code === 4 ? 'NOTIMP' : 'REFUSED'}, signed`);
         const unknown = await udp(dns, signed(other, SECRET, 'elsewhere.example.test').buf);
         assert.equal(rcode(unknown), NOTAUTH, `opcode ${opcode}: unknown key`);
     }

@@ -118,6 +118,8 @@ export async function dashboard($page) {
                 // the limits of DNS over TCP (AES-30)
                 s.dns.tcp && s.dns.limits ? ['TCP connections', tcpLimitsText(s.dns.limits.tcp)] : null,
                 s.dns.limits ? ['Wrong EDNS0 questions', `${s.dns.limits.edns.formerr} malformed (FORMERR), ${s.dns.limits.edns.badvers} of an unknown version (BADVERS)`] : null,
+                // review AES-97 #3: a TSIG key set by half stops every transfer
+                s.dns.transfers?.keyIncomplete ? ['Zone transfers', badge('Stopped: TSIG key set by half (settings)', 'danger')] : null,
                 ['Resolver for', el('span', { class: 'mono break', text: s.dns.recursion.allowed.includes('0.0.0.0/0') || s.dns.recursion.allowed.includes('::/0') ? 'everybody (open resolver)' : `${s.dns.recursion.allowed.length} range(s): see the settings` })],
             ]),
             card(
@@ -139,6 +141,7 @@ export async function dashboard($page) {
                     }, 'small')
                     : null
             ),
+            ...(s.dns.secondary?.zones.length ? [secondaryCard(s.dns.secondary)] : []),
             card('Blocking', [
                 ['State', blockingBadge(s.blocking)],
                 ['Block lists in use', s.blocking.lists],
@@ -229,7 +232,12 @@ export async function zones($page, zoneId) {
                     {
                         title: 'Zone',
                         // the number of problems the checks of the zone find (AES-32): the zone's page says what they are
-                        cell: (zone) => [link(`#/zones/${zone.id}`, zone.name), zone.problems ? [' ', badge(`${zone.problems} problem${zone.problems === 1 ? '' : 's'}`, 'warn')] : null],
+                        cell: (zone) => [
+                            link(`#/zones/${zone.id}`, zone.name),
+                            zone.problems ? [' ', badge(`${zone.problems} problem${zone.problems === 1 ? '' : 's'}`, 'warn')] : null,
+                            // a copy of a zone of another name server (AES-28): read-only here
+                            zone.secondary ? [' ', secondaryBadge(zone)] : null,
+                        ],
                     },
                     { title: 'Primary name server', cell: (zone) => zone.soa.host },
                     { title: 'Serial', class: 'num', cell: (zone) => zone.soa.serial },
@@ -237,11 +245,11 @@ export async function zones($page, zoneId) {
                     { title: 'State', cell: (zone) => activeBadge(zone.active) },
                     { title: 'Changed', cell: (zone) => formatDate(zone.updatedAt) },
                     // editing a zone: also by a grant of it; deleting: with edit of every zone (AES-21)
-                    ...(result.items.some((zone) => canEditZone(zone.id))
+                    ...(result.items.some((zone) => canEditZone(zone.id) && !zone.secondary)
                         ? [{
                             title: '',
                             class: 'actions',
-                            cell: (zone) => [
+                            cell: (zone) => zone.secondary ? [] : [
                                 canEditZone(zone.id) ? button('Edit', () => zoneDialog(zone, load), 'small') : null,
                                 write ? button('Delete', () => deleteZone(zone, load), 'small danger') : null,
                             ],
@@ -280,6 +288,25 @@ export async function zones($page, zoneId) {
         $list
     );
     await load();
+}
+
+// Odin as a DNS secondary (AES-28): the primary, and how each copy is doing
+function secondaryCard(secondary) {
+    const failing = secondary.zones.filter((zone) => zone.error);
+    return card('Secondary zones', [
+        ['Primary', el('span', { class: 'mono', text: secondary.primary || '-' })],
+        ['Transfers signed', secondary.signed ? badge('TSIG', 'ok') : badge('Not signed', 'warn')],
+        ['Zones copied', `${secondary.zones.length - failing.length} of ${secondary.zones.length} up to date`],
+        ...failing.map((zone) => [zone.name, el('span', { class: 'break', text: zone.error })]),
+        ...secondary.zones.filter((zone) => zone.skipped?.length).map((zone) => [`${zone.name}: not copied`, el('span', { class: 'break', text: `${zone.skipped.length} record(s) of a type not held here (${zone.skipped.slice(0, 3).join(', ')})` })]),
+    ], isAdmin() ? link('#/settings', 'Settings') : null);
+}
+
+// A copy of the zone of another name server: where from, and whether its last check failed
+function secondaryBadge(zone) {
+    const { primary, error } = zone.secondary;
+    const title = `A copy of the zone of the name server ${primary}, kept up to date by zone transfers. Change it there.`;
+    return el('span', { title: error ? `${title} Last check failed: ${error}` : title }, [badge(`Copy of ${primary}`, error ? 'warn' : 'info')]);
 }
 
 function zoneDialog(zone, done) {
@@ -354,7 +381,8 @@ function recordValue(record) {
 async function zoneRecords($page, zoneId) {
     let zone = await api('GET', `/zones/${encodeURIComponent(zoneId)}`);
     const state = { page: 1, q: '', type: '', active: '' };
-    const write = canEditZone(zone.id);
+    // a copy of the zone of another name server is changed only there (AES-28)
+    const write = canEditZone(zone.id) && !zone.secondary;
     const $summary = el('div', { class: 'summary' });
     const $checks = el('div', { class: 'zone-checks-holder' });
     const $list = el('div');
@@ -380,7 +408,16 @@ async function zoneRecords($page, zoneId) {
             fact('Mailbox', zone.soa.admin),
             fact('Serial', zone.soa.serial),
             fact('Default TTL', `${zone.ttl} s`),
-            activeBadge(zone.active)
+            ...(zone.secondary
+                ? [
+                    fact('Copied from', zone.secondary.primary),
+                    fact('Last transfer', formatDate(zone.secondary.transferredAt)),
+                    fact('Last check', formatDate(zone.secondary.checkedAt)),
+                    ...(zone.secondary.error ? [fact('Last error', zone.secondary.error)] : []),
+                ]
+                : []),
+            activeBadge(zone.active),
+            zone.secondary ? secondaryBadge(zone) : null
         );
         $list.empty().append(
             table(

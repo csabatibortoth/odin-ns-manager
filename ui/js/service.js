@@ -279,6 +279,10 @@ function syncResult(result) {
         return [label, `${created} created, ${updated} updated, ${skipped} kept as they are${failed ? `, ${failed} failed` : ''}`];
     });
     const $card = card('What the last run did', counted.length ? counted : [['Sections', 'Nothing was copied']]);
+    // a zone that comes both ways (AES-28): the copy by zone transfer wins
+    if (result.secondaryZones?.length) {
+        $card.append(banner('warn', `${result.secondaryZones.join(', ')} also come${result.secondaryZones.length === 1 ? 's' : ''} by zone transfer (secondary zones in the settings): the synchronization leaves ${result.secondaryZones.length === 1 ? 'it' : 'them'} as copied. Take ${result.secondaryZones.length === 1 ? 'it' : 'them'} out of one of the two.`));
+    }
     if (result.errors?.length) {
         $card.append(
             el('p', { class: 'field-error', text: `${result.errors.length} item(s) were refused:` }),

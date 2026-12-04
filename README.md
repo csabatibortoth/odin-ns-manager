@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.19.0** - see the [release notes](#release-notes).
+Current version: **2.20.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 2.20.0 | 2.13.0 | 2.5.0 | 2.1.0 | 2.14.0 |
 | 2.19.0 | 2.12.0 | 2.4.0 | 2.1.0 | 2.14.0 |
 | 2.18.0 | 2.12.0 | 2.4.0 | 2.1.0 | 2.14.0 |
 | 2.17.1 | 2.12.0 | 2.3.0 | 2.1.0 | 2.14.0 |
@@ -274,6 +275,9 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_NS_TRANSFER_ALLOWED` | empty | Comma separated addresses and CIDR ranges of the secondary name servers that may copy the zones. Empty: no zone transfer for anybody. See [Zone transfers](#zone-transfers) |
 | `ODIN_NS_NOTIFY` | empty | Comma separated addresses (with `:port` when it is not 53, `[2001:db8::53]:5353` for IPv6) of the secondaries that are told when a zone changes (NOTIFY). See [Zone transfers](#zone-transfers) |
 | `ODIN_NS_TRANSFER_KEY_NAME` / `ODIN_NS_TRANSFER_KEY_ALGORITHM` / `ODIN_NS_TRANSFER_KEY_SECRET` | empty / `hmac-sha256` / empty | The TSIG key the secondaries must sign with (name and secret both set): `hmac-sha256`, `-384` or `-512`, the secret in base64 |
+| `ODIN_NS_SECONDARY_PRIMARY` | empty | The name server this server copies zones from (with `:port` when it is not 53). See [Secondary zones](#secondary-zones) |
+| `ODIN_NS_SECONDARY_ZONES` | empty | Comma separated zones copied from it |
+| `ODIN_NS_SECONDARY_KEY_NAME` / `ODIN_NS_SECONDARY_KEY_ALGORITHM` / `ODIN_NS_SECONDARY_KEY_SECRET` | empty / `hmac-sha256` / empty | The TSIG key the transfers from the primary are signed with |
 | `ODIN_NS_RECURSION_ALLOWED` | loopback and private networks | Comma separated addresses and CIDR ranges of the clients that may use this server as a resolver. Everybody else gets `REFUSED` for names that are not in one of your own zones. See [Who may use the resolver](#who-may-use-the-resolver) |
 | `ODIN_NS_RATE_LIMIT_ENABLED` / `ODIN_NS_RATE_LIMIT_PER_SECOND` | `true` / `20` | Rate limit of the answers to one client network (UDP): identical answers per second, see [Rate limiting](#rate-limiting) |
 | `ODIN_NS_RATE_LIMIT_SLIP` / `ODIN_NS_RATE_LIMIT_TRUST_RESOLVERS` | `2` / `true` | Every n-th limited answer is sent as a short "ask again over TCP" (0 never, 1 always); do not limit the clients of the resolver list |
@@ -440,8 +444,9 @@ changed records, or the size of the zone when it is larger); a secondary whose
 serial is older than that, or that asks after a restart of this server, gets the
 whole zone, which RFC 1995 allows. An IXFR is answered over TCP, like an AXFR.
 
-Other operations than questions (an UPDATE, or a NOTIFY sent to this server) are
-answered NOTIMP: this server is not yet a secondary itself. A BIND secondary:
+Other operations than questions and NOTIFY (an UPDATE, for example) are answered
+NOTIMP. A NOTIFY is answered when it comes from the primary of a
+[secondary zone](#secondary-zones), REFUSED otherwise. A BIND secondary:
 
 ```
 key "transfer.example.com" { algorithm hmac-sha256; secret "<the base64 secret>"; };
@@ -454,6 +459,63 @@ zone "example.com" {
 
 With `ODIN_NS_NOTIFY=192.0.2.54` (the secondary's address) it copies every change
 within a second; without it, at the refresh interval of the SOA record.
+
+### Secondary zones
+
+This server can also be the **secondary**: it keeps copies of the zones of
+another name server (BIND, Knot, or another Odin) and answers for them. Open
+[Settings](#settings), group *Secondary zones*:
+
+| Setting | Variable | Meaning |
+| --- | --- | --- |
+| Primary name server to copy zones from | `ODIN_NS_SECONDARY_PRIMARY` | Its address, with `:port` when it is not 53 (`192.0.2.53`, `[2001:db8::53]:5353`) |
+| Zones to copy from the primary | `ODIN_NS_SECONDARY_ZONES` | Zone names, comma separated |
+| TSIG key name / algorithm / secret | `ODIN_NS_SECONDARY_KEY_NAME`, `_ALGORITHM`, `_SECRET` | The key the transfers are signed with (hmac-sha256/384/512); an answer that is not signed with it is refused |
+
+- The first copy is an AXFR; after that an IXFR from the serial held here, so
+  only the changes travel. Deletions on the primary are deleted here.
+- The copy is stored in the database like the zones of this server, marked as a
+  copy: the zone list shows *Copy of <primary>*, and the zone, its records and
+  its challenge records of Let's Encrypt cannot be changed here (the API answers
+  `409`). Change them on the primary.
+- The primary is asked again after the *refresh* time of the zone's SOA, after
+  its *retry* time when that fails, and **at once when it sends a NOTIFY**. A
+  NOTIFY is taken only from the primary's address, for a zone of the list, and,
+  when a TSIG key is set, only **signed with that key** (BIND: `key` in
+  `also-notify`, below); any other NOTIFY is answered REFUSED.
+- The TSIG key is set with its name and its secret, or not at all. With only one
+  of them set nothing is asked of the primary and no NOTIFY is taken: the
+  dashboard says why. Without a key the transfers are unsigned and a NOTIFY is
+  trusted by its source address alone; use that only on a network you trust.
+- Only a change list that starts from the serial held here is applied; any other
+  answer brings the whole zone.
+- A copy that could not be checked for the *expire* time of its SOA is no
+  longer answered, until the next transfer works.
+- A zone taken off the list is deleted here. A zone of this server with the same
+  name is never overwritten: the dashboard says why it is not copied.
+- The record types this server holds are copied (A, AAAA, CNAME, MX, NS, PTR,
+  SRV, TXT); records of other types are left out, and the dashboard lists them.
+- The dashboard card *Secondary zones* shows the primary, whether the transfers
+  are signed, and the zones that failed.
+
+On a BIND primary:
+
+```
+key "transfer.example.com" { algorithm hmac-sha256; secret "<the base64 secret>"; };
+zone "example.com" {
+    type primary;
+    file "example.com.db";
+    allow-transfer { key "transfer.example.com"; };
+    also-notify { 192.0.2.54 key "transfer.example.com"; };   // this server, the NOTIFY signed
+};
+```
+
+**Secondary zones or the synchronization?** Both can bring zones from another
+server. A zone transfer works with any name server and sends only the changes;
+the [synchronization](#synchronization) copies between Odin servers, also the
+blocking and the users. Use one of the two for each zone: a zone that comes both
+ways is left by the synchronization (the copy by zone transfer wins), and its
+report and the log say so.
 
 ### Standalone records
 
@@ -1086,6 +1148,19 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.20.0
+
+#### New features
+
+- **Secondary zones** (AES-28): this server can keep copies of the zones of another name server (BIND, Knot, another Odin) with AXFR and IXFR, TSIG-signed, at once on its NOTIFY, and answer for them; the copies are read-only, deletions on the primary are applied, an expired copy is no longer answered. Checked with BIND 9.18 as the primary: the first AXFR, then a change made with `nsupdate` arrived as an IXFR within a second of BIND's NOTIFY. See [Secondary zones](#secondary-zones). Needs njord-ns-server 2.5.0 and freya-ns-api 2.13.0.
+
+#### Changed
+
+- A NOTIFY sent to this server is answered REFUSED (before: NOTIMP), unless it comes from the primary of a secondary zone.
+- A zone transfer must be signed with the key of the secondaries (`ODIN_NS_TRANSFER_KEY_*`) itself: this server now also knows the key of its own primary, and a transfer signed with that one is refused.
+- The NOTIFY this server sends to its secondaries is signed with that key when it is set (a BIND secondary logs `received notify ... TSIG`).
+- A key of the secondaries set by half (a name without a secret, or the other way) refuses every transfer; before, the transfers went unsigned. The dashboard shows it.
 
 ### 2.19.0
 

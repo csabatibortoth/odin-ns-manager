@@ -13,6 +13,7 @@ const dgram = require('node:dgram');
 const crypto = require('node:crypto');
 const net = require('node:net');
 const config = require('../../config/config');
+const named = require('njord-ns-server');
 
 let RETRIES_MS = [2000, 4000, 8000];
 const OPCODE_NOTIFY = 4;
@@ -117,7 +118,11 @@ function notifyOne(zone, soa, target) {
     pending.get(key)?.done('replaced');
     return new Promise((resolve) => {
         const id = crypto.randomInt(0x10000);
-        const packet = message(id, zone, soa);
+        // signed with the key of the secondaries when it is set (review AES-97 #2: a secondary that has the key takes
+        // only a signed NOTIFY); a key set by half signs nothing, as the transfers are refused then
+        const { nsTransferKeyName: name, nsTransferKeyAlgorithm: algorithm, nsTransferKeySecret: secret } = config;
+        const signWith = name && secret ? named.tsig.keys([{ name, algorithm, secret }]).values().next().value : null;
+        const packet = signWith ? named.tsig.signRequest(message(id, zone, soa), signWith).buf : message(id, zone, soa);
         const socket = socketFor(target.family);
         let tries = 0;
         const entry = { id, address: target.address, port: target.port, question: `${zone.toLowerCase()}|6|1`, timer: null };

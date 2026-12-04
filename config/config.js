@@ -163,6 +163,36 @@ const SETTINGS = [
         check: (value) => !value || (/^[A-Za-z0-9+/]+={0,2}$/.test(value) && Buffer.from(value, 'base64').length >= 16) || 'base64, at least 16 bytes',
     },
     {
+        group: 'Secondary zones', key: 'nsSecondaryPrimary', env: 'ODIN_NS_SECONDARY_PRIMARY', type: 'string', fallback: '', label: 'Primary name server to copy zones from', live: true, empty: true, max: 60,
+        hint: 'Its address, with :port when it is not 53 ([2001:db8::53]:5353 for IPv6): BIND, Knot, or another Odin. The zones below are copied from it with zone transfers ' +
+            '(IXFR) and kept up to date; they are read-only here. On the primary, allow transfers to this server (and send NOTIFY to it).',
+        check: (value) => !value || Boolean(notifyTarget(value)) || 'must be an address, or address:port like 192.0.2.53:5353 or [2001:db8::53]:53',
+    },
+    {
+        group: 'Secondary zones', key: 'nsSecondaryZones', env: 'ODIN_NS_SECONDARY_ZONES', type: 'list', fallback: [], label: 'Zones to copy from the primary', live: true,
+        hint: 'Zone names, comma separated. A zone taken off the list is deleted here (it is a copy). A zone of this server with the same name is never overwritten. ' +
+            'Do not copy these zones with the API synchronization too: its import leaves them as they are.',
+        check: (value) => value.every((entry) => HOST_NAME.test(entry)) || 'must be zone names like example.com',
+    },
+    {
+        group: 'Secondary zones', key: 'nsSecondaryKeyName', env: 'ODIN_NS_SECONDARY_KEY_NAME', type: 'string', fallback: '', label: 'TSIG key name for the primary', live: true, empty: true, max: 200,
+        hint: 'Set with the secret: the transfers are signed with this key, and an answer that is not signed with it is refused. The name in the key "..." statement of the primary.',
+        check: (value) => !value || /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(value) || 'letters, digits, dots, - and _ only',
+    },
+    {
+        group: 'Secondary zones', key: 'nsSecondaryKeyAlgorithm', env: 'ODIN_NS_SECONDARY_KEY_ALGORITHM', type: 'string', fallback: 'hmac-sha256', label: 'TSIG algorithm', live: true,
+        options: [
+            { value: 'hmac-sha256', text: 'hmac-sha256' },
+            { value: 'hmac-sha384', text: 'hmac-sha384' },
+            { value: 'hmac-sha512', text: 'hmac-sha512' },
+        ],
+    },
+    {
+        group: 'Secondary zones', key: 'nsSecondaryKeySecret', env: 'ODIN_NS_SECONDARY_KEY_SECRET', type: 'string', fallback: '', label: 'TSIG key secret', live: true, empty: true, secret: true, max: 1024,
+        hint: 'The base64 secret, at least 16 bytes. Not shown again.',
+        check: (value) => !value || (/^[A-Za-z0-9+/]+={0,2}$/.test(value) && Buffer.from(value, 'base64').length >= 16) || 'base64, at least 16 bytes',
+    },
+    {
         group: 'Forwarding', key: 'nsUpstreamServers', env: 'ODIN_NS_UPSTREAM', type: 'list', fallback: ['1.1.1.1', '1.0.0.1'], label: 'Upstream DNS servers',
         live: true, hint: 'Comma separated addresses, with an optional port. Empty: the DNS servers of the system.',
         check: (value) => value.every(isUpstream) || 'must be IP addresses, e.g. 1.1.1.1 or 192.0.2.1:5353',

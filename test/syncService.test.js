@@ -17,10 +17,11 @@ const stub = (request, exports) => {
 const logged = [];
 stub('../services/apiService/apiService', { logService: new Proxy({}, { get: (_, level) => (...parts) => logged.push([level, parts.join('')]) }) });
 const imported = [];
+let secondaryZones;
 stub('freya-ns-api/services/backupService/backupService', {
     importData: async (document, query, actor) => {
         imported.push({ document, query, actor });
-        return { zones: { created: 1, updated: 0, skipped: 0, failed: 0 }, errors: [] };
+        return { zones: { created: 1, updated: 0, skipped: 0, failed: 0 }, errors: [], ...(secondaryZones ? { secondaryZones } : {}) };
     },
 });
 
@@ -167,4 +168,18 @@ test('the token setting takes only an API token', () => {
     assert.equal(config.syncToken, API_TOKEN);
     config.update({ syncToken: null });
     assert.equal(config.syncToken, '');
+});
+
+test('AES-28: a zone that also comes by zone transfer is left by the import, and the log says to take it out of one of the two', async () => {
+    secondaryZones = ['copy.test'];
+    try {
+        const before = logged.length;
+        const result = await syncService.run('manual');
+        assert.deepEqual(result.secondaryZones, ['copy.test']);
+        const warning = logged.slice(before).find(([, text]) => text.includes('copy.test'));
+        assert.match(warning[1], /copy\.test also come\(s\) by zone transfer \(secondary zones\): left as copied from .*Take them out of one of the two/);
+        assert.match(warning[0], /Error/);
+    } finally {
+        secondaryZones = undefined;
+    }
 });
