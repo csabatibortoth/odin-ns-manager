@@ -12,6 +12,7 @@ const syncService = require('./services/serverService/syncService');
 const certificateWatch = require('./services/serverService/certificateWatch');
 const accessService = require('./services/serverService/accessService');
 const rateLimitService = require('./services/serverService/rateLimitService');
+const healthService = require('./services/serverService/healthService');
 const pluginService = require('./services/pluginService/pluginService');
 
 const nameServer = named.createServer({ name: config.serverName });
@@ -22,6 +23,7 @@ function listen(method, transport) {
         nameServer[method](config.nsServerPort, config.serverIPAddress, () => {
             nameServer.off('error', reject);
             console.log(`DNS server started on ${config.serverIPAddress} port ${config.nsServerPort} (${transport})`);
+            healthService.setListening(transport, true);
             resolve();
         });
     });
@@ -87,6 +89,12 @@ nameServer.on('query', async (query) => {
         queryLogService.note(query, { failed: true });
         logService.addErrorLogErrorEntry(`DNS Query failed: (${query.type()}) ${query.name()} - `, err.stack || err);
     }
+});
+
+// GET /health says so when the name server stops listening (AES-57)
+nameServer.on('close', () => {
+    healthService.setListening('udp', false);
+    healthService.setListening('tcp', false);
 });
 
 nameServer.on('clientError', (err) => {

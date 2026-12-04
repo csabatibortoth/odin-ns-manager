@@ -77,6 +77,8 @@ async function startApi({ onDnsChange } = {}) {
     app.disable('x-powered-by');
     // X-Forwarded-For only from the proxies of the settings (AES-18): our own throttles count req.ip too
     if (config.trustedProxies?.length) app.set('trust proxy', config.trustedProxies);
+    // health and readiness for a load balancer or a monitor, without signing in (AES-57)
+    app.get('/health', require('../serverService/healthService').handler(config));
     app.use('/api/service', require('./serviceRoutes').createRouter());
     app.use('/api/plugins', require('../pluginService/pluginService').createRouter());
     app.use('/plugins', require('../pluginService/pluginService').createStatic());

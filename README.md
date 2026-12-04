@@ -881,6 +881,22 @@ who set it up can then sign in only with a recovery code (never with the passwor
   without it is signed in only to set it up. Set the key first.
 - The codes depend on the time: the card shows the server's clock. Keep the server's time right (NTP).
 
+## Health
+
+`GET /health` (not under `/api`, no sign-in) tells a load balancer, a monitor or a script whether this server works:
+
+```
+{"status":"ok","checks":{"dns":{"udp":true,"tcp":true},"database":true,"certificate":{"daysLeft":61}}}
+```
+
+- `fail` (HTTP 503): a DNS socket is not listening, the database does not answer within a second, or the HTTPS
+  certificate has expired. `warn` (HTTP 200): the certificate ends within 14 days. `ok` (HTTP 200) otherwise.
+- `tcp` is `null` when `ODIN_NS_TCP_ENABLED` is off; `certificate` is `null` without HTTPS.
+- The answer holds nothing else (no version, name or address), is never cached by a proxy, and is worked out at most
+  every 5 seconds, so asking often costs nothing.
+- It is served by the management API, which starts only when the database is reachable: no answer at all means not
+  ready (the DNS server may still be forwarding).
+
 ## API tokens
 
 Scripts and secondary servers use an **API token** instead of a person's password. Every user makes their own
@@ -956,6 +972,16 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### Unreleased
+
+#### New
+
+- **Health** (AES-57): `GET /health` for a load balancer or a monitor: the DNS sockets, the database and the HTTPS certificate, 503 when a part fails. See [Health](#health).
+
+#### Changed
+
+- CI: the MongoDB service image is pinned by digest (AES-77); minimatch 11.0.10 under nodemon, a development dependency (AES-80).
 
 ### 2.16.0
 
