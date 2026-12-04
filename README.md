@@ -443,6 +443,10 @@ How the server uses them:
   a name of the site itself). For that the server asks the upstream for the
   CNAME of each name of the chain, next to the lookup itself, while blocking is
   on and a list or a block rule exists; at most 8 links, a loop ends the walk.
+  When the upstream fails such a question (a timeout, SERVFAIL, REFUSED), the
+  chain is unknown and the answer is SERVFAIL: the alias could lead to a blocked
+  name. It is asked again at the next question. "No CNAME" and "no such name"
+  are answers, and end the chain.
   The chain is kept with the answer in the cache, and checked at every answer:
   a rule set later counts at once. An allow rule of the alias itself does not
   let a blocked target through; an allow rule of the target does.

@@ -25,7 +25,10 @@ const ALIASES = {
     'www.clean.test': 'cdn.clean.test',
     'loop-a.test': 'loop-b.test', 'loop-b.test': 'loop-a.test',
     'later.test': 'cdn.later.test',
+    'withheld.test': 'collect.tracker.test', 'plain-withheld.test': 'cdn.clean.test',
 };
+// names whose CNAME question the upstream fails (SERVFAIL) while it answers their A question with the chain
+const withheld = new Set();
 const cnameQuestions = [];
 const upstream = named.createServer();
 
@@ -43,7 +46,8 @@ before(async () => {
         const name = q.name().toLowerCase();
         if (q.type() === 'CNAME') {
             cnameQuestions.push(name);
-            if (ALIASES[name]) q.addAnswer(name, new named.CNAMERecord(ALIASES[name]), 60);
+            if (withheld.has(name)) q.setError('eserver');
+            else if (ALIASES[name]) q.addAnswer(name, new named.CNAMERecord(ALIASES[name]), 60);
         } else {
             // the whole chain, then the address, as a resolver answers it
             const seen = new Set();
@@ -133,4 +137,43 @@ test('an answer cached while blocking could not block is checked once it can (Go
     const asked = cnameQuestions.length;
     await searchService.resolve(query('shop.cloaked.test'));
     assert.equal(cnameQuestions.length, asked);
+});
+
+test('a CNAME question the upstream fails is no "no alias": SERVFAIL while blocking can block, asked again later (Gordon, AES-49 review)', async () => {
+    block([]);
+    searchService.clearCache();
+    withheld.add('withheld.test');
+    withheld.add('plain-withheld.test');
+    try {
+        // the A answer comes with the chain to a listed name, the CNAME question fails: not answered with the address
+        const q = query('withheld.test');
+        await searchService.resolve(q);
+        assert.equal(q._flags.rcode, 2, 'SERVFAIL');
+        assert.deepEqual(addresses(q), []);
+        // fail closed for any name whose chain is unknown, also one that would not be blocked
+        const plain = query('plain-withheld.test');
+        await searchService.resolve(plain);
+        assert.equal(plain._flags.rcode, 2);
+        // nothing unknown is kept: the cached answer asks again at the next question
+        const asked = cnameQuestions.filter((name) => name === 'withheld.test').length;
+        await searchService.resolve(query('withheld.test'));
+        assert.ok(cnameQuestions.filter((name) => name === 'withheld.test').length > asked);
+    } finally {
+        withheld.clear();
+    }
+    // the upstream answers the CNAME again: the same cached entries are blocked, or answered
+    const now = query('withheld.test');
+    assert.equal(await searchService.resolve(now), 'blocked');
+    assert.deepEqual(addresses(now), ['0.0.0.0']);
+    assert.deepEqual(addresses(await searchService.resolve(query('plain-withheld.test'))), ['192.0.2.7']);
+
+    // with blocking off the CNAME question is not asked, so its failure does not matter
+    blockService.replace({ settings: { enabled: false, mode: 'NULL_IP' } });
+    searchService.clearCache();
+    withheld.add('plain-withheld.test');
+    try {
+        assert.deepEqual(addresses(await searchService.resolve(query('plain-withheld.test'))), ['192.0.2.7']);
+    } finally {
+        withheld.clear();
+    }
 });

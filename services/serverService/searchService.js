@@ -88,15 +88,23 @@ function remember(key, entry, ttl) {
     if (cache.size > config.nsCacheMaxEntries) cache.delete(cache.keys().next().value);
 }
 
+// The answers of a CNAME lookup that say "no alias": the name has no CNAME (NODATA) or does not exist
+const NO_ALIAS = new Set(['ENODATA', 'ENOTFOUND']);
+
 // The names a name is an alias of, in the order of the chain (AES-49: CNAME cloaking). The resolver of node gives the
 // addresses at the end of a chain but not the chain, so it is asked for the CNAME of each name. [] when the name is
-// no alias or the upstream does not say; a loop or a chain longer than MAX_ALIASES ends the walk.
+// no alias; a loop or a chain longer than MAX_ALIASES ends the walk. Rejects (code ECHAINUNKNOWN) when a link can not
+// be learned (timeout, SERVFAIL, REFUSED...): that is not "no alias", or an upstream that withholds the CNAME answer
+// would get past the blocking (AES-49 review).
 async function aliasesOf(name) {
     const chain = [];
     const seen = new Set([name.toLowerCase()]);
     let current = name;
     while (chain.length < MAX_ALIASES) {
-        const answers = await recursor.lookup(current, 'CNAME').catch(() => []);
+        const answers = await recursor.lookup(current, 'CNAME').catch((error) => {
+            if (NO_ALIAS.has(error?.code)) return [];
+            throw Object.assign(new Error(`the CNAME of ${current} is not known: ${error?.code || error?.message}`), { code: 'ECHAINUNKNOWN' });
+        });
         const target = answers[0]?.record?.target?.replace(/\.$/, '');
         if (!target || seen.has(target.toLowerCase())) break;
         seen.add(target.toLowerCase());
@@ -114,7 +122,8 @@ function fetch(key, name, type) {
     const verdict = secureLookup && FAMILIES[type] ? validate(name, type) : null;
     // Asked next to the lookup itself, so it adds no wait unless the chain is long; only when something can block.
     // null: not asked (see chainOf), [] asked and the name is no alias
-    const aliases = type !== 'CNAME' && blockService.active() ? aliasesOf(name) : null;
+    // A chain that could not be learned stays null (unknown): chainOf asks again, and fails the answer if it still can not
+    const aliases = type !== 'CNAME' && blockService.active() ? aliasesOf(name).catch(() => null) : null;
     task = Promise.all([asked, verdict, aliases])
         .then(
             ([result, known, chain]) => ({ ...checked(name, type, result, known), aliases: chain }),
@@ -143,10 +152,16 @@ function fetch(key, name, type) {
 // when the answer expires (AES-49 review).
 async function chainOf(entry, name, type) {
     if (entry.aliases || type === 'CNAME' || !blockService.active()) return entry.aliases || [];
-    entry.aliasTask ||= aliasesOf(name).then((chain) => {
-        entry.aliases = chain;
-        return chain;
-    });
+    entry.aliasTask ||= aliasesOf(name).then(
+        (chain) => {
+            entry.aliases = chain;
+            return chain;
+        },
+        (error) => {
+            entry.aliasTask = null; // not kept: the next answer asks again
+            throw error; // fail closed: SERVFAIL rather than an answer that might be an alias of a blocked name
+        }
+    );
     return entry.aliasTask;
 }
 
