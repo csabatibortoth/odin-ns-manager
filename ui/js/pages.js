@@ -1067,6 +1067,43 @@ function settingText(setting, value) {
 
 const settingDefault = (setting) => setting.options?.find((option) => option.value === setting.fallback)?.text ?? setting.fallback;
 
+// Restart now (AES-61): the server stops in order and its service manager starts it again. The page waits until the
+// server answers again (GET /health), then shows the settings again
+function restartNow(show) {
+    confirmDialog({
+        title: 'Restart the server now?',
+        message: 'The settings that wait for a restart take effect. For a few seconds the DNS server does not answer and this page can not reach the server.',
+        confirmLabel: 'Restart now',
+        onConfirm: async () => {
+            await api('POST', '/service/restart');
+            notice('info', 'The server is restarting …');
+            waitForRestart(show).catch(showError); // the dialog closes now
+        },
+    });
+}
+
+async function waitForRestart(show) {
+    const up = async () => {
+        try {
+            return (await fetch('/health', { cache: 'no-store' })).ok;
+        } catch {
+            return false;
+        }
+    };
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    // first down (or 15 s: a restart that was quicker than the first look), then up again (at most 2 minutes)
+    for (let i = 0; i < 15 && (await up()); i++) await wait(1000);
+    for (let i = 0; i < 120; i++) {
+        if (await up()) {
+            notice('ok', 'The server is running again with the saved settings');
+            show(await api('GET', '/service/config'));
+            return;
+        }
+        await wait(1000);
+    }
+    notice('error', 'The server does not answer after 2 minutes: look at the service on the machine');
+}
+
 // The server configuration, for the admins
 export async function settings($page) {
     const $notice = el('div');
@@ -1077,7 +1114,11 @@ export async function settings($page) {
         $notice.empty();
         if (result.restartNeeded) {
             $notice.append(
-                banner('warn', 'Some of the saved settings wait for a restart: the server still runs with the values it was started with. Restart the service to apply them.')
+                banner('warn', result.restart?.available
+                    ? 'Some of the saved settings wait for a restart: the server still runs with the values it was started with.'
+                    : 'Some of the saved settings wait for a restart: the server still runs with the values it was started with. Restart the service to apply them.'),
+                // only where a service manager starts the server again (AES-61)
+                result.restart?.available ? el('div', { class: 'actions' }, button('Restart now', () => restartNow(show), 'primary')) : null
             );
         }
 

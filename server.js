@@ -185,6 +185,8 @@ async function main() {
     };
     process.on('SIGINT', shutDown);
     process.on('SIGTERM', shutDown);
+    // "Restart now" of the Settings page stops the same way; the service manager starts it again (AES-61)
+    require('./services/serverService/restartService').setShutDown(shutDown);
 }
 
 main().catch((err) => {

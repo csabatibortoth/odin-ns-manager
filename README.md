@@ -330,6 +330,11 @@ file), which is not part of the repository.
 - **After a restart** – the addresses, ports and listeners, the roles, logging
   and the environment type are saved, and take effect at the next start. The
   page shows the saved value next to the one the server still runs with.
+  When the server runs as a service of systemd or OpenRC (as the installer
+  sets it up), the page offers **Restart now** to admins: the server stops in
+  order and the service manager starts it again (a few seconds without DNS
+  answers; audited as `service.restart`). On Windows, or for a server started
+  by hand, restart it the way it was started.
 - **Fixed by the environment** – a setting that has its environment variable
   set can not be changed in the browser.
 - **Not in the browser** – `ODIN_SECRET`, the database connection,
@@ -1003,6 +1008,7 @@ temporary file; they need no database.
 
 #### New
 
+- **Restart now** (AES-61): the Settings page restarts the server when saved settings wait for a restart, where systemd or OpenRC starts it again (`POST /api/service/restart`, admins, audited). See [Settings](#settings).
 - **Zone checks** (AES-32, needs freya-ns-api 2.12.0): the Zones page counts the problems of each zone, and the zone's page lists them: no NS record (an *Add NS* button adds it), a name server that is a CNAME, or a name server in a zone of this server without an address (*Add A record* opens the record dialog filled in). Names outside the zones of this server are not looked up.
 - **Health** (AES-57): `GET /health` for a load balancer or a monitor: the DNS sockets, the database and the HTTPS certificate, 503 when a part fails. See [Health](#health).
 
