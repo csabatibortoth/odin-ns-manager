@@ -10,10 +10,14 @@
 const named = require('njord-ns-server');
 const { lookup, createLookup, DNSSEC_BOGUS } = require('bragi-ns-client');
 const config = require('../../config/config');
+const blockService = require('./blockService');
 
 const UPSTREAM_SETTINGS = ['nsUpstreamServers', 'nsUpstreamTimeout', 'nsUpstreamTries', 'nsDnssec'];
 // The record types DNSSEC is checked for: the ones bragi-ns-client looks up
 const FAMILIES = { A: 4, AAAA: 6 };
+
+// The longest CNAME chain that is followed for the blocking (AES-49); resolvers stop at about as many
+const MAX_ALIASES = 8;
 
 const createRecursor = () =>
     named.createRecursor({
@@ -84,15 +88,45 @@ function remember(key, entry, ttl) {
     if (cache.size > config.nsCacheMaxEntries) cache.delete(cache.keys().next().value);
 }
 
+// The answers of a CNAME lookup that say "no alias": the name has no CNAME (NODATA) or does not exist
+const NO_ALIAS = new Set(['ENODATA', 'ENOTFOUND']);
+
+// The names a name is an alias of, in the order of the chain (AES-49: CNAME cloaking). The resolver of node gives the
+// addresses at the end of a chain but not the chain, so it is asked for the CNAME of each name. [] when the name is
+// no alias; a loop or a chain longer than MAX_ALIASES ends the walk. Rejects (code ECHAINUNKNOWN) when a link can not
+// be learned (timeout, SERVFAIL, REFUSED...): that is not "no alias", or an upstream that withholds the CNAME answer
+// would get past the blocking (AES-49 review).
+async function aliasesOf(name) {
+    const chain = [];
+    const seen = new Set([name.toLowerCase()]);
+    let current = name;
+    while (chain.length < MAX_ALIASES) {
+        const answers = await recursor.lookup(current, 'CNAME').catch((error) => {
+            if (NO_ALIAS.has(error?.code)) return [];
+            throw Object.assign(new Error(`the CNAME of ${current} is not known: ${error?.code || error?.message}`), { code: 'ECHAINUNKNOWN' });
+        });
+        const target = answers[0]?.record?.target?.replace(/\.$/, '');
+        if (!target || seen.has(target.toLowerCase())) break;
+        seen.add(target.toLowerCase());
+        chain.push(target);
+        current = target;
+    }
+    return chain;
+}
+
 function fetch(key, name, type) {
     let task = pending.get(key);
     if (task) return task;
 
     const asked = recursor.lookup(name, type).then((answers) => ({ answers }), (error) => ({ error }));
     const verdict = secureLookup && FAMILIES[type] ? validate(name, type) : null;
-    task = Promise.all([asked, verdict])
+    // Asked next to the lookup itself, so it adds no wait unless the chain is long; only when something can block.
+    // null: not asked (see chainOf), [] asked and the name is no alias
+    // A chain that could not be learned stays null (unknown): chainOf asks again, and fails the answer if it still can not
+    const aliases = type !== 'CNAME' && blockService.active() ? aliasesOf(name).catch(() => null) : null;
+    task = Promise.all([asked, verdict, aliases])
         .then(
-            ([result, known]) => checked(name, type, result, known),
+            ([result, known, chain]) => ({ ...checked(name, type, result, known), aliases: chain }),
             (error) => {
                 dnssec.bogus++;
                 return { error };
@@ -113,9 +147,27 @@ function fetch(key, name, type) {
     return task;
 }
 
-// Resolves with a list of { record, ttl }. The TTL of a cached answer is what
-// is left of it. Rejects with the error of the resolver when the lookup fails.
-async function search(name, type) {
+// The chain of a cache entry. An entry filled while blocking could not block has none (null): once it can, the chain is
+// asked then, once for the entry, and kept with it, so a list or rule that arrives later counts at once and not only
+// when the answer expires (AES-49 review).
+async function chainOf(entry, name, type) {
+    if (entry.aliases || type === 'CNAME' || !blockService.active()) return entry.aliases || [];
+    entry.aliasTask ||= aliasesOf(name).then(
+        (chain) => {
+            entry.aliases = chain;
+            return chain;
+        },
+        (error) => {
+            entry.aliasTask = null; // not kept: the next answer asks again
+            throw error; // fail closed: SERVFAIL rather than an answer that might be an alias of a blocked name
+        }
+    );
+    return entry.aliasTask;
+}
+
+// Resolves with { answers: [{ record, ttl }], secure }: secure is true only when DNSSEC validated every address of the
+// answer. The TTL of a cached answer is what is left of it. Rejects with the error of the resolver when the lookup fails.
+async function find(name, type) {
     const key = `${type}:${name.toLowerCase()}`;
     const now = Date.now();
 
@@ -126,21 +178,39 @@ async function search(name, type) {
     }
 
     if (entry.error) throw entry.error;
-    if (entry.expires <= now) return entry.answers; // fresh, or not cacheable
+    const secure = entry.secure === true;
+    const aliases = await chainOf(entry, name, type);
+    if (entry.expires <= now) return { answers: entry.answers, secure, aliases }; // fresh, or not cacheable
 
     const left = Math.ceil((entry.expires - now) / 1000);
-    return entry.answers.map((answer) => ({ record: answer.record, ttl: Math.min(answer.ttl, left) }));
+    return { answers: entry.answers.map((answer) => ({ record: answer.record, ttl: Math.min(answer.ttl, left) })), secure, aliases };
+}
+
+// Resolves with a list of { record, ttl } (see find)
+async function search(name, type) {
+    return (await find(name, type)).answers;
 }
 
 // Answers a query of the server: adds the records that are found, or sets the
 // response code when the lookup fails. Either way the query can then be sent.
+// Resolves with 'blocked' when the name is an alias of a blocked name (AES-49): it gets the answer of a blocked name.
+// That is decided at every answer, so a rule set later counts for the answers in the cache too.
 async function resolve(query) {
     const name = query.name();
     query._flags.ra = true; // recursion is available, as the recursor itself reports
     try {
-        for (const answer of await search(name, query.type())) {
+        const { answers, secure, aliases } = await find(name, query.type());
+        if (blockService.blockedAlias(aliases)) {
+            blockService.answerBlocked(query);
+            return 'blocked';
+        }
+        for (const answer of answers) {
             query.addAnswer(name, answer.record, answer.ttl);
         }
+        // AD, "the data is authentic" (RFC 4035 3.2.3, RFC 6840 5.8): only when DNSSEC validated every address of the
+        // answer, and only for a client that asked for it (AD or DO). Never for the own zones, which are not signed,
+        // nor for blocked answers, nor for the record types that are not validated (AES-92).
+        if (secure && answers.length > 0 && query.adRequested()) query._flags.ad = true;
     } catch (error) {
         query.setError(RESPONSE_CODES[error.code] || 'eserver');
     }

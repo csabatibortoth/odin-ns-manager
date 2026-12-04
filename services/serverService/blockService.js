@@ -49,18 +49,28 @@ function reason(name) {
 
 const isBlocked = (name) => reason(name) !== null;
 
+// Whether a forwarded answer has to be checked for blocked aliases at all: blocking is on and something can block
+const active = () => settings.enabled && (blocked.size > 0 || [...rules.values()].some((rule) => rule.block));
+
+// The first name of a CNAME chain that is blocked, or null (AES-49: an alias of a blocked name is blocked)
+const blockedAlias = (names) => (settings.enabled && names?.find((name) => isBlocked(name))) || null;
+
 // Answers a query of the server when its name is blocked. Returns false when
 // it is not, and the query is left for the upstream lookup.
 function resolve(query) {
-    const name = query.name();
-    if (!isBlocked(name)) return false;
+    if (!isBlocked(query.name())) return false;
+    answerBlocked(query);
+    return true;
+}
 
+// The answer of a blocked name, for the name that was asked: 0.0.0.0 / :: or "no such name", by the mode
+function answerBlocked(query) {
+    const name = query.name();
     query._flags.ra = true;
     if (settings.mode === 'NXDOMAIN') query.setError('enoname');
     else if (query.type() === 'A') query.addAnswer(name, new named.ARecord('0.0.0.0'), BLOCKED_TTL);
     else if (query.type() === 'AAAA') query.addAnswer(name, new named.AAAARecord('::'), BLOCKED_TTL);
     // The other types get an empty answer
-    return true;
 }
 
 // next: { settings?: { enabled, mode }, names?: iterable of the names of the lists, lists?: their number,
@@ -198,6 +208,9 @@ function stop() {
 
 module.exports = {
     isBlocked,
+    active,
+    blockedAlias,
+    answerBlocked,
     reason,
     resolve,
     replace,
