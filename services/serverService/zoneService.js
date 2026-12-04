@@ -75,8 +75,12 @@ function contentOf(zone) {
     return content;
 }
 
-// The history of `next`, carried over from the version before it
+// The history of `next`, carried over from the version before it.
+// A version whose content changed while its serial stayed is `uncertain`: a secondary with that serial may hold
+// either content, so no change is described from it (it gets the whole zone), and no history leads past it (AES-28
+// review). The next serial starts a new history.
 function historyOf(previous, next) {
+    next.uncertain = false;
     if (!previous) return [];
     const from = serialOf(previous);
     const to = serialOf(next);
@@ -86,9 +90,16 @@ function historyOf(previous, next) {
     const added = [...after].filter(([key]) => !before.has(key)).map(([, record]) => record);
     if (from === to) {
         // the same serial: nothing to tell a secondary, unless the content changed without it - then the history is
-        // no longer true, and it starts again
-        return deleted.length || added.length ? [] : previous.history;
+        // no longer true, and the serial is uncertain
+        if (deleted.length || added.length) {
+            next.uncertain = true;
+            return [];
+        }
+        next.uncertain = previous.uncertain === true;
+        return previous.history;
     }
+    // from an uncertain serial no change can be described: the history starts at the new one
+    if (previous.uncertain) return [];
     const soaOf = (zone) => zone.nodes.get(zone.name).get('SOA')[0];
     const history = [...previous.history, { from, to, soaFrom: soaOf(previous), soaTo: soaOf(next), deleted, added }];
     const limit = Math.max(MAX_CHANGES, after.size);

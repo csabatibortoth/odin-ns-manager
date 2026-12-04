@@ -14,11 +14,11 @@ const crypto = require('node:crypto');
 const net = require('node:net');
 const config = require('../../config/config');
 
-const RETRIES_MS = [2000, 4000, 8000];
+let RETRIES_MS = [2000, 4000, 8000];
 const OPCODE_NOTIFY = 4;
 const RCODES = { 0: 'NOERROR', 1: 'FORMERR', 2: 'SERVFAIL', 3: 'NXDOMAIN', 4: 'NOTIMP', 5: 'REFUSED', 9: 'NOTAUTH' };
 
-const logs = () => require('../apiService/apiService').logService;
+let logs = () => require('../apiService/apiService').logService;
 
 const counters = { sent: 0, answered: 0, failed: 0 };
 const pending = new Map(); // `${zone}|${target}` -> { id, timer, done }
@@ -68,6 +68,21 @@ function message(id, zone, soa) {
     return Buffer.concat(parts);
 }
 
+// The question of an answer as 'name|type|class' (the name in lower case), or null when it has not exactly one
+function questionOf(answer) {
+    if (answer.readUInt16BE(4) !== 1) return null;
+    const labels = [];
+    let at = 12;
+    while (at < answer.length && answer[at] !== 0) {
+        const length = answer[at];
+        if (length > 63 || at + 1 + length > answer.length) return null;
+        labels.push(answer.toString('ascii', at + 1, at + 1 + length));
+        at += 1 + length;
+    }
+    if (at + 5 > answer.length) return null;
+    return `${labels.join('.').toLowerCase()}|${answer.readUInt16BE(at + 1)}|${answer.readUInt16BE(at + 3)}`;
+}
+
 // The socket of a family, bound to the address the server listens on when that is one address of the family
 function socketFor(family) {
     if (sockets[family]) return sockets[family];
@@ -80,8 +95,11 @@ function socketFor(family) {
     socket.on('message', (answer, from) => {
         if (answer.length < 12 || !(answer[2] & 0x80) || ((answer[2] >> 3) & 0x0f) !== OPCODE_NOTIFY) return;
         const id = answer.readUInt16BE(0);
+        // the answer names the question it answers (RFC 1996 3.6): the zone, SOA, IN - two zones can have the same id
+        const question = questionOf(answer);
+        if (!question) return;
         for (const [key, entry] of pending) {
-            if (entry.id === id && entry.address === from.address && entry.port === from.port) {
+            if (entry.id === id && entry.address === from.address && entry.port === from.port && entry.question === question) {
                 entry.done(answer[3] & 0x0f);
                 pending.delete(key);
                 return;
@@ -102,7 +120,7 @@ function notifyOne(zone, soa, target) {
         const packet = message(id, zone, soa);
         const socket = socketFor(target.family);
         let tries = 0;
-        const entry = { id, address: target.address, port: target.port, timer: null };
+        const entry = { id, address: target.address, port: target.port, question: `${zone.toLowerCase()}|6|1`, timer: null };
         const send = () => {
             counters.sent++;
             socket.send(packet, target.port, target.address, () => {});
@@ -151,6 +169,11 @@ function stop() {
 
 module.exports = {
     notify,
+    // for the tests: other waits between the tries, another log
+    configure: ({ retries, log } = {}) => {
+        if (retries) RETRIES_MS = retries;
+        if (log) logs = () => log;
+    },
     parseTarget,
     stop,
     state: () => ({ targets: config.nsNotifyTargets || [], ...counters }),

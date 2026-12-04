@@ -204,6 +204,21 @@ test('history: the differences of each serial, carried over; dropped when the co
     const same = zoneOf(3, ['a', 'c', 'd']);
     assert.equal(zoneService.historyOf(next, same), next.history);
     assert.deepEqual(zoneService.historyOf(next, zoneOf(3, ['a'])), []);
+    // review AES-28 #1: serial 100 content A, still 100 with content B, then 101 with B+C. A secondary at 100 may hold
+    // A: no change from 100 is described (an IXFR from 100 gets the whole zone); the history starts at 101
+    const a = zoneOf(100, ['a']);
+    const b = zoneOf(100, ['b']);
+    b.history = zoneService.historyOf(a, b);
+    assert.deepEqual([b.history, b.uncertain], [[], true]);
+    const sameAgain = zoneOf(100, ['b']);
+    sameAgain.history = zoneService.historyOf(b, sameAgain);
+    assert.equal(sameAgain.uncertain, true, 'stays uncertain while the serial stays');
+    const c = zoneOf(101, ['b', 'c']);
+    c.history = zoneService.historyOf(sameAgain, c);
+    assert.deepEqual([c.history, c.uncertain], [[], false]);
+    const d = zoneOf(102, ['b', 'c', 'd']);
+    d.history = zoneService.historyOf(c, d);
+    assert.deepEqual(d.history.map((step) => [step.from, step.to]), [[101, 102]], 'a new history from 101; none from 100');
     // a change of more than 1000 records (and more than the zone): a whole transfer is as good, the history does not keep it
     const big = zoneOf(4, Array.from({ length: 600 }, (_, i) => `x${i}`));
     assert.deepEqual(zoneService.historyOf(zoneOf(3, Array.from({ length: 600 }, (_, i) => `w${i}`)), big), []);
