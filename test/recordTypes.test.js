@@ -114,3 +114,21 @@ test('an AXFR of the zone carries the new types', () => {
     const types = content.records.map((r) => r.record._type).sort();
     assert.deepEqual(types, ['A', 'CAA', 'DNAME', 'DNAME', 'HINFO', 'HTTPS', 'NAPTR', 'NS', 'SSHFP', 'SVCB', 'TLSA', 'TYPE65280']);
 });
+
+test('review AES-33: an SVCB record stored with an inherited parameter name is skipped, the zone is answered on', async () => {
+    const stored = zoneService.buildZone({ name: 'types.test', ttl: 300, soa }, [
+        record('types.test', 'CAA', { flags: 0, tag: 'issue', value: 'letsencrypt.org' }),
+        record('c.types.test', 'SVCB', { priority: 1, target: '.', params: { constructor: '' } }),
+        record('t.types.test', 'HTTPS', { priority: 1, target: '.', params: { toString: '00' } }),
+        record('p.types.test', 'HTTPS', JSON.parse('{"priority": 1, "target": ".", "params": {"__proto__": "00"}}')),
+    ]);
+    assert.deepEqual(stored.skipped.map((line) => line.split(':')[0]), ['SVCB c.types.test', 'HTTPS t.types.test', 'HTTPS p.types.test']);
+    zoneService.replaceZones([stored]);
+    try {
+        assert.equal((await ask('types.test', 'CAA')).records.length, 1, 'the rest of the zone is answered');
+        const none = await ask('c.types.test', 'SVCB');
+        assert.equal(none.rcode, 3, 'the skipped record is not there: no such name');
+    } finally {
+        zoneService.replaceZones([zone]);
+    }
+});
