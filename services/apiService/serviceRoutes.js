@@ -197,9 +197,10 @@ function createRouter() {
 
     const router = prepare(express.Router());
     const adminOnly = requireRole('admin');
-    // every signed-in user (AES-21 route inventory): the state of the service, and a lookup in DNS, which the name
-    // server answers to anybody in the network anyway
-    const { signedIn } = require('freya-ns-api/services/authService/access');
+    // every signed-in PERSON (AES-21 route inventory): the state of the service, and a lookup in DNS, which the name
+    // server answers to anybody in the network anyway. An API token (AES-20) is refused on every route of Odin's own:
+    // they are for the user interface (the admin routes refuse it by requireRole).
+    const { interactive: signedIn } = require('freya-ns-api/services/authService/access');
 
     // What a client has to know before anybody is signed in
     router.get('/info', (req, res) => {

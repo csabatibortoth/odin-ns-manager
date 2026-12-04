@@ -46,6 +46,9 @@ mailService.notify = async (subject) => mails.push(subject);
 let primary;
 let exportQuery;
 let wrongPassword = false;
+let exportAuth;
+let logins = 0;
+const API_TOKEN = `odin_${'a'.repeat(24)}_${'B'.repeat(43)}`;
 
 before(async () => {
     primary = http.createServer((req, res) => {
@@ -54,13 +57,18 @@ before(async () => {
             let body = '';
             req.on('data', (chunk) => (body += chunk));
             req.on('end', () => {
+                logins += 1;
                 const { username, password } = JSON.parse(body);
                 if (wrongPassword || username !== 'sync' || password !== 'secret-pass') return json(401, { error: 'Invalid username or password' });
                 return json(200, { token: 'abc' });
             });
+        } else if (req.method === 'GET' && req.url === '/api/auth/me') {
+            if (req.headers.authorization !== `Bearer ${API_TOKEN}`) return json(401, { error: 'Authentication token is invalid or expired' });
+            return json(200, { username: 'ada', token: { id: '1', scopes: ['backup:export'], expiresAt: '2027-01-01T00:00:00.000Z' } });
         } else if (req.url.startsWith('/api/backup/export')) {
             exportQuery = req.url;
-            if (req.headers.authorization !== 'Bearer abc') return json(401, { error: 'no token' });
+            exportAuth = req.headers.authorization;
+            if (![`Bearer abc`, `Bearer ${API_TOKEN}`].includes(req.headers.authorization)) return json(401, { error: 'no token' });
             return json(200, { format: 'freya-ns-api-export', version: '2.2.0', exportedAt: '2026-11-16T10:00:00Z', data: { zones: [] } });
         } else json(404, { error: 'Not found' });
     });
@@ -128,4 +136,35 @@ test('without the account of the primary there is nothing to run', async () => {
     config.syncPassword = '';
     await assert.rejects(syncService.run(), /Set the address of the primary/);
     config.syncPassword = 'secret-pass';
+});
+
+test('with an API token (AES-20): no sign-in, the token reads the export, its expiry is in the state', async () => {
+    const before = logins;
+    config.syncToken = API_TOKEN;
+    config.syncPassword = '';
+    try {
+        await syncService.run('manual');
+        assert.equal(logins, before, 'no password sign-in');
+        assert.equal(exportAuth, `Bearer ${API_TOKEN}`);
+        const state = syncService.state();
+        assert.equal(state.signIn, 'token');
+        assert.equal(state.tokenExpiresAt.toISOString(), '2027-01-01T00:00:00.000Z');
+        assert.equal(state.lastError, null);
+        // a token the primary refuses: the error is kept
+        config.syncToken = `odin_${'c'.repeat(24)}_${'B'.repeat(43)}`;
+        await assert.rejects(syncService.run(), /invalid or expired/);
+    } finally {
+        config.syncToken = '';
+        config.syncPassword = 'secret-pass';
+    }
+    await syncService.run();
+    assert.equal(syncService.state().tokenExpiresAt, null);
+});
+
+test('the token setting takes only an API token', () => {
+    assert.throws(() => config.update({ syncToken: 'eyJhbGciOiJIUzI1NiJ9.x.y' }), (err) => /API token/.test(JSON.stringify(err.details ?? err.message)));
+    config.update({ syncToken: API_TOKEN });
+    assert.equal(config.syncToken, API_TOKEN);
+    config.update({ syncToken: null });
+    assert.equal(config.syncToken, '');
 });

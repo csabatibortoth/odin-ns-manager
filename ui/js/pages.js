@@ -10,6 +10,7 @@ import {
 import { THEMES, MODES, appearance, setTheme, setMode, onAppearanceChange } from './theme.js';
 import { lineChart, formatNumber } from './charts.js';
 import { topLists } from './monitoring.js';
+import { tokensSection, userTokensDialog } from './tokens.js';
 
 const RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SRV', 'TXT'];
 const LOOKUP_TYPES = [...RECORD_TYPES.slice(0, 6), 'SOA', 'SRV', 'TXT'];
@@ -709,6 +710,7 @@ export async function users($page) {
                                 : [
                                     button('Edit', () => userDialog(user, load), 'small'),
                                     button('Password', () => passwordDialog(user), 'small'),
+                                    button('Tokens', () => userTokensDialog(user).catch(showError), 'small'),
                                     button('Delete', () => deleteUser(user, load), 'small danger'),
                                 ],
                     },
@@ -1001,7 +1003,8 @@ export async function account($page) {
         })
     );
 
-    $page.append(head('Account'), el('div', { class: 'cards wide' }, $profile, $password, appearanceCard()), $facts);
+    const $tokens = tokensSection({ onSignOutEverywhere: () => setTimeout(() => events.signedOut('You are signed out everywhere, and your API tokens are revoked.')) });
+    $page.append(head('Account'), el('div', { class: 'cards wide' }, $profile, $password, appearanceCard()), $tokens, $facts);
     await load();
 }
 

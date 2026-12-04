@@ -318,12 +318,16 @@ const SETTINGS = [
 
     {
         group: 'Synchronization', key: 'syncEnabled', env: 'ODIN_SYNC_ENABLED', type: 'bool', fallback: false, label: 'Copy from a primary server', live: true,
-        hint: 'This server becomes a secondary: it reads the export of the primary on a schedule and imports it. The primary needs no setting, only an admin account.',
+        hint: 'This server becomes a secondary: it reads the export of the primary on a schedule and imports it. The primary needs no setting, only an API token of an admin with the scope backup:export (or an admin account).',
     },
     { group: 'Synchronization', key: 'syncUrl', env: 'ODIN_SYNC_URL', type: 'string', fallback: '', label: 'Address of the primary', live: true, empty: true, max: 253,
         hint: 'For example https://primary.example.com:45452',
         check: (value) => value === '' || BASE_URL.test(value) || 'must be an http:// or https:// address' },
-    { group: 'Synchronization', key: 'syncUser', env: 'ODIN_SYNC_USER', type: 'string', fallback: '', label: 'Admin user on the primary', live: true, empty: true, max: 254 },
+    { group: 'Synchronization', key: 'syncToken', env: 'ODIN_SYNC_TOKEN', type: 'string', fallback: '', label: 'API token of the primary', live: true, empty: true, secret: true, max: 256,
+        hint: 'Made on the primary under Account, API tokens, by an admin, with the scope backup:export (and users:export to copy the users). Preferred to a user and password: this server then keeps no admin password of the primary.',
+        check: (value) => value === '' || /^odin_[0-9a-f]{24}_[A-Za-z0-9_-]{43}$/.test(value) || 'must be an API token (odin_...)' },
+    { group: 'Synchronization', key: 'syncUser', env: 'ODIN_SYNC_USER', type: 'string', fallback: '', label: 'Admin user on the primary (without a token)', live: true, empty: true, max: 254,
+        hint: 'The older way, used only when no API token is set; it will be removed in a later version.' },
     { group: 'Synchronization', key: 'syncPassword', env: 'ODIN_SYNC_PASSWORD', type: 'string', fallback: '', label: 'Password of that user', live: true, empty: true, secret: true, max: 256 },
     { group: 'Synchronization', key: 'syncInterval', env: 'ODIN_SYNC_INTERVAL', type: 'int', fallback: 15, label: 'Synchronize every (minutes)', live: true, min: 1, max: 10080 },
     {
@@ -335,7 +339,7 @@ const SETTINGS = [
         group: 'Synchronization', key: 'syncExisting', env: 'ODIN_SYNC_EXISTING', type: 'string', fallback: 'overwrite', label: 'What is here already', live: true,
         options: [{ value: 'overwrite', text: 'Update it from the primary' }, { value: 'skip', text: 'Keep it: only what is missing is created' }],
     },
-    { group: 'Synchronization', key: 'syncInsecure', env: 'ODIN_SYNC_INSECURE', type: 'bool', fallback: false, label: 'Accept a certificate that is not trusted', live: true, hint: 'For a primary with a certificate of its own. The password is sent to it: use only inside a network you trust.' },
+    { group: 'Synchronization', key: 'syncInsecure', env: 'ODIN_SYNC_INSECURE', type: 'bool', fallback: false, label: 'Accept a certificate that is not trusted', live: true, hint: 'For a primary with a certificate of its own. The token or the password is sent to it: use only inside a network you trust.' },
 
     {
         group: 'Plugins', key: 'pluginsFolder', env: 'ODIN_PLUGINS_FOLDER', type: 'string', fallback: 'plugins', label: 'Folder of the plugins', max: 260,
