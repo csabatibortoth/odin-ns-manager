@@ -115,16 +115,26 @@ function lookup(zone, name, type) {
     return node.get(type) || node.get('CNAME') || [];
 }
 
-// What we hold for a name: { source: 'zones' | 'records', found } - found as
-// lookup returns it - or null when the name is not ours. A zone comes before
-// the standalone records, which are for the names outside of the zones.
+// What we hold for a name: { source: 'zones' | 'records', found, zone } - found as
+// lookup returns it, zone the zone it is in (none for standalone records) - or null
+// when the name is not ours. A zone comes before the standalone records, which are
+// for the names outside of the zones.
 function own(name, type) {
     const zone = findZone(name);
-    if (zone) return { source: 'zones', found: lookup(zone, name, type) };
+    if (zone) return { source: 'zones', found: lookup(zone, name, type), zone };
     const node = findStandalone(name);
     // The name is ours with all of its types: the ones it has no record of are not forwarded
     if (node) return { source: 'records', found: node.get(type) || node.get('CNAME') || [] };
     return null;
+}
+
+// A negative answer of a zone (NXDOMAIN, or NODATA: the name has no record of the type) carries the SOA record of the
+// zone in the authority section, so a resolver can cache it (RFC 2308 3, 5). Its TTL is the smaller of the SOA
+// record's own TTL and its minimum field: how long the negative answer may be kept.
+function addNegative(query, zone) {
+    const soa = zone.nodes.get(zone.name)?.get('SOA')?.[0];
+    if (!soa) return;
+    query.addAuthority(zone.name, soa.record, Math.min(soa.ttl, soa.record.ttl));
 }
 
 // Answers a query of the server when its name is in one of our zones, or has
@@ -139,18 +149,22 @@ async function resolve(query) {
     const { source } = held;
 
     query._flags.aa = true; // the answer is our own
-    query._flags.ra = true;
+    query._flags.ra = true; // server.js clears it for a client that may not use the recursion
     if (type === 'AXFR') {
         query.setError('erefuse'); // zone transfers are not offered
         return source;
     }
 
     for (let hop = 0; hop <= MAX_CNAME_HOPS; hop++) {
-        const { found } = held;
+        const { found, zone } = held;
         if (found === null) {
-            if (hop === 0) query.setError('enoname');
+            // the name, or the last alias of a chain inside our zones, does not exist (RFC 6604: the code is of the last name)
+            query.setError('enoname');
+            if (zone) addNegative(query, zone);
             return source;
         }
+        // NODATA: the name exists, but has no record of the type
+        if (found.length === 0 && zone) addNegative(query, zone);
         for (const answer of found) query.addAnswer(owner, answer.record, answer.ttl);
 
         // An alias is followed, so the client gets the records it asked for as well

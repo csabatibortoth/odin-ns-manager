@@ -391,7 +391,16 @@ is done. Changes that are made elsewhere, such as by another manager on the same
 database, are noticed by the serial of the zone, within `ODIN_NS_ZONE_REFRESH`
 seconds. When the database can not be read, the zones in memory are served on.
 
-Zone transfers (AXFR) are refused, and responses have no authority section yet.
+Answers of the own zones have the AA flag. A name that does not exist
+(NXDOMAIN), or has no record of the type asked (NODATA), is answered with the
+SOA record of its zone in the authority section, so resolvers keep the negative
+answer for the zone's minimum TTL (RFC 2308) instead of asking again at once.
+Along a CNAME chain inside the zones, the code and the SOA are those of the last
+name. Positive answers carry no authority section (minimal responses, as BIND
+and Knot answer by default): the NS records are answered when they are asked.
+The RA flag is set only for the clients that may use the recursion.
+
+Zone transfers (AXFR) are refused.
 
 ### Standalone records
 
@@ -1024,6 +1033,12 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### Unreleased
+
+#### Fixed
+
+- **Negative answers of the own zones** (AES-26, needs njord-ns-server with `query.addAuthority()`): NXDOMAIN and NODATA carry the SOA record of the zone in the authority section, with the negative TTL (RFC 2308), so resolvers cache them; before, they had no authority section and were asked again at once. A dangling CNAME inside the zones answers NXDOMAIN (RFC 6604). RA is cleared for a client that may not use the recursion. See [Own zones](#own-zones).
 
 ### 2.17.1
 

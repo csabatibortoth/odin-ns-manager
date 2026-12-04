@@ -118,6 +118,7 @@ function udpLimit(raw) {
 // An answer with nothing in it and the TC flag: "ask again over TCP".
 function truncate(query) {
     query._answers = [];
+    query._authority = [];
     query._anCount = 0;
     query._flags.tc = true;
     query._flags.rcode = 0;
