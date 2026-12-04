@@ -10,6 +10,8 @@
 const named = require('njord-ns-server');
 const config = require('../../config/config');
 const searchService = require('./searchService');
+// the record types and their data are those of freya-ns-api (no settings are read by this module)
+const dnsData = require('freya-ns-api/services/dnsService/dnsData');
 
 const MAX_CNAME_HOPS = 8;
 
@@ -19,12 +21,20 @@ const parentOf = (name) => name.slice(name.indexOf('.') + 1);
 let zones = new Map(); // name of the zone -> zone, as built by buildZone
 let standalone = { nodes: new Map(), records: 0, skipped: [] }; // as built by buildStandalone
 
-// The stored data holds the constructor arguments of the record classes of njord-ns-server
+// The stored data holds the constructor arguments of the record classes of njord-ns-server: freya-ns-api builds
+// the record (CAA, TLSA, SSHFP, NAPTR, SVCB, HTTPS, DNAME, and any other data type as a generic record, since 2.21.0).
+// A record that can not be sent is skipped when the zone is built, with the reason.
 function toRecord(type, data) {
-    if (type === 'MX') return new named.MXRecord(data.exchange, data);
-    if (type === 'SRV') return new named.SRVRecord(data.target, data.port, data);
-    if (!['A', 'AAAA', 'CNAME', 'NS', 'PTR', 'TXT'].includes(type)) throw new Error(`unknown record type ${type}`);
-    return new named[`${type}Record`](data.target);
+    if (type === 'SOA') throw new Error('the SOA record is the zone\'s own');
+    let record;
+    try {
+        record = dnsData.toRecord(type, data ?? {});
+    } catch (err) {
+        throw new Error(`unknown record type ${type}`);
+    }
+    const wrong = record.invalid();
+    if (wrong.length) throw new Error(`invalid ${wrong.join(', ')}`);
+    return record;
 }
 
 // zone and records are the plain documents of the database. Returns the zone
@@ -176,6 +186,18 @@ function lookup(zone, name, type) {
     return node.get(type) || node.get('CNAME') || [];
 }
 
+// The DNAME above a name in its zone (RFC 6672): { owner, record, ttl } of the highest one between the zone and the
+// name (the name itself not included: a DNAME redirects what is below its owner), or null
+function dnameAbove(zone, name) {
+    let found = null;
+    for (let at = name; at.length > zone.name.length; ) {
+        at = parentOf(at);
+        const dname = zone.nodes.get(at)?.get('DNAME')?.[0];
+        if (dname) found = { owner: at, ...dname };
+    }
+    return found;
+}
+
 // What we hold for a name: { source: 'zones' | 'records', found, zone } - found as
 // lookup returns it, zone the zone it is in (none for standalone records) - or null
 // when the name is not ours. A zone comes before the standalone records, which are
@@ -218,6 +240,33 @@ async function resolve(query) {
 
     for (let hop = 0; hop <= MAX_CNAME_HOPS; hop++) {
         const { found, zone } = held;
+
+        // A name below a DNAME is answered with the DNAME and a CNAME made from it, to the name under its target
+        // (RFC 6672 3.1); then the new name is followed like an alias. The CNAME has the TTL of the DNAME.
+        const dname = zone ? dnameAbove(zone, name) : null;
+        if (dname) {
+            query.addAnswer(dname.owner, dname.record, dname.ttl);
+            const target = `${name.slice(0, name.length - dname.owner.length)}${dname.record.target}`;
+            if (target.length > 253) {
+                query.setError('eyxdomain'); // the new name would be too long (RFC 6672 2.2)
+                return source;
+            }
+            query.addAnswer(owner, new named.CNAMERecord(target), dname.ttl);
+            if (type === 'CNAME') return source;
+            owner = target;
+            name = target;
+            held = own(name, type);
+            if (!held) {
+                try {
+                    for (const answer of await searchService.search(name, type)) query.addAnswer(owner, answer.record, answer.ttl);
+                } catch {
+                    // the DNAME and the CNAME are still a valid answer
+                }
+                return source;
+            }
+            continue;
+        }
+
         if (found === null) {
             // the name, or the last alias of a chain inside our zones, does not exist (RFC 6604: the code is of the last name)
             query.setError('enoname');

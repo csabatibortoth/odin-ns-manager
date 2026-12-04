@@ -381,9 +381,17 @@ the upstream. When zones overlap, the one with the longest matching name
 answers: `www.sub.example.com` belongs to `sub.example.com` when that zone
 exists, and to `example.com` otherwise.
 
-- **Records** – the active A, AAAA, CNAME, MX, NS, PTR, SRV and TXT records of
-  the name, with their own TTL or the TTL of the zone, and the SOA record of the
-  zone itself.
+- **Records** – the active A, AAAA, CNAME, MX, NS, PTR, SRV, TXT, CAA, TLSA,
+  SSHFP, NAPTR, SVCB, HTTPS and DNAME records of the name, and of any other data
+  type kept as hex (`TYPE65280`, or by its name: `HINFO`; RFC 3597), with their
+  own TTL or the TTL of the zone, and the SOA record of the zone itself. The
+  record dialog has a form for each type; "Other" takes the type and the data
+  as hex.
+- **DNAME** – a DNAME record redirects every name below its owner (RFC 6672):
+  `www.old.example.com` is answered with the DNAME, a CNAME to
+  `www.<target>` made from it (with the TTL of the DNAME), and the records of
+  that name, looked up like the target of a CNAME. A new name longer than 253
+  characters is answered YXDOMAIN.
 - **Aliases** – a CNAME record is answered together with the records of its
   target, which are looked up in the zones, or at the upstream when the target
   is outside of them.
@@ -493,8 +501,9 @@ another name server (BIND, Knot, or another Odin) and answers for them. Open
   longer answered, until the next transfer works.
 - A zone taken off the list is deleted here. A zone of this server with the same
   name is never overwritten: the dashboard says why it is not copied.
-- The record types this server holds are copied (A, AAAA, CNAME, MX, NS, PTR,
-  SRV, TXT); records of other types are left out, and the dashboard lists them.
+- Every data type is copied: the ones with a form of their own as their fields,
+  any other (HINFO, DS, LOC...) as hex. Records that can not be kept (outside the
+  zone, or not valid) are left out, and the dashboard lists them.
 - The dashboard card *Secondary zones* shows the primary, whether the transfers
   are signed, and the zones that failed.
 
@@ -527,7 +536,8 @@ giving a name of somebody else another answer on this server.
 - **The name is answered whole** – a name with standalone records is not
   forwarded any more, also not for the types it has no record of: those get an
   empty answer. The names around it are forwarded as before.
-- **Types, aliases, TTL** – the same record types as in a zone. A CNAME is
+- **Types, aliases, TTL** – the same record types as in a zone (a DNAME has its
+  effect only in a zone). A CNAME is
   answered together with the records of its target. A record has its own
   TTL, or 3600 seconds.
 - **Wildcards** – `*.dev.example` stands for every name below `dev.example`
@@ -1148,6 +1158,12 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### Unreleased
+
+#### New features
+
+- **More record types** (todo 4.1): CAA, TLSA, SSHFP, NAPTR, SVCB, HTTPS and DNAME, each with its own fields in the record dialog, and any other data type as hex (RFC 3597), so a zone taken from elsewhere keeps everything. They are answered, carried by zone transfers, kept in secondary zones (before, these were skipped), and forwarded: HTTPS, CAA and the rest asked of the upstream are answered (before: NOTIMP). DNAME redirects the names below it. The lookup page asks for them too, and shows them as a zone file does. Needs njord-ns-server 2.6.0 and freya-ns-api 2.14.0.
 
 ### 2.20.0
 
