@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 2.18.0 | 2.12.0 | 2.4.0 | 2.1.0 | 2.14.0 |
 | 2.17.1 | 2.12.0 | 2.3.0 | 2.1.0 | 2.14.0 |
 | 2.17.0 | 2.12.0 | 2.2.0 | 2.1.0 | 2.14.0 |
 | 2.16.0 | 2.11.0 | 2.1.0 | 2.1.0 | 2.14.0 |
@@ -1068,15 +1069,17 @@ temporary file; they need no database.
 
 ## Release notes
 
-### Unreleased
+### 2.18.0
+
+Needs njord-ns-server 2.4.0 (installed with it).
 
 #### New features
 
-- **Zone transfers** (AES-27, needs njord-ns-server with `named.tsig`): secondary name servers can copy the zones (AXFR; IXFR is answered with the whole zone). Closed by default: only the addresses of `ODIN_NS_TRANSFER_ALLOWED`, only over TCP, and with a TSIG key set (`ODIN_NS_TRANSFER_KEY_*`) only when the request is signed with it; every message of the answer is signed. Each transfer is in the security log. Any signed query is answered signed, and one with an unknown key or a wrong signature gets NOTAUTH. Checked with a BIND 9.18 secondary. See [Zone transfers](#zone-transfers).
+- **Zone transfers** (AES-27): secondary name servers can copy the zones (AXFR; IXFR is answered with the whole zone). Closed by default: only the addresses of `ODIN_NS_TRANSFER_ALLOWED`, only over TCP, and with a TSIG key set (`ODIN_NS_TRANSFER_KEY_*`) only when the request is signed with it; every message of the answer is signed. Each transfer is in the security log. Any signed query is answered signed, and one with an unknown key or a wrong signature gets NOTAUTH. Checked with a BIND 9.18 secondary. See [Zone transfers](#zone-transfers).
 
 #### Fixed
 
-- **Negative answers of the own zones** (AES-26, needs njord-ns-server with `query.addAuthority()`): NXDOMAIN and NODATA carry the SOA record of the zone in the authority section, with the negative TTL (RFC 2308), so resolvers cache them; before, they had no authority section and were asked again at once. A dangling CNAME inside the zones answers NXDOMAIN (RFC 6604). RA is cleared for a client that may not use the recursion. See [Own zones](#own-zones).
+- **Negative answers of the own zones** (AES-26): NXDOMAIN and NODATA carry the SOA record of the zone in the authority section, with the negative TTL (RFC 2308), so resolvers cache them; before, they had no authority section and were asked again at once. A dangling CNAME inside the zones answers NXDOMAIN (RFC 6604). RA is cleared for a client that may not use the recursion. See [Own zones](#own-zones).
 
 ### 2.17.1
 
