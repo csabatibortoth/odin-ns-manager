@@ -23,7 +23,11 @@ export const session = {
 export const events = {
     userChanged: () => {},
     signedOut: () => {},
+    // a limited session (an admin who had to set up two-factor sign-in, AES-19) became a full one
+    setupDone: async () => {},
 };
+// A limited session: only the setup of two-factor sign-in (and signing out) until it is done
+export const mustSetUpTwoFactor = () => Boolean(session.user?.twoFactorSetupRequired);
 
 export const isAdmin = () => session.user?.role === 'admin';
 // What the user may change (AES-21). The server decides; this is for what is offered.

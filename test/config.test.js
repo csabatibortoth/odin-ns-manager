@@ -95,6 +95,23 @@ test('what would lock everybody out is refused', () => {
     refused({ httpEnabled: false }, 'httpEnabled'); // HTTPS is not enabled either
 });
 
+test('admins must use two-factor sign-in only when the key is in the environment (the start would fail without it, AES-19)', () => {
+    const before = process.env.FREYA_TOTP_KEY;
+    try {
+        delete process.env.FREYA_TOTP_KEY;
+        assert.throws(() => config.update({ totpRequiredForAdmins: true }), (err) => /FREYA_TOTP_KEY/.test(err.details.totpRequiredForAdmins));
+        assert.equal(config.totpRequiredForAdmins, false);
+        process.env.FREYA_TOTP_KEY = Buffer.alloc(32, 1).toString('base64');
+        config.update({ totpRequiredForAdmins: true });
+        config.update({ totpRequiredForAdmins: false });
+        assert.equal(setting('totpRequiredForAdmins').secret, undefined, 'a plain setting; the key itself is not one');
+        assert.equal(setting('totpKey'), undefined);
+    } finally {
+        if (before === undefined) delete process.env.FREYA_TOTP_KEY;
+        else process.env.FREYA_TOTP_KEY = before;
+    }
+});
+
 test('the DNS challenge of Let\'s Encrypt: defaults change nothing, the token is write-only', () => {
     assert.equal(config.acmeChallenge, 'http-01');
     assert.equal(config.acmeDnsProvider, 'zones');
