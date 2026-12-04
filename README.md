@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 2.17.0 | 2.12.0 | 2.2.0 | 2.1.0 | 2.14.0 |
 | 2.16.0 | 2.11.0 | 2.1.0 | 2.1.0 | 2.14.0 |
 | 2.15.0 | 2.10.0 | 2.1.0 | 2.1.0 | 2.14.0 |
 | 2.14.0 | 2.9.0 | 2.1.0 | 2.1.0 | 2.14.0 |
@@ -1011,7 +1012,7 @@ temporary file; they need no database.
 
 ## Release notes
 
-### Unreleased
+### 2.17.0
 
 #### New
 
@@ -1023,6 +1024,7 @@ temporary file; they need no database.
 #### Changed
 
 - CI: the MongoDB service image is pinned by digest (AES-77); minimatch 11.0.10 under nodemon, a development dependency (AES-80).
+- README: [Which versions belong together](#which-versions-belong-together), the packages each release of Odin ships (AES-63).
 
 ### 2.16.0
 
