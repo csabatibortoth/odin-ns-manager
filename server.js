@@ -12,6 +12,7 @@ const syncService = require('./services/serverService/syncService');
 const certificateWatch = require('./services/serverService/certificateWatch');
 const accessService = require('./services/serverService/accessService');
 const transferService = require('./services/serverService/transferService');
+const notifyService = require('./services/serverService/notifyService');
 const rateLimitService = require('./services/serverService/rateLimitService');
 const healthService = require('./services/serverService/healthService');
 const pluginService = require('./services/pluginService/pluginService');
@@ -77,10 +78,21 @@ nameServer.on('query', async (query) => {
 
     const started = performance.now();
     try {
+        // A signed message (TSIG) is checked first, whatever its opcode: one whose signature fails gets NOTAUTH, and
+        // the answer to a good one is signed (RFC 8945 5.2)
+        if (transferService.authenticate(query)) {
+            statusService.countQuery(sendLimited(query, 'refused') ?? 'refused', performance.now() - started);
+            return;
+        }
+        // Only questions (opcode QUERY) are answered: NOTIFY, UPDATE and the others are not implemented here
+        if (query._flags.opcode !== 0) {
+            query.setError('enotimp');
+            statusService.countQuery(sendLimited(query, 'refused') ?? 'refused');
+            return;
+        }
         // A zone transfer (AXFR, IXFR): only to the secondaries of the list, over TCP, and with the TSIG key when one
         // is set. Never forwarded, and not written to the query log (the security log has each one).
-        // A signed query (TSIG) is answered signed; one whose signature fails gets NOTAUTH (RFC 8945)
-        const transfer = transferService.authenticate(query) ?? transferService.answer(query);
+        const transfer = transferService.answer(query);
         if (transfer) {
             const limited = sendLimited(query, transfer === 'refused' ? 'refused' : null);
             statusService.countQuery(limited ?? (transfer === 'refused' ? 'refused' : 'zones'), performance.now() - started);
@@ -158,6 +170,10 @@ async function main() {
     }
 
     if (dbConnected && config.nsZonesEnabled) {
+        // A zone with a new serial (and every zone after the start) is announced to its secondaries (NOTIFY)
+        zoneService.onSerialChange((names) => {
+            notifyService.notify(names, (name) => zoneService.transferZone(name)?.soa).catch(() => {});
+        });
         console.log('Serving %d zone(s) from the database', await zoneService.start());
     }
 
@@ -199,6 +215,7 @@ async function main() {
         logService.addInfoLogBasicInfoEntry('Server stopping - ', signal);
         nameServer.close();
         zoneService.stop();
+        notifyService.stop();
         blockService.stop();
         statusService.stop();
         syncService.stop();

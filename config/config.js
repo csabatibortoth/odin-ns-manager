@@ -13,6 +13,8 @@ const os = require('os');
 const path = require('path');
 const { Resolver } = require('dns');
 const cidr = require('../services/serverService/cidr');
+// required late: notifyService reads this file
+const notifyTarget = (entry) => require('../services/serverService/notifyService').parseTarget(entry);
 
 // The log folder when nothing is set (the installers set one): a Windows path only on Windows. Elsewhere that text was taken as a
 // folder name relative to freya-ns-api, and the logs ended up in node_modules (AES-86).
@@ -134,6 +136,12 @@ const SETTINGS = [
         hint: 'Addresses or CIDR ranges, comma separated. Empty (the default): no zone is given to anybody. A transfer is only answered over TCP, ' +
             'and only for the name of a zone itself. Each transfer is written to the security log.',
         check: (value) => value.every((entry) => cidr.parseEntry(entry)) || 'must be addresses or ranges like 192.0.2.53 or 2001:db8::/32',
+    },
+    {
+        group: 'Zone transfers', key: 'nsNotifyTargets', env: 'ODIN_NS_NOTIFY', type: 'list', fallback: [], label: 'Secondary name servers to tell about changes (NOTIFY)', live: true,
+        hint: 'Addresses, with :port when it is not 53 ([2001:db8::1]:5353 for IPv6), comma separated. When a zone changes they are told at once and copy it (IXFR), ' +
+            'instead of at their next refresh. They must be in the list above too.',
+        check: (value) => value.every((entry) => notifyTarget(entry)) || 'must be addresses, or address:port like 192.0.2.53:5353 or [2001:db8::53]:5353',
     },
     {
         group: 'Zone transfers', key: 'nsTransferKeyName', env: 'ODIN_NS_TRANSFER_KEY_NAME', type: 'string', fallback: '', label: 'TSIG key name of the secondaries', live: true, empty: true, max: 200,

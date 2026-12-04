@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.16.0** - see the [release notes](#release-notes).
+Current version: **2.19.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 2.19.0 | 2.12.0 | 2.4.0 | 2.1.0 | 2.14.0 |
 | 2.18.0 | 2.12.0 | 2.4.0 | 2.1.0 | 2.14.0 |
 | 2.17.1 | 2.12.0 | 2.3.0 | 2.1.0 | 2.14.0 |
 | 2.17.0 | 2.12.0 | 2.2.0 | 2.1.0 | 2.14.0 |
@@ -271,6 +272,7 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_NS_ZONE_REFRESH` | `10` | Seconds between two checks of the database for changed zones |
 | `ODIN_NS_UPSTREAM` | `1.1.1.1,1.0.0.1` | Comma separated DNS servers that are asked for unknown names. Empty means the DNS servers of the system |
 | `ODIN_NS_TRANSFER_ALLOWED` | empty | Comma separated addresses and CIDR ranges of the secondary name servers that may copy the zones. Empty: no zone transfer for anybody. See [Zone transfers](#zone-transfers) |
+| `ODIN_NS_NOTIFY` | empty | Comma separated addresses (with `:port` when it is not 53, `[2001:db8::53]:5353` for IPv6) of the secondaries that are told when a zone changes (NOTIFY). See [Zone transfers](#zone-transfers) |
 | `ODIN_NS_TRANSFER_KEY_NAME` / `ODIN_NS_TRANSFER_KEY_ALGORITHM` / `ODIN_NS_TRANSFER_KEY_SECRET` | empty / `hmac-sha256` / empty | The TSIG key the secondaries must sign with (name and secret both set): `hmac-sha256`, `-384` or `-512`, the secret in base64 |
 | `ODIN_NS_RECURSION_ALLOWED` | loopback and private networks | Comma separated addresses and CIDR ranges of the clients that may use this server as a resolver. Everybody else gets `REFUSED` for names that are not in one of your own zones. See [Who may use the resolver](#who-may-use-the-resolver) |
 | `ODIN_NS_RATE_LIMIT_ENABLED` / `ODIN_NS_RATE_LIMIT_PER_SECOND` | `true` / `20` | Rate limit of the answers to one client network (UDP): identical answers per second, see [Rate limiting](#rate-limiting) |
@@ -420,10 +422,26 @@ once, so it is closed until it is set up:
   records, the secondary and the key. Refused ones too, at most once per client
   every ten minutes.
 
-An IXFR is answered with the whole zone, which RFC 1995 allows. A query signed
-with the key (the SOA query a secondary sends first) is answered signed; one
-signed with an unknown key, a wrong secret or a clock more than five minutes off
-gets NOTAUTH. A BIND secondary:
+A query signed with the key (the SOA query a secondary sends first) is answered
+signed; one signed with an unknown key, a wrong secret or a clock more than five
+minutes off gets NOTAUTH.
+
+**Changes reach the secondaries at once.** Put them in *Secondary name servers
+to tell about changes* (`ODIN_NS_NOTIFY`) as well: when a zone gets a new serial
+(every change through the API raises it), each of them gets a NOTIFY, sent from
+the address the DNS server listens on, and asks for the changes. After a start
+every zone is announced, so a secondary that missed changes catches up. The
+NOTIFY itself is not signed: it only makes the secondary look early, and the
+transfer that follows is what the key protects.
+
+**Incremental transfers (IXFR).** The secondary gets only what changed since its
+serial. The differences of the last 20 versions are kept in memory (up to 1000
+changed records, or the size of the zone when it is larger); a secondary whose
+serial is older than that, or that asks after a restart of this server, gets the
+whole zone, which RFC 1995 allows. An IXFR is answered over TCP, like an AXFR.
+
+Other operations than questions (an UPDATE, or a NOTIFY sent to this server) are
+answered NOTIMP: this server is not yet a secondary itself. A BIND secondary:
 
 ```
 key "transfer.example.com" { algorithm hmac-sha256; secret "<the base64 secret>"; };
@@ -434,8 +452,8 @@ zone "example.com" {
 };
 ```
 
-The secondary asks again at the refresh interval of the SOA record. Changes are
-not announced to it yet (NOTIFY).
+With `ODIN_NS_NOTIFY=192.0.2.54` (the secondary's address) it copies every change
+within a second; without it, at the refresh interval of the SOA record.
 
 ### Standalone records
 
@@ -1068,6 +1086,16 @@ temporary file; they need no database.
 | `test/` | Tests |
 
 ## Release notes
+
+### 2.19.0
+
+#### New features
+
+- **NOTIFY and IXFR** (AES-28): the secondaries of `ODIN_NS_NOTIFY` are told at once when a zone gets a new serial (and about every zone after a start), with the SOA in the message; an IXFR gets only the changes since the secondary's serial, from the last 20 versions kept in memory, the SOA alone when it is up to date, the whole zone otherwise. Checked with a BIND 9.18 secondary: a change arrived as an 8-record IXFR a moment after the NOTIFY. See [Zone transfers](#zone-transfers).
+
+#### Fixed
+
+- **Other operations than questions** (UPDATE, NOTIFY, STATUS) were answered as if they were questions; they are answered NOTIMP now.
 
 ### 2.18.0
 

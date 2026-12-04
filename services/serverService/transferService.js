@@ -6,7 +6,9 @@
 //  - With a TSIG key set (`nsTransferKeyName` and `nsTransferKeySecret`), the request must also be signed with it, and
 //    every message of the answer is signed (RFC 8945). An address can be faked on a shared network; the key can not.
 //  - Each transfer is written to the security log; refused ones too, at most once per client every ten minutes.
-// An IXFR is answered with the whole zone, as RFC 1995 4 allows (this server keeps no history of the changes).
+// An IXFR (RFC 1995) is answered with what changed since the serial of the secondary, from the history that zoneService
+// keeps in memory; a secondary that is up to date gets the SOA alone; one whose serial is not in the history (an old
+// one, or after a restart) gets the whole zone, as RFC 1995 4 allows.
 const named = require('njord-ns-server');
 const config = require('../../config/config');
 const cidr = require('./cidr');
@@ -92,6 +94,34 @@ function logRefusedTsig(client, query, check, now = Date.now()) {
         check.keyName ? ` (key ${check.keyName})` : '');
 }
 
+// The serial of an IXFR request: that of the SOA record in its authority section (RFC 1995 3); null when there is none
+function requestedSerial(buf) {
+    try {
+        const skipName = (at) => {
+            for (let steps = 0; steps < 128; steps++) {
+                const length = buf[at];
+                if (length === undefined) throw new RangeError('cut off');
+                if (length === 0) return at + 1;
+                if ((length & 0xc0) === 0xc0) return at + 2;
+                at += 1 + length;
+            }
+            throw new RangeError('name too long');
+        };
+        if (buf.readUInt16BE(4) !== 1 || buf.readUInt16BE(8) < 1) return null;
+        let at = skipName(12) + 4;
+        at = skipName(at);
+        if (buf.readUInt16BE(at) !== 6) return null;
+        at += 10;
+        at = skipName(skipName(at));
+        return buf.readUInt32BE(at);
+    } catch {
+        return null;
+    }
+}
+
+// Serial number arithmetic (RFC 1982): is `a` the same as `b` or newer?
+const notOlder = (a, b) => a === b || ((a - b) >>> 0) < 0x80000000;
+
 // Answers a zone transfer query (after authenticate). Returns null when the query is not one, otherwise the outcome:
 //   'transfer' - the zone is in the answer; 'refused' - REFUSED or NOTAUTH (a TSIG that fails).
 function answer(query) {
@@ -116,13 +146,43 @@ function answer(query) {
 
     query._flags.aa = true;
     const soa = zone.soa;
-    query.addAnswer(zone.name, soa.record, soa.ttl);
-    for (const { name: owner, record, ttl } of zone.records) query.addAnswer(owner, record, ttl);
-    query.addAnswer(zone.name, soa.record, soa.ttl);
+    let how = 'whole zone';
+    let count = zone.records.length + 2;
+    const since = type === 'IXFR' ? requestedSerial(query._raw.buf) : null;
+    if (type === 'IXFR' && since === null) {
+        logRefused(client, name, 'IXFR without the SOA record of the secondary');
+        query.setError('eformat');
+        return 'refused';
+    }
+    const steps = since === null ? null : zone.changesSince(since);
+    if (since !== null && notOlder(since, zone.serial)) {
+        // up to date (or newer): the SOA alone says so
+        query.addAnswer(zone.name, soa.record, soa.ttl);
+        how = `up to date at ${since}`;
+        count = 1;
+    } else if (steps) {
+        // the current SOA, then for each change: the old SOA, what was deleted, the new SOA, what was added; the current SOA
+        query.addAnswer(zone.name, soa.record, soa.ttl);
+        count = 2;
+        for (const step of steps) {
+            query.addAnswer(zone.name, step.soaFrom.record, step.soaFrom.ttl);
+            for (const { name: owner, record, ttl } of step.deleted) query.addAnswer(owner, record, ttl);
+            query.addAnswer(zone.name, step.soaTo.record, step.soaTo.ttl);
+            for (const { name: owner, record, ttl } of step.added) query.addAnswer(owner, record, ttl);
+            count += 2 + step.deleted.length + step.added.length;
+        }
+        query.addAnswer(zone.name, soa.record, soa.ttl);
+        how = `changes since ${since}`;
+    } else {
+        query.addAnswer(zone.name, soa.record, soa.ttl);
+        for (const { name: owner, record, ttl } of zone.records) query.addAnswer(owner, record, ttl);
+        query.addAnswer(zone.name, soa.record, soa.ttl);
+        if (since !== null) how = `whole zone (serial ${since} not in the history)`;
+    }
 
     counters.transfers++;
-    logs().addSecurityLogInfoEntry('Zone transfer (', type, '): ', zone.name, ' serial ', String(soa.record.serial), ', ',
-        String(zone.records.length + 2), ' records to ', client, check ? ` (TSIG key ${check.key.name})` : ' (no TSIG key)');
+    logs().addSecurityLogInfoEntry('Zone transfer (', type, '): ', zone.name, ' serial ', String(soa.record.serial), ', ', how, ', ',
+        String(count), ' records to ', client, check ? ` (TSIG key ${check.key.name})` : ' (no TSIG key)');
     return 'transfer';
 }
 
@@ -130,6 +190,7 @@ module.exports = {
     authenticate,
     answer,
     mayTransfer,
+    requestedSerial,
     state: () => ({ allowed: config.nsTransferAllowed, signed: transferKeys() !== null, ...counters }),
     reset: () => {
         counters.transfers = 0;

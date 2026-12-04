@@ -51,7 +51,68 @@ function buildZone(zone, records, stamp = '') {
         }
     }
 
-    return { name: zone.name, stamp, nodes, names, skipped, records: records.length - skipped.length };
+    return { name: zone.name, stamp, nodes, names, skipped, records: records.length - skipped.length, history: [] };
+}
+
+// The changes of a zone are kept in memory, for IXFR (RFC 1995): the differences between the versions this process has
+// loaded, newest last. A secondary that has one of them gets only what changed since; one with an older serial (or
+// after a restart, when there is no history) gets the whole zone. The history ends at MAX_HISTORY versions, and at
+// MAX_CHANGES changed records or the size of the zone, whichever is larger (beyond that a whole transfer is as good).
+const MAX_HISTORY = 20;
+const MAX_CHANGES = 1000;
+
+const serialOf = (zone) => zone.nodes.get(zone.name)?.get('SOA')?.[0]?.record.serial;
+
+// Every record of a zone but its SOA, by a key of its content
+function contentOf(zone) {
+    const content = new Map();
+    for (const [name, node] of zone.nodes) {
+        for (const [type, list] of node) {
+            if (type === 'SOA') continue;
+            for (const { record, ttl } of list) content.set(`${name}|${type}|${ttl}|${JSON.stringify(record)}`, { name, record, ttl });
+        }
+    }
+    return content;
+}
+
+// The history of `next`, carried over from the version before it.
+// A version whose content changed while its serial stayed is `uncertain`: a secondary with that serial may hold
+// either content, so no change is described from it (it gets the whole zone), and no history leads past it (AES-28
+// review). The next serial starts a new history.
+function historyOf(previous, next) {
+    next.uncertain = false;
+    if (!previous) return [];
+    const from = serialOf(previous);
+    const to = serialOf(next);
+    const before = contentOf(previous);
+    const after = contentOf(next);
+    const deleted = [...before].filter(([key]) => !after.has(key)).map(([, record]) => record);
+    const added = [...after].filter(([key]) => !before.has(key)).map(([, record]) => record);
+    if (from === to) {
+        // the same serial: nothing to tell a secondary, unless the content changed without it - then the history is
+        // no longer true, and the serial is uncertain
+        if (deleted.length || added.length) {
+            next.uncertain = true;
+            return [];
+        }
+        next.uncertain = previous.uncertain === true;
+        return previous.history;
+    }
+    // from an uncertain serial no change can be described: the history starts at the new one
+    if (previous.uncertain) return [];
+    const soaOf = (zone) => zone.nodes.get(zone.name).get('SOA')[0];
+    const history = [...previous.history, { from, to, soaFrom: soaOf(previous), soaTo: soaOf(next), deleted, added }];
+    const limit = Math.max(MAX_CHANGES, after.size);
+    while (history.length > MAX_HISTORY || (history.length && history.reduce((n, step) => n + step.deleted.length + step.added.length, 0) > limit)) {
+        history.shift();
+    }
+    return history;
+}
+
+// The changes from `serial` to the current version: the steps of the history, or null when they are not known
+function changesSince(zone, serial) {
+    const start = zone.history.findIndex((step) => step.from === serial);
+    return start === -1 ? null : zone.history.slice(start);
 }
 
 function replaceZones(list) {
@@ -199,7 +260,7 @@ function transferZone(name) {
             for (const { record, ttl } of list) records.push({ name: owner, record, ttl });
         }
     }
-    return { name: zone.name, soa, records };
+    return { name: zone.name, soa, records, serial: soa.record.serial, changesSince: (serial) => changesSince(zone, serial) };
 }
 
 ///--- Loading from the database
@@ -220,6 +281,8 @@ let checkedAt = null; // the last time the database was read
 let changedAt = null; // the last time that brought a change
 let standaloneStamp = '';
 
+const serialListeners = [];
+
 async function load() {
     const { Zone, Record } = models();
     const stored = await Zone.find({ active: true }).lean();
@@ -233,12 +296,16 @@ async function load() {
         else changed.set(String(zone._id), { zone, stamp, records: [] });
     }
 
+    const newSerials = []; // the zones that are new, or have another serial: their secondaries are told (NOTIFY)
     if (changed.size) {
         const records = await Record.find({ zone: { $in: [...changed.values()].map(({ zone }) => zone._id) }, active: true }).lean();
         for (const record of records) changed.get(String(record.zone)).records.push(record);
 
         for (const { zone, stamp, records: own } of changed.values()) {
             const built = buildZone(zone, own, stamp);
+            const previous = zones.get(zone.name);
+            built.history = historyOf(previous, built);
+            if (!previous || serialOf(previous) !== serialOf(built)) newSerials.push(built.name);
             for (const reason of built.skipped) logs().addErrorLogErrorEntry(`DNS record of ${zone.name} is not served - `, reason);
             next.push(built);
         }
@@ -258,6 +325,13 @@ async function load() {
 
     const removed = next.length < zones.size + changed.size;
     replaceZones(next);
+    for (const listener of serialListeners) {
+        try {
+            if (newSerials.length) listener(newSerials);
+        } catch (err) {
+            logs().addErrorLogErrorEntry('A listener of zone changes failed: ', err.stack || err);
+        }
+    }
     checkedAt = new Date();
     if (changed.size || removed || standaloneChanged) {
         changedAt = checkedAt;
@@ -322,6 +396,9 @@ module.exports = {
     start,
     stop,
     buildZone,
+    historyOf,
+    // listener(names): called with the names of the zones whose serial changed (or that are new) after a load
+    onSerialChange: (listener) => serialListeners.push(listener),
     replaceZones,
     buildStandalone,
     replaceStandalone,
