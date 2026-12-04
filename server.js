@@ -11,6 +11,7 @@ const zoneService = require('./services/serverService/zoneService');
 const syncService = require('./services/serverService/syncService');
 const certificateWatch = require('./services/serverService/certificateWatch');
 const accessService = require('./services/serverService/accessService');
+const transferService = require('./services/serverService/transferService');
 const rateLimitService = require('./services/serverService/rateLimitService');
 const healthService = require('./services/serverService/healthService');
 const pluginService = require('./services/pluginService/pluginService');
@@ -60,7 +61,9 @@ function sendLimited(query, kind) {
     }
     if (query.transport() === 'udp') {
         query.encode();
-        if (query._raw.len > rateLimitService.udpLimit(questionPacket)) {
+        // a signed answer gets its TSIG record after this: its room counts. One that does not fit is sent with TC,
+        // only the question and the TSIG (RFC 8945 5.3)
+        if (query._raw.len + (query._signer?.reserve ?? 0) > rateLimitService.udpLimit(questionPacket)) {
             rateLimitService.truncate(query);
             rateLimitService.noteTruncated();
         }
@@ -74,9 +77,20 @@ nameServer.on('query', async (query) => {
 
     const started = performance.now();
     try {
+        // A zone transfer (AXFR, IXFR): only to the secondaries of the list, over TCP, and with the TSIG key when one
+        // is set. Never forwarded, and not written to the query log (the security log has each one).
+        // A signed query (TSIG) is answered signed; one whose signature fails gets NOTAUTH (RFC 8945)
+        const transfer = transferService.authenticate(query) ?? transferService.answer(query);
+        if (transfer) {
+            const limited = sendLimited(query, transfer === 'refused' ? 'refused' : null);
+            statusService.countQuery(limited ?? (transfer === 'refused' ? 'refused' : 'zones'), performance.now() - started);
+            return;
+        }
         // Our own zones and standalone records first, then the blocking;
         // every other name is looked up at the upstream
         let answered = await zoneService.resolve(query);
+        // RA: recursion is available to this client (RFC 1035 4.1.1); not to the ones outside the recursion list
+        if (answered && !accessService.mayRecurse(query._client?.address)) query._flags.ra = false;
         // Not one of our names: that is a recursive question, and only the clients of the list may ask it
         // (otherwise this server is an open resolver). REFUSED, and nothing is written to the query log: anybody
         // on the internet can send these.

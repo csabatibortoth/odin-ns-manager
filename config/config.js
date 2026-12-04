@@ -130,6 +130,31 @@ const SETTINGS = [
         check: (value) => value.every((entry) => cidr.parseEntry(entry)) || 'must be addresses or ranges like 192.168.0.0/16 or 2001:db8::/32',
     },
     {
+        group: 'Zone transfers', key: 'nsTransferAllowed', env: 'ODIN_NS_TRANSFER_ALLOWED', type: 'list', fallback: [], label: 'Secondary name servers that may copy the zones (AXFR)', live: true,
+        hint: 'Addresses or CIDR ranges, comma separated. Empty (the default): no zone is given to anybody. A transfer is only answered over TCP, ' +
+            'and only for the name of a zone itself. Each transfer is written to the security log.',
+        check: (value) => value.every((entry) => cidr.parseEntry(entry)) || 'must be addresses or ranges like 192.0.2.53 or 2001:db8::/32',
+    },
+    {
+        group: 'Zone transfers', key: 'nsTransferKeyName', env: 'ODIN_NS_TRANSFER_KEY_NAME', type: 'string', fallback: '', label: 'TSIG key name of the secondaries', live: true, empty: true, max: 200,
+        hint: 'Set with the secret: then a transfer is also refused unless the secondary signs it with this key (RFC 8945). The name in the key "..." statement of the secondary.',
+        check: (value) => !value || /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(value) || 'letters, digits, dots, - and _ only',
+    },
+    {
+        group: 'Zone transfers', key: 'nsTransferKeyAlgorithm', env: 'ODIN_NS_TRANSFER_KEY_ALGORITHM', type: 'string', fallback: 'hmac-sha256', label: 'TSIG algorithm', live: true,
+        options: [
+            { value: 'hmac-sha256', text: 'hmac-sha256' },
+            { value: 'hmac-sha384', text: 'hmac-sha384' },
+            { value: 'hmac-sha512', text: 'hmac-sha512' },
+        ],
+        hint: 'MD5 and SHA-1 keys are refused.',
+    },
+    {
+        group: 'Zone transfers', key: 'nsTransferKeySecret', env: 'ODIN_NS_TRANSFER_KEY_SECRET', type: 'string', fallback: '', label: 'TSIG key secret', live: true, empty: true, secret: true, max: 1024,
+        hint: 'The base64 secret (tsig-keygen makes one), at least 16 bytes. Not shown again.',
+        check: (value) => !value || (/^[A-Za-z0-9+/]+={0,2}$/.test(value) && Buffer.from(value, 'base64').length >= 16) || 'base64, at least 16 bytes',
+    },
+    {
         group: 'Forwarding', key: 'nsUpstreamServers', env: 'ODIN_NS_UPSTREAM', type: 'list', fallback: ['1.1.1.1', '1.0.0.1'], label: 'Upstream DNS servers',
         live: true, hint: 'Comma separated addresses, with an optional port. Empty: the DNS servers of the system.',
         check: (value) => value.every(isUpstream) || 'must be IP addresses, e.g. 1.1.1.1 or 192.0.2.1:5353',

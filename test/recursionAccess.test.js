@@ -54,7 +54,7 @@ async function start(name, extra) {
 }
 
 // A DNS question sent from a chosen local address (127.0.0.2 is not an address of this machine to the server, so it is
-// "somebody else"); returns the response code and the number of answers.
+// "somebody else"); returns the response code, the number of answers, RA and the number of authority records.
 function ask(dns, name, type = 'A', from = '127.0.0.2') {
     const TYPES = { A: 1, MX: 15 };
     const labels = name.split('.').flatMap((label) => [Buffer.from([label.length]), Buffer.from(label)]);
@@ -70,7 +70,7 @@ function ask(dns, name, type = 'A', from = '127.0.0.2') {
         socket.on('message', (message) => {
             clearTimeout(timer);
             socket.close();
-            resolve({ rcode: message[3] & 0x0f, answers: message.readUInt16BE(6) });
+            resolve({ rcode: message[3] & 0x0f, answers: message.readUInt16BE(6), ra: Boolean(message[3] & 0x80), authority: message.readUInt16BE(8) });
         });
         socket.bind(0, from, () => socket.send(packet, dns, '127.0.0.1'));
     });
@@ -107,11 +107,13 @@ withDb('a client outside the list: REFUSED for foreign names, our own zones answ
     // 127.0.0.2 is not in the list: it is "somebody on the internet"
     const { dns, http } = await start('closed', { ODIN_NS_RECURSION_ALLOWED: '203.0.113.0/24' });
 
-    assert.deepEqual(await ask(dns, 'www.example.test'), { rcode: 0, answers: 1 }, 'an own name is answered for anybody');
+    // RA is clear for this client (AES-26): it may not use the recursion
+    assert.deepEqual(await ask(dns, 'www.example.test'), { rcode: 0, answers: 1, ra: false, authority: 0 }, 'an own name is answered for anybody');
     assert.equal((await ask(dns, 'www.example.org')).rcode, REFUSED);
     assert.equal((await ask(dns, 'example.com', 'MX')).rcode, REFUSED);
     // a name below our zone that does not exist is OUR answer (NXDOMAIN), not a refusal
-    assert.equal((await ask(dns, 'nothing.example.test')).rcode, NXDOMAIN);
+    const nothing = await ask(dns, 'nothing.example.test');
+    assert.deepEqual([nothing.rcode, nothing.authority, nothing.ra], [NXDOMAIN, 1, false], 'NXDOMAIN with the SOA of the zone (AES-26)');
     // the machine itself is never refused (the lookup of the user interface asks from it): forwarded, and it fails here for want of an upstream
     assert.notEqual((await ask(dns, 'www.example.org', 'A', '127.0.0.1')).rcode, REFUSED);
 
@@ -126,7 +128,7 @@ withDb('the default list lets the loopback range through; the same client is not
     const { dns } = await start('default', {});
     const answer = await ask(dns, 'www.example.org');
     assert.notEqual(answer.rcode, REFUSED);
-    assert.deepEqual(await ask(dns, 'www.example.test'), { rcode: 0, answers: 1 });
+    assert.deepEqual(await ask(dns, 'www.example.test'), { rcode: 0, answers: 1, ra: true, authority: 0 }, 'RA for a client of the list');
 });
 
 withDb('an open list on purpose: the foreign client is answered like anybody', async () => {
