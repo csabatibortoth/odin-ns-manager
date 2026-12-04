@@ -63,6 +63,13 @@ const wire = (name) => Buffer.concat([...name.split('.').filter(Boolean).map((l)
 const u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16BE(n); return b; };
 const u48 = (n) => { const b = Buffer.alloc(6); b.writeUIntBE(n, 0, 6); return b; };
 const TYPES = { AXFR: 252, IXFR: 251, SOA: 6, TXT: 16 };
+// an IXFR: the question and, in the authority section, the SOA of the secondary with its serial (RFC 1995 3)
+function ixfr(name, serial) {
+    const message = question(name, 'IXFR');
+    message.writeUInt16BE(1, 8);
+    const rdata = Buffer.concat([wire('ns1.' + name), wire('hostmaster.' + name), Buffer.from([serial >>> 24, (serial >> 16) & 255, (serial >> 8) & 255, serial & 255]), Buffer.alloc(16)]);
+    return Buffer.concat([message, wire(name), u16(6), u16(1), Buffer.alloc(4), u16(rdata.length), rdata]);
+}
 const question = (name, type) => Buffer.concat([Buffer.from([0x43, 0x21, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]), wire(name), u16(TYPES[type]), u16(1)]);
 const vars = (time, key = KEY) => Buffer.concat([wire(key), u16(255), Buffer.alloc(4), wire('hmac-sha256'), u48(time), u16(300), u16(0), u16(0)]);
 const hmac = (secret, ...parts) => crypto.createHmac('sha256', Buffer.from(secret, 'base64')).update(Buffer.concat(parts)).digest();
@@ -186,8 +193,10 @@ withDb('a secondary of the list gets the whole zone over TCP, between two SOAs; 
     const last = records(messages.at(-1)).filter((r) => r.section === 'answer');
     assert.equal(last.at(-1).type, 6, 'ends with the SOA');
 
-    // IXFR: the whole zone as well (RFC 1995 4)
-    assert.equal(answers(await tcp(dns, question('example.test', 'IXFR'))), RECORDS + 6);
+    // IXFR from a serial this process has no history of: the whole zone (RFC 1995 4); without the SOA of the
+    // secondary: FORMERR
+    assert.equal(answers(await tcp(dns, ixfr('example.test', 41))), RECORDS + 6);
+    assert.equal(rcode((await tcp(dns, question('example.test', 'IXFR')))[0]), 1);
     // another client, UDP, a name inside the zone and a name that is not ours: REFUSED
     assert.equal(rcode((await tcp(dns, question('example.test', 'AXFR'), '127.0.0.3'))[0]), REFUSED);
     assert.equal(rcode(await udp(dns, question('example.test', 'AXFR'))), REFUSED);
@@ -195,11 +204,11 @@ withDb('a secondary of the list gets the whole zone over TCP, between two SOAs; 
     assert.equal(rcode((await tcp(dns, question('example.org', 'AXFR')))[0]), REFUSED, 'never forwarded');
 
     const status = await (await fetch(`http://127.0.0.1:${http}/api/service/status`)).json();
-    assert.equal(status.dns.queries.refused, 4);
+    assert.equal(status.dns.queries.refused, 5);
     await new Promise((resolve) => setTimeout(resolve, 300));
     const log = securityLog(path.join(folder, 'list'));
-    assert.match(log, /Zone transfer \(AXFR\): example\.test serial 42, 606 records to 127\.0\.0\.2 \(no TSIG key\)/);
-    assert.match(log, /Zone transfer \(IXFR\): example\.test/);
+    assert.match(log, /Zone transfer \(AXFR\): example\.test serial 42, whole zone, 606 records to 127\.0\.0\.2 \(no TSIG key\)/);
+    assert.match(log, /Zone transfer \(IXFR\): example\.test serial 42, whole zone \(serial 41 not in the history\), 606 records/);
     assert.match(log, /Zone transfer refused: example\.test to 127\.0\.0\.3 - not in the list of secondaries/);
     // the second refusal of 127.0.0.2 (the name not ours) within ten minutes is not logged again
     assert.equal((log.match(/refused: [^\n]* to 127\.0\.0\.2/g) || []).length, 1);
