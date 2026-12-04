@@ -113,9 +113,9 @@ function fetch(key, name, type) {
     return task;
 }
 
-// Resolves with a list of { record, ttl }. The TTL of a cached answer is what
-// is left of it. Rejects with the error of the resolver when the lookup fails.
-async function search(name, type) {
+// Resolves with { answers: [{ record, ttl }], secure }: secure is true only when DNSSEC validated every address of the
+// answer. The TTL of a cached answer is what is left of it. Rejects with the error of the resolver when the lookup fails.
+async function find(name, type) {
     const key = `${type}:${name.toLowerCase()}`;
     const now = Date.now();
 
@@ -126,10 +126,16 @@ async function search(name, type) {
     }
 
     if (entry.error) throw entry.error;
-    if (entry.expires <= now) return entry.answers; // fresh, or not cacheable
+    const secure = entry.secure === true;
+    if (entry.expires <= now) return { answers: entry.answers, secure }; // fresh, or not cacheable
 
     const left = Math.ceil((entry.expires - now) / 1000);
-    return entry.answers.map((answer) => ({ record: answer.record, ttl: Math.min(answer.ttl, left) }));
+    return { answers: entry.answers.map((answer) => ({ record: answer.record, ttl: Math.min(answer.ttl, left) })), secure };
+}
+
+// Resolves with a list of { record, ttl } (see find)
+async function search(name, type) {
+    return (await find(name, type)).answers;
 }
 
 // Answers a query of the server: adds the records that are found, or sets the
@@ -138,9 +144,14 @@ async function resolve(query) {
     const name = query.name();
     query._flags.ra = true; // recursion is available, as the recursor itself reports
     try {
-        for (const answer of await search(name, query.type())) {
+        const { answers, secure } = await find(name, query.type());
+        for (const answer of answers) {
             query.addAnswer(name, answer.record, answer.ttl);
         }
+        // AD, "the data is authentic" (RFC 4035 3.2.3, RFC 6840 5.8): only when DNSSEC validated every address of the
+        // answer, and only for a client that asked for it (AD or DO). Never for the own zones, which are not signed,
+        // nor for blocked answers, nor for the record types that are not validated (AES-92).
+        if (secure && answers.length > 0 && query.adRequested()) query._flags.ad = true;
     } catch (error) {
         query.setError(RESPONSE_CODES[error.code] || 'eserver');
     }

@@ -1012,6 +1012,12 @@ temporary file; they need no database.
 
 ## Release notes
 
+### Unreleased
+
+#### Fixed
+
+- **The AD bit** (AES-92, needs njord-ns-server with `query.adRequested()`): every answer copied the AD bit of the question, so a client that set it (`dig` does by default) was told that data nobody validated is authentic. Now AD is set only for a forwarded answer whose addresses DNSSEC validated (setting *DNSSEC for forwarded addresses*), and only for a client that asked for it (AD or DO). The own zones are not signed and never have it.
+
 ### 2.17.0
 
 #### New
