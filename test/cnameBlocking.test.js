@@ -112,3 +112,25 @@ test('a CNAME loop ends the walk; with blocking off no CNAME is asked at all', a
     assert.deepEqual(addresses(await searchService.resolve(query('shop.cloaked.test'))), ['192.0.2.7']);
     assert.deepEqual(cnameQuestions, []);
 });
+
+test('an answer cached while blocking could not block is checked once it can (Gordon, AES-49 review)', async () => {
+    // blocking off: the chain is not asked, the answer is cached
+    blockService.replace({ settings: { enabled: false, mode: 'NULL_IP' }, names: [], rules: [] });
+    searchService.clearCache();
+    cnameQuestions.length = 0;
+    assert.deepEqual(addresses(await searchService.resolve(query('shop.cloaked.test'))), ['192.0.2.7']);
+    assert.deepEqual(cnameQuestions, []);
+    // switched on, with nothing to block yet: still nothing asked
+    blockService.replace({ settings: { enabled: true, mode: 'NULL_IP' } });
+    assert.deepEqual(addresses(await searchService.resolve(query('shop.cloaked.test'))), ['192.0.2.7']);
+    // the first list arrives: the cached alias is checked, without waiting for its TTL
+    blockService.replace({ names: ['collect.tracker.test'], lists: 1 });
+    const q = query('shop.cloaked.test');
+    assert.equal(await searchService.resolve(q), 'blocked');
+    assert.deepEqual(addresses(q), ['0.0.0.0']);
+    assert.ok(cnameQuestions.length > 0, 'the chain was asked then');
+    // the chain is now kept with the entry: asked once
+    const asked = cnameQuestions.length;
+    await searchService.resolve(query('shop.cloaked.test'));
+    assert.equal(cnameQuestions.length, asked);
+});

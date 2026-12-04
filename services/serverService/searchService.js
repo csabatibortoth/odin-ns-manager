@@ -112,8 +112,9 @@ function fetch(key, name, type) {
 
     const asked = recursor.lookup(name, type).then((answers) => ({ answers }), (error) => ({ error }));
     const verdict = secureLookup && FAMILIES[type] ? validate(name, type) : null;
-    // Asked next to the lookup itself, so it adds no wait unless the chain is long; only when something can block
-    const aliases = type !== 'CNAME' && blockService.active() ? aliasesOf(name) : [];
+    // Asked next to the lookup itself, so it adds no wait unless the chain is long; only when something can block.
+    // null: not asked (see chainOf), [] asked and the name is no alias
+    const aliases = type !== 'CNAME' && blockService.active() ? aliasesOf(name) : null;
     task = Promise.all([asked, verdict, aliases])
         .then(
             ([result, known, chain]) => ({ ...checked(name, type, result, known), aliases: chain }),
@@ -137,6 +138,18 @@ function fetch(key, name, type) {
     return task;
 }
 
+// The chain of a cache entry. An entry filled while blocking could not block has none (null): once it can, the chain is
+// asked then, once for the entry, and kept with it, so a list or rule that arrives later counts at once and not only
+// when the answer expires (AES-49 review).
+async function chainOf(entry, name, type) {
+    if (entry.aliases || type === 'CNAME' || !blockService.active()) return entry.aliases || [];
+    entry.aliasTask ||= aliasesOf(name).then((chain) => {
+        entry.aliases = chain;
+        return chain;
+    });
+    return entry.aliasTask;
+}
+
 // Resolves with { answers: [{ record, ttl }], secure }: secure is true only when DNSSEC validated every address of the
 // answer. The TTL of a cached answer is what is left of it. Rejects with the error of the resolver when the lookup fails.
 async function find(name, type) {
@@ -151,7 +164,7 @@ async function find(name, type) {
 
     if (entry.error) throw entry.error;
     const secure = entry.secure === true;
-    const aliases = entry.aliases || [];
+    const aliases = await chainOf(entry, name, type);
     if (entry.expires <= now) return { answers: entry.answers, secure, aliases }; // fresh, or not cacheable
 
     const left = Math.ceil((entry.expires - now) / 1000);
