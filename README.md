@@ -478,8 +478,16 @@ another name server (BIND, Knot, or another Odin) and answers for them. Open
   its challenge records of Let's Encrypt cannot be changed here (the API answers
   `409`). Change them on the primary.
 - The primary is asked again after the *refresh* time of the zone's SOA, after
-  its *retry* time when that fails, and **at once when it sends a NOTIFY** (only
-  a NOTIFY from the primary's address, for a zone of the list, is accepted).
+  its *retry* time when that fails, and **at once when it sends a NOTIFY**. A
+  NOTIFY is taken only from the primary's address, for a zone of the list, and,
+  when a TSIG key is set, only **signed with that key** (BIND: `key` in
+  `also-notify`, below); any other NOTIFY is answered REFUSED.
+- The TSIG key is set with its name and its secret, or not at all. With only one
+  of them set nothing is asked of the primary and no NOTIFY is taken: the
+  dashboard says why. Without a key the transfers are unsigned and a NOTIFY is
+  trusted by its source address alone; use that only on a network you trust.
+- Only a change list that starts from the serial held here is applied; any other
+  answer brings the whole zone.
 - A copy that could not be checked for the *expire* time of its SOA is no
   longer answered, until the next transfer works.
 - A zone taken off the list is deleted here. A zone of this server with the same
@@ -497,7 +505,7 @@ zone "example.com" {
     type primary;
     file "example.com.db";
     allow-transfer { key "transfer.example.com"; };
-    also-notify { 192.0.2.54; };   // this server
+    also-notify { 192.0.2.54 key "transfer.example.com"; };   // this server, the NOTIFY signed
 };
 ```
 
@@ -1150,6 +1158,8 @@ temporary file; they need no database.
 
 - A NOTIFY sent to this server is answered REFUSED (before: NOTIMP), unless it comes from the primary of a secondary zone.
 - A zone transfer must be signed with the key of the secondaries (`ODIN_NS_TRANSFER_KEY_*`) itself: this server now also knows the key of its own primary, and a transfer signed with that one is refused.
+- The NOTIFY this server sends to its secondaries is signed with that key when it is set (a BIND secondary logs `received notify ... TSIG`).
+- A key of the secondaries set by half (a name without a secret, or the other way) refuses every transfer; before, the transfers went unsigned. The dashboard shows it.
 
 ### 2.19.0
 

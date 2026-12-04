@@ -54,10 +54,15 @@ function allKeys() {
     return all;
 }
 
-// The TSIG key the secondaries must sign with: null when none is set (the address list alone decides)
+// A key set by half (a name without a secret, or a secret without a name): no transfer at all (review AES-97 #3)
+const INCOMPLETE = 'incomplete';
+
+// The TSIG key the secondaries must sign with: null when none is set (the address list alone decides), INCOMPLETE
+// when only its name or only its secret is set
 function transferKeys() {
     const { nsTransferKeyName: name, nsTransferKeyAlgorithm: algorithm, nsTransferKeySecret: secret } = config;
-    if (!name || !secret) return null;
+    if (!name && !secret) return null;
+    if (!name || !secret) return INCOMPLETE;
     const from = `${name}\n${algorithm}\n${secret}`;
     if (from !== keysFrom) {
         keys = named.tsig.keys([{ name, algorithm, secret }]);
@@ -161,6 +166,7 @@ function answer(query) {
     const check = query._tsig ?? null;
     // signed with the key of the secondaries: not with another key this server knows (that of its own primary)
     const required = transferKeys();
+    if (required === INCOMPLETE) return refuse('the TSIG key of the secondaries is set by half: set its name and its secret, or neither');
     if (required && (!check || !required.has(check.key.name))) return refuse('not signed with the TSIG key of the secondaries');
 
     query._flags.aa = true;
@@ -210,7 +216,8 @@ module.exports = {
     answer,
     mayTransfer,
     requestedSerial,
-    state: () => ({ allowed: config.nsTransferAllowed, signed: transferKeys() !== null, ...counters }),
+    state: () => ({ allowed: config.nsTransferAllowed, signed: transferKeys() !== null && transferKeys() !== INCOMPLETE,
+        keyIncomplete: transferKeys() === INCOMPLETE, ...counters }),
     reset: () => {
         counters.transfers = 0;
         counters.refused = 0;

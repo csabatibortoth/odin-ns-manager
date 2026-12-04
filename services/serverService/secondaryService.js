@@ -30,6 +30,9 @@ let transferFn = named.transfer;
 const zones = new Map(); // name -> { timer, running, again, serial, checkedAt, transferredAt, error, skipped, next }
 let started = false;
 
+// RFC 1982: whether serial a is newer than b
+const newer = (a, b) => a !== b && ((a - b) >>> 0) < 0x80000000;
+
 const cleanName = (name) => String(name).toLowerCase().trim().replace(/\.$/, '');
 const list = () => [...new Set((config.nsSecondaryZones || []).map(cleanName).filter(Boolean))];
 
@@ -38,11 +41,22 @@ function primary() {
     return target ? { ...target, text: config.nsSecondaryPrimary.trim() } : null;
 }
 
+// The TSIG key of the primary: null when none is set (transfers unsigned, NOTIFY by address); an error when only
+// its name or only its secret is set: then nothing is asked and no NOTIFY is taken (review AES-97 #3, fail closed)
+const INCOMPLETE = 'the TSIG key for the primary is set by half: set its name and its secret, or neither';
 function key() {
     const { nsSecondaryKeyName: name, nsSecondaryKeyAlgorithm: algorithm, nsSecondaryKeySecret: secret } = config;
-    if (!name || !secret) return null;
+    if (!name && !secret) return null;
+    if (!name || !secret) throw new Error(INCOMPLETE);
     return named.tsig.keys([{ name, algorithm, secret }]).get(cleanName(name));
 }
+const keyOrError = () => {
+    try {
+        return { key: key(), error: null };
+    } catch (err) {
+        return { key: null, error: err.message };
+    }
+};
 
 // The data of a record in the form it is stored (the constructor arguments of njord's record classes)
 function storedData(type, data) {
@@ -113,9 +127,16 @@ async function refreshZone(name) {
             return;
         }
         const samePrimary = zone?.secondary?.primary === source.text;
-        const ask = (type) => transferFn({ host: source.address, port: source.port, zone: name, type, serial: zone?.soa.serial, key: key(),
+        const signWith = key();
+        const ask = (type) => transferFn({ host: source.address, port: source.port, zone: name, type, serial: zone?.soa.serial, key: signWith,
             localAddress: localAddressFor(source.family), timeout: 30_000 });
         let result = await ask(zone && samePrimary ? 'IXFR' : 'AXFR');
+        // review AES-97 #1: only a delta from the serial held is applied, and "up to date" only when the primary is not
+        // newer; otherwise the whole zone
+        if ((result.kind === 'ixfr' && result.steps[0]?.from !== zone?.soa.serial) ||
+            (result.kind === 'current' && newer(result.soa.data.serial, zone.soa.serial))) {
+            result = await ask('AXFR');
+        }
         const now = new Date();
         if (result.kind === 'current') {
             // an expired copy that the primary confirms is answered again: its stamp changes, so it is read again
@@ -244,12 +265,16 @@ function stop() {
 }
 
 // A NOTIFY (RFC 1996): from the primary, for a zone of the list, it is answered and the zone is asked for at once.
-// Returns false when the NOTIFY is not for us (REFUSED).
-function notified(name, address) {
+// With a TSIG key for the primary set, the NOTIFY must be signed with it (review AES-97 #2): signedWith is the name of
+// the key the NOTIFY was signed with (checked already), or null. Returns false when the NOTIFY is not taken (REFUSED).
+function notified(name, address, signedWith = null) {
     const zone = cleanName(name);
     const source = primary();
     const from = String(address || '').replace(/^::ffff:/, '');
     if (!source || !zones.has(zone) || from !== source.address) return false;
+    const { key: required, error } = keyOrError();
+    if (error) return false;
+    if (required && signedWith !== required.name) return false;
     schedule(zone, 0);
     return true;
 }
@@ -265,7 +290,8 @@ module.exports = {
     refreshZone,
     state: () => ({
         primary: config.nsSecondaryPrimary || null,
-        signed: key() !== null,
+        signed: keyOrError().key !== null,
+        keyError: keyOrError().error,
         zones: [...zones].map(([name, s]) => ({ name, serial: s.serial, checkedAt: s.checkedAt, transferredAt: s.transferredAt, error: s.error, skipped: s.skipped, next: s.next })),
     }),
     // for the tests

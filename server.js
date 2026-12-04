@@ -88,7 +88,8 @@ nameServer.on('query', async (query) => {
         // A NOTIFY (RFC 1996) from the primary of a secondary zone: answered, and the zone is asked for at once.
         // From anybody else, or for another zone: REFUSED
         if (query._flags.opcode === 4) {
-            const ours = query.type() === 'SOA' && secondaryService.notified(query.name(), query._client?.address);
+            // signed with the key of the primary when one is set (checked by authenticate above)
+            const ours = query.type() === 'SOA' && secondaryService.notified(query.name(), query._client?.address, query._tsig?.key?.name ?? null);
             if (ours) query._flags.aa = true;
             else query.setError('erefuse');
             statusService.countQuery(sendLimited(query, ours ? null : 'refused') ?? (ours ? 'zones' : 'refused'));

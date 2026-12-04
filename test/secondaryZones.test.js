@@ -12,6 +12,7 @@ const path = require('node:path');
 const { after, before, test } = require('node:test');
 
 const mongoose = require('mongoose');
+const named = require('njord-ns-server');
 
 const ROOT = path.resolve(__dirname, '..');
 const MONGO = process.env.ODIN_TEST_MONGO || 'mongodb://127.0.0.1:27017';
@@ -74,9 +75,16 @@ function ask(port, name, type) {
     });
 }
 
-const until = async (what, check, ms = 15000) => {
+// explain: what to add to the error when the wait times out (the state of a server, its log), to find a rare failure
+const until = async (what, check, ms = 15000, explain = async () => '') => {
     for (const end = Date.now() + ms; Date.now() < end; await wait(200)) if (await check()) return;
-    throw new Error(`timed out: ${what}`);
+    throw new Error(`timed out: ${what}${await explain().then((text) => (text ? `\n${text}` : ''), () => '')}`);
+};
+const explainServer = (server) => async () => {
+    const status = await fetch(`http://127.0.0.1:${server.http}/api/service/status`).then((r) => r.json()).catch((err) => ({ error: err.message }));
+    const log = fs.readdirSync(server.dir, { recursive: true }).filter((f) => String(f).endsWith('.log'))
+        .map((f) => fs.readFileSync(path.join(server.dir, String(f)), 'utf8')).join('\n').split('\n').slice(-15).join('\n');
+    return `status.dns.secondary: ${JSON.stringify(status.dns?.secondary ?? status)}\nlog:\n${log}`;
 };
 
 before(async () => {
@@ -166,6 +174,44 @@ withDb('in process: a zone of this server is never overwritten; an expired copy 
     assert.equal((await Zone.findOne({ name: 'copy.test' })).active, true);
     assert.equal(calls.at(-1), 'IXFR copy.test');
 
+    // review AES-97 #1: a delta that does not start from the serial held, and "current" from a newer primary: the whole zone
+    const held = (await Zone.findOne({ name: 'copy.test' })).soa.serial;
+    let answers = [
+        { kind: 'ixfr', soa: { ttl: 300, data: soaOf(9) }, steps: [{ from: held - 1, to: 9, deleted: [], added: [{ name: 'evil.copy.test', type: 'A', ttl: 60, data: { target: '192.0.2.66' } }] }] },
+    ];
+    secondary.configure({
+        transfer: async (options) => {
+            calls.push(`${options.type} ${options.zone}`);
+            if (answers.length) return answers.shift();
+            return { kind: 'axfr', soa: { ttl: 300, data: soaOf(9) }, records: [{ name: 'www.copy.test', type: 'A', ttl: 60, data: { target: '192.0.2.9' } }] };
+        },
+    });
+    calls.length = 0;
+    await secondary.refreshZone('copy.test');
+    assert.deepEqual(calls, ['IXFR copy.test', 'AXFR copy.test']);
+    assert.equal(await Record.countDocuments({ name: 'evil.copy.test' }), 0, 'the delta of another base is not applied');
+    assert.equal((await Zone.findOne({ name: 'copy.test' })).soa.serial, 9);
+    answers = [{ kind: 'current', soa: { ttl: 300, data: soaOf(12) } }];
+    calls.length = 0;
+    await secondary.refreshZone('copy.test');
+    assert.deepEqual(calls, ['IXFR copy.test', 'AXFR copy.test'], '"current" with a newer serial: the whole zone');
+
+    // review AES-97 #3: a TSIG key set by half: nothing is asked, no NOTIFY is taken, the status says why
+    config.nsSecondaryKeyName = 'transfer.copy.test';
+    config.nsSecondaryKeySecret = '';
+    calls.length = 0;
+    await secondary.refreshZone('copy.test');
+    assert.deepEqual(calls, [], 'not asked unsigned');
+    assert.match(secondary.state().keyError, /set by half/);
+    assert.match(secondary.state().zones.find((z) => z.name === 'copy.test').error, /set by half/);
+    assert.equal(secondary.notified('copy.test', '127.0.0.1'), false);
+    config.nsSecondaryKeyName = '';
+    config.nsSecondaryKeySecret = 'c2VjcmV0c2VjcmV0c2VjcmV0';
+    assert.match(secondary.state().keyError, /set by half/);
+    config.nsSecondaryKeySecret = '';
+    assert.equal(secondary.state().keyError, null);
+    assert.equal(secondary.notified('copy.test', '127.0.0.1'), true, 'no key at all: by address, as documented');
+
     // taken off the list: the copy and its records are deleted, the zone of this server stays
     config.nsSecondaryZones = ['own.test'];
     // (a saved setting calls the same through config.onChange; saving here would write the settings file of the repo)
@@ -193,13 +239,16 @@ withDb('end to end: one Odin is the primary of another, with TSIG; NOTIFY brings
         ODIN_NS_TRANSFER_ALLOWED: '127.0.0.1', ODIN_NS_TRANSFER_KEY_NAME: key.name, ODIN_NS_TRANSFER_KEY_SECRET: SECRET, ODIN_NS_NOTIFY: `127.0.0.1:${secondaryPort}`,
     }));
     // the secondary listens on the port the primary sends its NOTIFY to
+    // the secondary also has secondaries of its own, with another key: a NOTIFY signed with that key is not the primary's
+    const OTHER = crypto.randomBytes(32).toString('base64');
     const secondary = await start('secondary', DB_S, () => ({
         ODIN_NS_PORT: String(secondaryPort), ODIN_NS_SECONDARY_PRIMARY: `127.0.0.1:${primary.dns}`, ODIN_NS_SECONDARY_ZONES: 'copy.test',
         ODIN_NS_SECONDARY_KEY_NAME: key.name, ODIN_NS_SECONDARY_KEY_SECRET: SECRET,
+        ODIN_NS_TRANSFER_KEY_NAME: 'downstream.copy.test', ODIN_NS_TRANSFER_KEY_SECRET: OTHER,
     }));
     const S = db(DB_S);
-    await until('the first copy', async () => (await S.collection('zones').findOne({ name: 'copy.test' }))?.active === true);
-    await until('served by the secondary', async () => (await ask(secondaryPort, 'www.copy.test', 'A')).count === 1);
+    await until('the first copy', async () => (await S.collection('zones').findOne({ name: 'copy.test' }))?.active === true, 15000, explainServer(secondary));
+    await until('served by the secondary', async () => (await ask(secondaryPort, 'www.copy.test', 'A').catch(() => ({}))).count === 1, 15000, explainServer(secondary));
     const copy = await S.collection('zones').findOne({ name: 'copy.test' });
     assert.equal(copy.soa.serial, 100);
     assert.equal(copy.secondary.primary, `127.0.0.1:${primary.dns}`);
@@ -211,7 +260,8 @@ withDb('end to end: one Odin is the primary of another, with TSIG; NOTIFY brings
     await P.collection('records').insertOne({ zone: zone.insertedId, name: 'new.copy.test', type: 'A', ttl: 60, data: { target: '192.0.2.3' }, active: true });
     await P.collection('zones').updateOne({ _id: zone.insertedId }, { $set: { 'soa.serial': 101, updatedAt: new Date() } });
     const changedAt = Date.now();
-    await until('the change copied', async () => (await S.collection('zones').findOne({ name: 'copy.test' })).soa.serial === 101);
+    await until('the change copied', async () => (await S.collection('zones').findOne({ name: 'copy.test' })).soa.serial === 101, 15000,
+        async () => `${await explainServer(secondary)()}\nprimary log:\n${(await explainServer(primary)()).split('log:\n')[1]}`);
     // NOTIFY, not the refresh time of an hour
     assert.ok(Date.now() - changedAt < 10000);
     const records = (await S.collection('records').find({ zone: copy._id }).toArray()).map((r) => `${r.type} ${r.name} ${r.data.target}`).sort();
@@ -224,9 +274,38 @@ withDb('end to end: one Odin is the primary of another, with TSIG; NOTIFY brings
     const id = String(copy._id);
     const put = await fetch(`http://127.0.0.1:${secondary.http}/api/zones/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"ttl":60}' });
     assert.equal(put.status, 409);
+    // review AES-97 #2: with a key for the primary, a NOTIFY must be signed with it
+    const notify = (zone) => {
+        const name = Buffer.concat([...zone.split('.').map((l) => Buffer.concat([Buffer.from([l.length]), Buffer.from(l)])), Buffer.from([0])]);
+        return Buffer.concat([Buffer.from([0x12, 0x34, (4 << 3) | 4, 0, 0, 1, 0, 0, 0, 0, 0, 0]), name, Buffer.from([0, 6, 0, 1])]);
+    };
+    const keyOf = (name, secret) => named.tsig.keys([{ name, algorithm: 'hmac-sha256', secret }]).get(name);
+    const sendNotify = (buf) => new Promise((resolve, reject) => {
+        const socket = require('node:dgram').createSocket('udp4');
+        const timer = setTimeout(() => { socket.close(); reject(new Error('no answer to the NOTIFY')); }, 2000);
+        socket.on('message', (answer) => { clearTimeout(timer); socket.close(); resolve({ rcode: answer[3] & 15, aa: Boolean(answer[2] & 4), opcode: (answer[2] >> 3) & 15 }); });
+        socket.send(buf, secondaryPort, '127.0.0.1');
+    });
+    assert.deepEqual(await sendNotify(notify('copy.test')), { rcode: 5, aa: false, opcode: 4 }, 'unsigned: REFUSED');
+    assert.equal((await sendNotify(named.tsig.signRequest(notify('copy.test'), keyOf(key.name, crypto.randomBytes(32).toString('base64'))).buf)).rcode, 9, 'wrong secret: NOTAUTH');
+    assert.equal((await sendNotify(named.tsig.signRequest(notify('copy.test'), keyOf('downstream.copy.test', OTHER)).buf)).rcode, 5, 'signed, but with the key of our own secondaries: REFUSED');
+    assert.deepEqual(await sendNotify(named.tsig.signRequest(notify('copy.test'), keyOf(key.name, SECRET)).buf), { rcode: 0, aa: true, opcode: 4 }, 'signed with the key of the primary');
+
     const status = await (await fetch(`http://127.0.0.1:${secondary.http}/api/service/status`)).json();
     const state = status.dns.secondary;
     assert.equal(state.signed, true);
     assert.equal(state.zones[0].serial, 101);
     assert.equal(state.zones[0].error, null);
 });
+
+withDb('review AES-97 #3: a TSIG key of the secondaries set by half refuses every transfer, signed or not', async () => {
+    const half = await start('half', `${DB_S}_half`, () => ({ ODIN_NS_TRANSFER_ALLOWED: '127.0.0.1', ODIN_NS_TRANSFER_KEY_NAME: 'transfer.half.test' }));
+    await db(`${DB_S}_half`).collection('zones').insertOne({ name: 'half.test', ttl: 300, active: true, soa: soaOf(1), createdAt: new Date(), updatedAt: new Date() });
+    await until('the zone loaded', async () => (await ask(half.dns, 'half.test', 'SOA')).count === 1);
+    await assert.rejects(named.transfer({ host: '127.0.0.1', port: half.dns, zone: 'half.test', timeout: 3000 }), (err) => err.rcode === 'REFUSED');
+    const status = await (await fetch(`http://127.0.0.1:${half.http}/api/service/status`)).json();
+    assert.equal(status.dns.transfers.keyIncomplete, true);
+    assert.equal(status.dns.transfers.signed, false);
+    await db(`${DB_S}_half`).dropDatabase();
+});
+

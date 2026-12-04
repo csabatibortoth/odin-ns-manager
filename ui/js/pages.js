@@ -118,6 +118,8 @@ export async function dashboard($page) {
                 // the limits of DNS over TCP (AES-30)
                 s.dns.tcp && s.dns.limits ? ['TCP connections', tcpLimitsText(s.dns.limits.tcp)] : null,
                 s.dns.limits ? ['Wrong EDNS0 questions', `${s.dns.limits.edns.formerr} malformed (FORMERR), ${s.dns.limits.edns.badvers} of an unknown version (BADVERS)`] : null,
+                // review AES-97 #3: a TSIG key set by half stops every transfer
+                s.dns.transfers?.keyIncomplete ? ['Zone transfers', badge('Stopped: TSIG key set by half (settings)', 'danger')] : null,
                 ['Resolver for', el('span', { class: 'mono break', text: s.dns.recursion.allowed.includes('0.0.0.0/0') || s.dns.recursion.allowed.includes('::/0') ? 'everybody (open resolver)' : `${s.dns.recursion.allowed.length} range(s): see the settings` })],
             ]),
             card(
