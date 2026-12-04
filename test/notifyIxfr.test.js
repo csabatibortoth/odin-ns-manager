@@ -278,10 +278,11 @@ async function notifyAndIxfr(listening) {
     // a secondary that says it is newer: the SOA alone
     assert.deepEqual(all(await tcp(dns, ixfr('example.test', 103))), ['SOA 102']);
 
-    // NOTIFY, UPDATE and STATUS sent to this server: NOTIMP, nothing answered
-    for (const opcode of [4, 5, 2]) {
+    // UPDATE and STATUS sent to this server: NOTIMP, nothing answered. A NOTIFY that is not from the primary of a
+    // secondary zone (none is set here): REFUSED (AES-28, Odin as a secondary)
+    for (const [opcode, code] of [[4, 5], [5, 4], [2, 4]]) {
         const reply = await udp(dns, question('example.test', 6, opcode));
-        assert.deepEqual([reply[3] & 0x0f, reply.readUInt16BE(6), (reply[2] >> 3) & 0x0f], [4, 0, opcode], `opcode ${opcode}`);
+        assert.deepEqual([reply[3] & 0x0f, reply.readUInt16BE(6), (reply[2] >> 3) & 0x0f], [code, 0, opcode], `opcode ${opcode}`);
     }
 
     await wait(300);

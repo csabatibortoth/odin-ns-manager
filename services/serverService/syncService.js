@@ -124,6 +124,11 @@ async function run(trigger = 'schedule') {
         state.lastSuccessAt = new Date();
         state.lastError = null;
         logs().addInfoLogBasicInfoEntry('Synchronized with ', config.syncUrl, ': ', result.errors?.length ? `${result.errors.length} item(s) refused` : 'done');
+        // a zone that comes both ways (AES-28): the copy by zone transfer wins, the synchronization leaves it
+        if (result.secondaryZones?.length) {
+            logs().addErrorLogErrorEntry('Synchronization: ', result.secondaryZones.join(', '), ' also come(s) by zone transfer (secondary zones):',
+                ' left as copied from ', config.nsSecondaryPrimary || 'the primary name server', '. Take them out of one of the two.');
+        }
         onApplied(result);
         mailService.report('sync', null, { title: 'The synchronization' });
         return result;

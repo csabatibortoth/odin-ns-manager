@@ -13,6 +13,7 @@ const certificateWatch = require('./services/serverService/certificateWatch');
 const accessService = require('./services/serverService/accessService');
 const transferService = require('./services/serverService/transferService');
 const notifyService = require('./services/serverService/notifyService');
+const secondaryService = require('./services/serverService/secondaryService');
 const rateLimitService = require('./services/serverService/rateLimitService');
 const healthService = require('./services/serverService/healthService');
 const pluginService = require('./services/pluginService/pluginService');
@@ -84,7 +85,16 @@ nameServer.on('query', async (query) => {
             statusService.countQuery(sendLimited(query, 'refused') ?? 'refused', performance.now() - started);
             return;
         }
-        // Only questions (opcode QUERY) are answered: NOTIFY, UPDATE and the others are not implemented here
+        // A NOTIFY (RFC 1996) from the primary of a secondary zone: answered, and the zone is asked for at once.
+        // From anybody else, or for another zone: REFUSED
+        if (query._flags.opcode === 4) {
+            const ours = query.type() === 'SOA' && secondaryService.notified(query.name(), query._client?.address);
+            if (ours) query._flags.aa = true;
+            else query.setError('erefuse');
+            statusService.countQuery(sendLimited(query, ours ? null : 'refused') ?? (ours ? 'zones' : 'refused'));
+            return;
+        }
+        // Only questions (opcode QUERY) and NOTIFY are answered: UPDATE and the others are not implemented here
         if (query._flags.opcode !== 0) {
             query.setError('enotimp');
             statusService.countQuery(sendLimited(query, 'refused') ?? 'refused');
@@ -175,6 +185,8 @@ async function main() {
             notifyService.notify(names, (name) => zoneService.transferZone(name)?.soa).catch(() => {});
         });
         console.log('Serving %d zone(s) from the database', await zoneService.start());
+        // The copies of the zones of a primary (Odin as a DNS secondary)
+        await secondaryService.start({ applied: () => zoneService.refresh() });
     }
 
     if (dbConnected) {
@@ -216,6 +228,7 @@ async function main() {
         nameServer.close();
         zoneService.stop();
         notifyService.stop();
+        secondaryService.stop();
         blockService.stop();
         statusService.stop();
         syncService.stop();

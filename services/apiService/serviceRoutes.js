@@ -63,6 +63,8 @@ function status() {
             queries: { ...statusService.queries },
             // Who may use this server as a resolver: the list, and how many were refused
             recursion: accessService.state(),
+            // Odin as a DNS secondary: the primary, and the state of each copy
+            secondary: require('../serverService/secondaryService').state(),
             // The rate limit: what was dropped, what was answered with "ask again over TCP", what did not fit in a UDP packet
             rateLimit: rateLimitService.state(),
             // The limits of DNS over TCP and the answers to wrong EDNS0 (AES-30): what they did since the start

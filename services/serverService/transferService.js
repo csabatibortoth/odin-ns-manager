@@ -37,6 +37,23 @@ function mayTransfer(address) {
     return cidr.contains(allowed, client);
 }
 
+// Every TSIG key this server knows: the one of its secondaries, and the one of its primary (nsSecondaryKey*, a
+// primary may sign its NOTIFY with it)
+let allFrom = null;
+let all = new Map();
+function allKeys() {
+    const entries = [
+        [config.nsTransferKeyName, config.nsTransferKeyAlgorithm, config.nsTransferKeySecret],
+        [config.nsSecondaryKeyName, config.nsSecondaryKeyAlgorithm, config.nsSecondaryKeySecret],
+    ].filter(([name, , secret]) => name && secret);
+    const from = JSON.stringify(entries);
+    if (from !== allFrom) {
+        all = named.tsig.keys(entries.map(([name, algorithm, secret]) => ({ name, algorithm, secret })));
+        allFrom = from;
+    }
+    return all;
+}
+
 // The TSIG key the secondaries must sign with: null when none is set (the address list alone decides)
 function transferKeys() {
     const { nsTransferKeyName: name, nsTransferKeyAlgorithm: algorithm, nsTransferKeySecret: secret } = config;
@@ -70,7 +87,7 @@ function logRefused(client, zone, reason, now = Date.now()) {
 function authenticate(query) {
     const buf = query._raw?.buf;
     if (!buf || buf.length < 12 || buf.readUInt16BE(10) === 0) return null;
-    const check = named.tsig.verify(buf, transferKeys() ?? new Map());
+    const check = named.tsig.verify(buf, allKeys());
     if (check === null) return null;
     if (check.ok) {
         query._tsig = check;
@@ -142,7 +159,9 @@ function answer(query) {
 
     // authenticate() has checked a TSIG already, and the answer is signed
     const check = query._tsig ?? null;
-    if (transferKeys() && !check) return refuse('not signed with the TSIG key');
+    // signed with the key of the secondaries: not with another key this server knows (that of its own primary)
+    const required = transferKeys();
+    if (required && (!check || !required.has(check.key.name))) return refuse('not signed with the TSIG key of the secondaries');
 
     query._flags.aa = true;
     const soa = zone.soa;
