@@ -196,6 +196,23 @@ withDb('in process: a zone of this server is never overwritten; an expired copy 
     await secondary.refreshZone('copy.test');
     assert.deepEqual(calls, ['IXFR copy.test', 'AXFR copy.test'], '"current" with a newer serial: the whole zone');
 
+    // review AES-97 r2: an expired copy and "current" with an OLDER serial (a restore on the primary): not a
+    // confirmation, the whole zone is asked for; with the very serial held, the copy is answered again without a transfer
+    const expire = async () => Zone.updateOne({ name: 'copy.test' }, { $set: { active: false } });
+    const serialNow = (await Zone.findOne({ name: 'copy.test' })).soa.serial;
+    await expire();
+    answers = [{ kind: 'current', soa: { ttl: 300, data: soaOf(serialNow - 3) } }, { kind: 'axfr', soa: { ttl: 300, data: soaOf(serialNow - 3) }, records: [] }];
+    calls.length = 0;
+    await secondary.refreshZone('copy.test');
+    assert.deepEqual(calls, ['IXFR copy.test', 'AXFR copy.test'], '"current" with an older serial: the whole zone');
+    assert.equal((await Zone.findOne({ name: 'copy.test' })).soa.serial, serialNow - 3, 'the copy is what the primary has now');
+    await expire();
+    answers = [{ kind: 'current', soa: { ttl: 300, data: soaOf(serialNow - 3) } }];
+    calls.length = 0;
+    await secondary.refreshZone('copy.test');
+    assert.deepEqual(calls, ['IXFR copy.test'], 'the same serial: no transfer');
+    assert.equal((await Zone.findOne({ name: 'copy.test' })).active, true, 'answered again');
+
     // review AES-97 #3: a TSIG key set by half: nothing is asked, no NOTIFY is taken, the status says why
     config.nsSecondaryKeyName = 'transfer.copy.test';
     config.nsSecondaryKeySecret = '';

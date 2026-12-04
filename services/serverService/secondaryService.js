@@ -131,10 +131,10 @@ async function refreshZone(name) {
         const ask = (type) => transferFn({ host: source.address, port: source.port, zone: name, type, serial: zone?.soa.serial, key: signWith,
             localAddress: localAddressFor(source.family), timeout: 30_000 });
         let result = await ask(zone && samePrimary ? 'IXFR' : 'AXFR');
-        // review AES-97 #1: only a delta from the serial held is applied, and "up to date" only when the primary is not
-        // newer; otherwise the whole zone
+        // review AES-97 #1: only a delta from the serial held is applied, and "up to date" only with the very serial held
+        // (r2: an older one, after a restore on the primary, is not a confirmation either); otherwise the whole zone
         if ((result.kind === 'ixfr' && result.steps[0]?.from !== zone?.soa.serial) ||
-            (result.kind === 'current' && newer(result.soa.data.serial, zone.soa.serial))) {
+            (result.kind === 'current' && result.soa.data.serial !== zone.soa.serial)) {
             result = await ask('AXFR');
         }
         const now = new Date();
