@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Installed as /usr/local/sbin/odin-deploy (root) by setup-ci-deploy.sh, for the automatic deployment of a test server.
+#   echo <40 hex commit> | sudo -n /usr/local/sbin/odin-deploy
+# It takes no arguments. The only input is the commit the tests passed on; it must belong to the branch of
+# /etc/odin-ns-manager/deploy.conf and must not be older than what runs. The code is fetched here, with a token only root
+# can read. NOTHING FETCHED RUNS AS ROOT: the packages are installed by the user odin-build, root takes over a checked copy,
+# and the installer that runs as root is the copy setup-ci-deploy.sh installed (run the setup again when it changes).
+set -Eeuo pipefail
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+die() { echo "error: $*" >&2; exit 1; }
+[ $# -eq 0 ] || die "this command takes no arguments"
+[ "$(id -u)" = 0 ] || die "run as root"
+
+ETC=/etc/odin-ns-manager
+APP=/opt/odin-ns-manager
+LIB=/usr/local/lib/odin-deploy
+BUILD_USER=odin-build
+IFS= read -r commit || true
+[[ "${commit:-}" =~ ^[0-9a-f]{40}$ ]] || die "give the commit (40 hex digits) on standard input"
+REPO=$(sed -n 's/^REPO=//p' "$ETC/deploy.conf")
+BRANCH=$(sed -n 's/^BRANCH=//p' "$ETC/deploy.conf")
+[ -n "$REPO" ] && [ -n "$BRANCH" ] || die "REPO and BRANCH are needed in $ETC/deploy.conf"
+[ -f "$APP/package.json" ] || die "Odin is not installed here: install it with install.sh first"
+
+exec 8>/run/odin-deploy.lock
+flock -w 900 8 || die "another deployment is still running"
+work=$(mktemp -d /var/tmp/odin-deploy.XXXXXX)
+cleanup() { pkill -KILL -u "$BUILD_USER" 2>/dev/null || true; rm -rf "${work:?}" "$APP.new"; }
+trap cleanup EXIT
+chmod 711 "$work"
+
+export GIT_TERMINAL_PROMPT=0 TOKEN_FILE="$ETC/deploy-token"
+git -c credential.helper= -c credential.helper='!f() { echo username=deploy; echo "password=$(cat "$TOKEN_FILE")"; }; f' \
+    clone --quiet --single-branch --branch "$BRANCH" "$REPO" "$work/src"
+git -C "$work/src" merge-base --is-ancestor "$commit" HEAD 2>/dev/null || die "$commit is not a commit of $BRANCH"
+
+current=$(cat "$APP/REVISION" 2>/dev/null || git -C "$APP" rev-parse HEAD 2>/dev/null || true)
+if [ "$current" = "$commit" ]; then echo "already running $commit"; exit 0; fi
+if [[ "$current" =~ ^[0-9a-f]{40}$ ]] && git -C "$work/src" merge-base --is-ancestor "$commit" "$current" 2>/dev/null; then
+    die "$commit is older than the running $current: not deployed"
+fi
+git -C "$work/src" checkout --quiet "$commit"
+
+echo "building $BRANCH $commit as $BUILD_USER"
+pkill -KILL -u "$BUILD_USER" 2>/dev/null || true
+cp -a "$work/src" "$work/build"
+mkdir "$work/home"
+chown -R "$BUILD_USER:" "$work/build" "$work/home"
+runuser -u "$BUILD_USER" -- env -i HOME="$work/home" PATH="$PATH" sh -euc 'cd "$1"
+    npm ci --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund
+    node services/serverService/buildInfo.js
+    node -e "for (const name of [\"express\", \"mongoose\", \"njord-ns-server\", \"freya-ns-api/package.json\", \"bragi-ns-client\"]) require(name)"' sh "$work/build"
+# nothing of the build may still run, or change a file, while root takes the result over
+pkill -KILL -u "$BUILD_USER" 2>/dev/null || true
+
+rm -rf "$APP.new"
+mkdir -m 700 "$APP.new"
+tar -C "$work/build" --exclude=./.git -cf - . | tar -C "$APP.new" --no-same-owner --no-same-permissions -xf -
+[ -z "$(find "$APP.new" \( ! -type f ! -type d \) -print -quit)" ] || die "the build holds a link or a special file: not deployed"
+[ -z "$(find "$APP.new" -type f -links +1 -print -quit)" ] || die "the build holds a hard link: not deployed"
+rm -rf "$APP.new/REVISION"
+printf '%s\n' "$commit" > "$APP.new/REVISION"
+chown -R root:root "$APP.new"
+chmod -R u=rwX,go=rX "$APP.new"
+
+sh "$LIB/install.sh" update --yes --prebuilt "$APP.new"
+echo "deployed $commit"

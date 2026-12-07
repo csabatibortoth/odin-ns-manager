@@ -1158,7 +1158,25 @@ temporary file; they need no database.
 | `docs/screenshots/` | Screenshots of the user interface |
 | `test/` | Tests |
 
+## Automatic deployment of a test server
+
+For a server that follows a branch through Gitea Actions (the `deploy-*` jobs of `.gitea/workflows/ci.yml`). Not for production.
+
+Once on the server, which already runs Odin (`install.sh install`), with the project in the current folder:
+
+```sh
+sudo bash install/setup-ci-deploy.sh --repo https://your.git.server/owner/odin-ns-manager.git --branch develop
+```
+
+It asks for a read-only repository token, and lets the user `gitea-runner` run exactly one command as root, `odin-deploy`, which takes the tested commit on its standard input. A commit that is not on the branch, or is older than the running one, is refused. The packages are installed by the user `odin-build` without their install scripts, and nothing that was fetched runs as root. Run the setup again when `install.sh` or `odin-deploy` change.
+
+In the repository: the variables `ODIN_URL_DEV_1` / `ODIN_URL_DEV_2` (the address of the user interface) and the secrets `ODIN_CHECK_USER` / `ODIN_CHECK_PASSWORD` (an admin account of the test servers, without two-factor sign-in). There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
+
 ## Release notes
+
+### Unreleased
+
+- Automatic deployment of test servers from Gitea Actions (`install/setup-ci-deploy.sh`, `install.sh update --prebuilt`).
 
 ### 2.21.0
 
