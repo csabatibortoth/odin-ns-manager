@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.21.0** - see the [release notes](#release-notes).
+Current version: **2.21.1** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 2.21.1 | 2.14.0 | 2.6.0 | 2.1.0 | 2.14.0 |
 | 2.21.0 | 2.14.0 | 2.6.0 | 2.1.0 | 2.14.0 |
 | 2.20.0 | 2.13.0 | 2.5.0 | 2.1.0 | 2.14.0 |
 | 2.19.0 | 2.12.0 | 2.4.0 | 2.1.0 | 2.14.0 |
@@ -1158,7 +1159,25 @@ temporary file; they need no database.
 | `docs/screenshots/` | Screenshots of the user interface |
 | `test/` | Tests |
 
+## Automatic deployment of a test server
+
+For a server that follows a branch through Gitea Actions (the `deploy-*` jobs of `.gitea/workflows/ci.yml`). Not for production.
+
+Once on the server, which already runs Odin (`install.sh install`), with the project in the current folder:
+
+```sh
+sudo bash install/setup-ci-deploy.sh --repo https://your.git.server/owner/odin-ns-manager.git --branch develop
+```
+
+It asks for a read-only repository token and for an admin account of this test server (without two-factor sign-in), both kept where only root reads them. It lets the user `gitea-runner` run exactly one command as root, `odin-deploy`, which takes a commit on its standard input. The command refuses a commit that is not on the branch, is older than the running one, or has no passed `test` job in Gitea. The packages are installed by the user `odin-build` without their install scripts, and nothing that was fetched runs as root. Afterwards it checks that the commit runs and that the account can read the users, at `http://127.0.0.1:45451` unless `--check-url` says otherwise. Run the setup again when `install.sh`, `odin-deploy` or `check-deploy.js` change.
+
+There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
+
 ## Release notes
+
+### 2.21.1
+
+- Automatic deployment of test servers from Gitea Actions (`install/setup-ci-deploy.sh`, `install.sh update --prebuilt`).
 
 ### 2.21.0
 

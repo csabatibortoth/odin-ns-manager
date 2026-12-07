@@ -17,6 +17,8 @@
 #   -y, --yes          do not ask: take the defaults, or the ODIN_* variables below
 #   --branch NAME      the branch, tag or commit to install (default: master, or the installed one)
 #   --source DIR       install from a folder that holds the project, instead of the repository
+#   --prebuilt DIR     with update, for odin-deploy: DIR, with its packages, becomes the program folder; nothing of
+#                      it runs as root
 #   --purge            with uninstall: also remove the settings, certificates, logs and the database
 #
 # Without a terminal, or with --yes, the answers are taken from the environment:
@@ -63,6 +65,7 @@ ASSUME_YES=0
 PURGE=0
 REF=
 SOURCE_DIR=
+PREBUILT=
 COMMAND=
 
 ###--- Talking to the person who installs
@@ -186,7 +189,7 @@ own() { if is_root; then chown "$@"; fi; }
 # Only what this installer made is ever removed: a path of its own, never a short or an empty one
 remove_dir() {
     case $1 in
-        */"$NAME"|*/"$NAME"/*) rm -rf "$1" ;;
+        */"$NAME"|*/"$NAME"/*|*/"$NAME".previous|*/"$NAME".fetch) rm -rf "$1" ;;
         *) warn "Not removed, as it is not a folder of $NAME: $1" ;;
     esac
 }
@@ -328,6 +331,35 @@ install_node() {
 
 fetch_app() {
     step "Odin NS Manager"
+    if [ -n "$PREBUILT" ]; then
+        # Made and checked by odin-deploy: the packages are in it, and root runs nothing of it
+        [ -f "$PREBUILT/server.js" ] && [ -f "$PREBUILT/install/launch.js" ] || die "$PREBUILT does not hold the program."
+        # where a manual update fetches from later: this folder has no repository
+        p_origin=$(git -C "$APP_DIR" remote get-url origin 2>/dev/null || true)
+        [ -z "$p_origin" ] || state_set REPO "$p_origin"
+        remove_dir "$APP_DIR.previous"
+        mv "$APP_DIR" "$APP_DIR.previous"
+        mv "$PREBUILT" "$APP_DIR"
+        state_set PREBUILT 1
+        kv_del "$STATE_FILE" SOURCE
+        say "Version $(app_version) is in $APP_DIR; the one before it is in $APP_DIR.previous."
+        return
+    fi
+    # A manual update after automatic ones: that folder has no repository, so it is fetched anew
+    if [ "$(state_get PREBUILT)" = 1 ] && [ -z "$SOURCE_DIR" ]; then
+        # fetched beside the program first: what runs stays where it is when this fails
+        m_repo=$(state_get REPO)
+        [ -n "${ODIN_REPO:-}" ] || [ -z "$m_repo" ] || REPO=$m_repo
+        m_ref=${REF:-$(state_get REF)}; m_ref=${m_ref:-master}
+        remove_dir "$APP_DIR.fetch"
+        git clone --quiet "$REPO" "$APP_DIR.fetch"
+        git -C "$APP_DIR.fetch" rev-parse --quiet --verify "origin/$m_ref" >/dev/null || git -C "$APP_DIR.fetch" rev-parse --quiet --verify "$m_ref^{commit}" >/dev/null \
+            || { remove_dir "$APP_DIR.fetch"; die "$m_ref is not a branch, a tag or a commit of the repository."; }
+        remove_dir "$APP_DIR.previous"
+        mv "$APP_DIR" "$APP_DIR.previous"
+        mv "$APP_DIR.fetch" "$APP_DIR"
+        kv_del "$STATE_FILE" PREBUILT
+    fi
     if [ -n "$SOURCE_DIR" ]; then
         [ -f "$SOURCE_DIR/server.js" ] || die "$SOURCE_DIR does not hold the project: server.js is missing."
         say "Copying the program from $SOURCE_DIR ..."
@@ -415,7 +447,12 @@ write_environment() {
 
 ###--- The questions of the configuration
 
-settings() { ODIN_SECRET=$(kv_get "$ENV_FILE" ODIN_SECRET) node "$APP_DIR/install/settings.js" "$SETTINGS_FILE" "$@"; }
+# After an automatic deployment the scripts of the program run as the user of the service, never as root
+as_program_user() {
+    if is_root && { [ -n "$PREBUILT" ] || [ "$(state_get PREBUILT)" = 1 ]; }; then runuser -u "$SERVICE_USER" -- "$@"; else "$@"; fi
+}
+
+settings() { ODIN_SECRET=$(kv_get "$ENV_FILE" ODIN_SECRET) as_program_user node "$APP_DIR/install/settings.js" "$SETTINGS_FILE" "$@"; }
 
 # default_of SETTING VARIABLE FALLBACK - what is saved already, else the variable of the environment, else the fallback
 default_of() {
@@ -507,7 +544,7 @@ web_address() {
 }
 
 # How many accounts the database has; nothing when it can not be asked
-db_users() { (cd "$APP_DIR" && node install/users.js "$ENV_FILE") 2>/dev/null || true; }
+db_users() { (cd "$APP_DIR" && as_program_user node install/users.js "$ENV_FILE") 2>/dev/null || true; }
 
 # The first account. It is only made by the server when the database has no users yet, so that is
 # what decides whether it is asked for - not whether an earlier run asked: that run may have stopped
@@ -896,8 +933,8 @@ do_update() {
     require_root
     require_installed
     detect_system
-    u_old=$(app_version); u_commit=$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo "")
-    [ -n "$SOURCE_DIR" ] || SOURCE_DIR=$(state_get SOURCE)
+    u_old=$(app_version); u_commit=$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || cut -c1-8 "$APP_DIR/REVISION" 2>/dev/null || echo "")
+    [ -n "$SOURCE_DIR" ] || [ -n "$PREBUILT" ] || SOURCE_DIR=$(state_get SOURCE)
     install_tools
     install_node
     fetch_app
@@ -1014,6 +1051,7 @@ while [ $# -gt 0 ]; do
         --purge) PURGE=1 ;;
         --branch) [ $# -ge 2 ] || die "--branch needs a name"; REF=$2; shift ;;
         --source) [ $# -ge 2 ] || die "--source needs a folder"; SOURCE_DIR=$(cd "$2" && pwd) || die "$2 is not a folder"; shift ;;
+        --prebuilt) [ $# -ge 2 ] || die "--prebuilt needs a folder"; PREBUILT=$(cd "$2" && pwd) || die "$2 is not a folder"; shift ;;
         -h|--help|help) usage; exit 0 ;;
         *) die "Unknown argument: $1 (see: sh $0 --help)" ;;
     esac
@@ -1036,7 +1074,7 @@ if [ -z "$COMMAND" ]; then
 fi
 
 case $COMMAND in
-    install) do_install ;;
+    install) [ -z "$PREBUILT" ] || die "--prebuilt is only for update"; do_install ;;
     update) do_update ;;
     configure) do_configure ;;
     uninstall) do_uninstall ;;
