@@ -13,11 +13,22 @@
 const named = require('njord-ns-server');
 const config = require('../../config/config');
 const notifyService = require('./notifyService');
+const dnsData = require('freya-ns-api/services/dnsService/dnsData');
 
 const MIN_WAIT_S = 30;
 const MAX_WAIT_S = 24 * 3600;
-// the types the zones of this server hold (zoneService.toRecord); a record of another type is not kept, and listed
-const TYPES = new Set(['A', 'AAAA', 'CNAME', 'NS', 'PTR', 'TXT', 'MX', 'SRV']);
+// the types the zones of this server hold (freya-ns-api's, as zoneService.toRecord builds them), and any other data
+// type as a generic record (its data as hex, RFC 3597); the SOA is the zone's own. A record of no type held is not
+// kept, and listed.
+function held(type, data) {
+    let canonical;
+    try {
+        canonical = dnsData.parseType(type); // TYPE257 is CAA: kept only as CAA; SOA and meta types are refused
+    } catch {
+        return false;
+    }
+    return canonical === type && (Object.hasOwn(dnsData.RECORD_TYPES, type) || typeof data?.rdata === 'string');
+}
 
 const logs = () => require('../apiService/apiService').logService;
 const models = () => {
@@ -60,9 +71,8 @@ const keyOrError = () => {
 
 // The data of a record in the form it is stored (the constructor arguments of njord's record classes)
 function storedData(type, data) {
-    if (type === 'MX') return { exchange: data.exchange, priority: data.priority };
-    if (type === 'SRV') return { target: data.target, port: data.port, priority: data.priority, weight: data.weight };
-    return { target: data.target };
+    const fields = Object.hasOwn(dnsData.RECORD_TYPES, type) ? Object.keys(dnsData.RECORD_TYPES[type]) : ['rdata'];
+    return Object.fromEntries(fields.map((field) => [field, data[field]]));
 }
 
 const canonical = (data) => JSON.stringify(Object.keys(data).sort().map((k) => [k, data[k]]));
@@ -73,7 +83,7 @@ const inZone = (name, zone) => name === zone || name.endsWith(`.${zone}`);
 // A transferred record in the stored form, or null when the zones of this server do not hold its type, or when it
 // is outside the zone (a primary must not put names here it is not the primary of)
 function toStored(record, zone) {
-    if (!TYPES.has(record.type) || (zone && !inZone(String(record.name).toLowerCase(), zone))) return null;
+    if (!held(record.type, record.data) || (zone && !inZone(String(record.name).toLowerCase(), zone))) return null;
     return { name: record.name, type: record.type, ttl: record.ttl, data: storedData(record.type, record.data) };
 }
 

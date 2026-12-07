@@ -24,6 +24,9 @@ const syncService = require('../serverService/syncService');
 const restartService = require('../serverService/restartService');
 
 const LOOKUP_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SOA', 'SRV', 'TXT'];
+// asked with njord's recursor, which the resolver of Node.js can not (since 2.21.0, todo 4.1); any other data type
+// may be asked as TYPE<n>
+const RAW_LOOKUP_TYPES = ['CAA', 'DNAME', 'HTTPS', 'NAPTR', 'SSHFP', 'SVCB', 'TLSA'];
 const LOG_TARGETS = ['log', 'error', 'security'];
 const MAX_LOG_LINES = 1000;
 const MAX_LOG_BYTES = 512 * 1024; // of the end of the file
@@ -90,8 +93,9 @@ async function lookup(query) {
     if (!name || name.length > 253 || !/^[a-z0-9_*]([a-z0-9_*.-]*[a-z0-9_])?$/i.test(name)) {
         throw new HttpError(400, 'Validation failed', { name: 'name must be a domain name' });
     }
-    if (!LOOKUP_TYPES.includes(type)) {
-        throw new HttpError(400, 'Validation failed', { type: `type must be one of: ${LOOKUP_TYPES.join(', ')}` });
+    const raw = RAW_LOOKUP_TYPES.includes(type) || /^TYPE\d{1,5}$/.test(type);
+    if (!LOOKUP_TYPES.includes(type) && !raw) {
+        throw new HttpError(400, 'Validation failed', { type: `type must be one of: ${[...LOOKUP_TYPES, ...RAW_LOOKUP_TYPES].join(', ')}, or TYPE<number>` });
     }
 
     const resolver = new Resolver({ timeout: 3000, tries: 1 });
@@ -105,8 +109,15 @@ async function lookup(query) {
     const result = { name, type, zone, source, answers: [], error: null };
     const started = performance.now();
     try {
-        const answers = await resolver.resolve(name, type);
-        result.answers = type === 'SOA' ? [soaText(answers)] : answers.map(ANSWER_TEXT[type] || String);
+        if (raw) {
+            const named = require('njord-ns-server');
+            const { toText } = require('njord-ns-server/lib/rdata');
+            const recursor = named.createRecursor({ servers: [nameServerAddress()], timeout: 3000, tries: 1 });
+            result.answers = (await recursor.lookup(name, type)).map(({ record }) => toText(record.typeCode !== undefined ? `TYPE${record.typeCode}` : record._type, record));
+        } else {
+            const answers = await resolver.resolve(name, type);
+            result.answers = type === 'SOA' ? [soaText(answers)] : answers.map(ANSWER_TEXT[type] || String);
+        }
     } catch (err) {
         result.error = err.code || err.message;
     }

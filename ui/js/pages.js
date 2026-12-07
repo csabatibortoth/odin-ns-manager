@@ -13,8 +13,10 @@ import { topLists } from './monitoring.js';
 import { tokensSection, userTokensDialog } from './tokens.js';
 import { twoFactorSection, resetTwoFactorDialog } from './twofactor.js';
 
-const RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SRV', 'TXT'];
-const LOOKUP_TYPES = [...RECORD_TYPES.slice(0, 6), 'SOA', 'SRV', 'TXT'];
+const RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SRV', 'TXT', 'CAA', 'TLSA', 'SSHFP', 'NAPTR', 'SVCB', 'HTTPS', 'DNAME'];
+// a record of any other data type: its type as TYPE<n> or by its name, its data as hex (RFC 3597)
+const OTHER_TYPE = 'OTHER';
+const LOOKUP_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SOA', 'SRV', 'TXT', 'CAA', 'DNAME', 'HTTPS', 'NAPTR', 'SSHFP', 'SVCB', 'TLSA'];
 
 ///--- Dashboard
 
@@ -370,12 +372,29 @@ function relativeName(name, zoneName) {
     return name.endsWith(`.${zoneName}`) ? name.slice(0, -(zoneName.length + 1)) : name;
 }
 
+// The value of a record as in a zone file (names without the final dot)
+const quote = (text) => `"${String(text).replace(/["\\]/g, '\\$&')}"`;
+function svcParamText(name, value) {
+    if (value === true) return name;
+    if (name === 'alpn' || name === 'dohpath') return `${name}=${quote([].concat(value).join(','))}`;
+    return `${name}=${[].concat(value).join(',')}`;
+}
 function recordValue(record) {
     const data = record.data;
-    if (record.type === 'MX') return `${data.priority} ${data.exchange}`;
-    if (record.type === 'SRV') return `${data.priority} ${data.weight} ${data.port} ${data.target}`;
-    if (record.type === 'TXT') return `"${data.target}"`;
-    return data.target;
+    switch (record.type) {
+        case 'MX': return `${data.priority} ${data.exchange}`;
+        case 'SRV': return `${data.priority} ${data.weight} ${data.port} ${data.target}`;
+        case 'TXT': return `"${data.target}"`;
+        case 'CAA': return `${data.flags} ${data.tag} ${quote(data.value)}`;
+        case 'TLSA': return `${data.usage} ${data.selector} ${data.matchingType} ${data.certificate}`;
+        case 'SSHFP': return `${data.algorithm} ${data.fingerprintType} ${data.fingerprint}`;
+        case 'NAPTR': return `${data.order} ${data.preference} ${quote(data.flags)} ${quote(data.service)} ${quote(data.regexp)} ${data.replacement}`;
+        case 'SVCB':
+        case 'HTTPS': return [data.priority, data.target, ...Object.entries(data.params || {}).map(([name, value]) => svcParamText(name, value))].join(' ');
+        default:
+            if (data.rdata !== undefined) return `\\# ${data.rdata.length / 2}${data.rdata ? ` ${data.rdata}` : ''}`;
+            return data.target;
+    }
 }
 
 async function zoneRecords($page, zoneId) {
@@ -496,6 +515,9 @@ const TARGET_LABELS = {
     PTR: 'Host name (fully qualified)',
     SRV: 'Target host (fully qualified)',
     TXT: 'Text',
+    DNAME: 'Target domain (fully qualified): every name below this one is answered as under it',
+    SVCB: 'Target (fully qualified); empty or "." for this name itself',
+    HTTPS: 'Target (fully qualified); empty or "." for this name itself',
 };
 const TARGET_PLACEHOLDERS = {
     A: '192.0.2.1',
@@ -505,6 +527,9 @@ const TARGET_PLACEHOLDERS = {
     PTR: 'host.example.com',
     SRV: 'sip.example.com',
     TXT: 'v=spf1 -all',
+    DNAME: 'example.net',
+    SVCB: '.',
+    HTTPS: '.',
 };
 
 // zone: the zone of the record; null for a standalone record
@@ -538,8 +563,13 @@ function zoneChecks(zone, problems, write, reload) {
 // preset: { name, type } of a new record (the repair of a check)
 function recordDialog(zone, record, done, preset = null) {
     const data = record?.data || {};
-    const of = (...types) => (raw) => types.includes(raw.type);
+    // a record of a type without a form of its own (HINFO, TYPE65280) is edited as hex
+    const generic = (type) => type === OTHER_TYPE || (type && !RECORD_TYPES.includes(type));
+    const of = (...types) => (raw) => types.includes(raw.type) || (types.includes(OTHER_TYPE) && generic(raw.type));
     const path = zone ? `/zones/${zone.id}/records` : '/records';
+    const typeOptions = [...RECORD_TYPES.map((type) => [type, type]), [OTHER_TYPE, 'Other: any data type, as hex']];
+    if (record && generic(record.type)) typeOptions.push([record.type, record.type]);
+    const number = (name, label, value, min, max, types, hint) => ({ name, label, type: 'number', value: value ?? '', min, max, show: of(...types), hint });
 
     formDialog({
         title: record ? `Edit ${record.type} record` : `Add record${zone ? ` to ${zone.name}` : ''}`,
@@ -555,18 +585,56 @@ function recordDialog(zone, record, done, preset = null) {
                     hint: 'The whole name, e.g. nas.home.example. "*" may be the first label: *.dev.example stands for every name below dev.example.',
                 },
             {
-                name: 'type', label: 'Type', type: 'select', options: options(RECORD_TYPES.map((type) => [type, type])),
+                name: 'type', label: 'Type', type: 'select', options: options(typeOptions),
                 value: record?.type || preset?.type || 'A', disabled: Boolean(record), hint: record ? 'The type of a record cannot be changed.' : null,
             },
             {
-                name: 'data.target', label: (raw) => TARGET_LABELS[raw.type], value: data.target, required: true,
-                show: of('A', 'AAAA', 'CNAME', 'NS', 'PTR', 'SRV', 'TXT'),
+                name: 'otherType', label: 'Data type', value: '', required: true, send: false, show: (raw) => raw.type === OTHER_TYPE,
+                placeholder: 'TYPE65280', hint: 'TYPE and its number, or the name of a type without a form here (HINFO, LOC, URI...).',
+            },
+            {
+                // required by the API for every type but SVCB and HTTPS; it says so at the field
+                name: 'data.target', label: (raw) => TARGET_LABELS[raw.type], value: data.target,
+                show: of('A', 'AAAA', 'CNAME', 'NS', 'PTR', 'SRV', 'TXT', 'DNAME', 'SVCB', 'HTTPS'),
                 placeholder: TARGET_PLACEHOLDERS[record?.type || 'A'],
             },
             { name: 'data.exchange', label: 'Mail server (fully qualified)', value: data.exchange, required: true, show: of('MX'), placeholder: 'mail.example.com' },
-            { name: 'data.priority', label: 'Priority', type: 'number', value: data.priority ?? 0, min: 0, max: 65535, show: of('MX', 'SRV') },
-            { name: 'data.weight', label: 'Weight', type: 'number', value: data.weight ?? 10, min: 0, max: 65535, show: of('SRV') },
+            {
+                name: 'data.priority', type: 'number', value: data.priority ?? '', min: 0, max: 65535, show: of('MX', 'SRV', 'SVCB', 'HTTPS'),
+                label: (raw) => (['SVCB', 'HTTPS'].includes(raw.type) ? 'Priority (empty: 1; 0 makes it an alias of the target, without parameters)' : 'Priority (empty: 0)'),
+            },
+            number('data.weight', 'Weight (empty: 10)', data.weight, 0, 65535, ['SRV']),
             { name: 'data.port', label: 'Port', type: 'number', value: data.port, required: true, min: 1, max: 65535, show: of('SRV') },
+            {
+                name: 'data.params', label: 'Parameters (JSON)', value: data.params && Object.keys(data.params).length ? JSON.stringify(data.params) : '',
+                show: of('SVCB', 'HTTPS'), placeholder: '{"alpn": ["h2", "h3"], "port": 8443}',
+                hint: 'RFC 9460: mandatory, alpn, no-default-alpn (true), port, ipv4hint, ech (base64), ipv6hint, dohpath, key<n> (hex). Lists as arrays.',
+            },
+            // CAA (RFC 8659)
+            number('data.flags', 'Flags (empty: 0; 128: critical)', data.flags, 0, 255, ['CAA']),
+            {
+                name: 'data.tag', label: 'Tag', type: 'select', value: data.tag ?? 'issue', show: of('CAA'),
+                options: options([['issue', 'issue: may issue certificates'], ['issuewild', 'issuewild: may issue wildcard certificates'], ['iodef', 'iodef: where to report']]),
+            },
+            { name: 'data.value', label: 'Value', value: data.value, required: true, show: of('CAA'), placeholder: 'letsencrypt.org', hint: 'A certificate authority (letsencrypt.org; ";" for none), or for iodef a mailto: or https: address.' },
+            // TLSA (RFC 6698)
+            number('data.usage', 'Usage (empty: 3, the certificate of the service itself)', data.usage, 0, 3, ['TLSA'], '0 CA constraint, 1 service certificate constraint, 2 trust anchor, 3 domain-issued certificate.'),
+            number('data.selector', 'Selector (empty: 1, the public key)', data.selector, 0, 1, ['TLSA'], '0 the whole certificate, 1 its public key.'),
+            number('data.matchingType', 'Matching type (empty: 1, SHA-256)', data.matchingType, 0, 2, ['TLSA'], '0 the data itself, 1 SHA-256, 2 SHA-512.'),
+            { name: 'data.certificate', label: 'Certificate data (hex)', value: data.certificate, required: true, show: of('TLSA'), hint: '64 hex digits for SHA-256, 128 for SHA-512. Spaces and colons are taken away.' },
+            // SSHFP (RFC 4255)
+            number('data.algorithm', 'Algorithm (empty: 4, Ed25519)', data.algorithm, 1, 255, ['SSHFP'], '1 RSA, 2 DSA, 3 ECDSA, 4 Ed25519, 6 Ed448.'),
+            number('data.fingerprintType', 'Fingerprint type (empty: 2, SHA-256)', data.fingerprintType, 1, 2, ['SSHFP'], '1 SHA-1, 2 SHA-256.'),
+            { name: 'data.fingerprint', label: 'Fingerprint (hex)', value: data.fingerprint, required: true, show: of('SSHFP'), hint: 'ssh-keygen -r <host> prints the records of a host.' },
+            // NAPTR (RFC 3403); its flags are text, the flags of CAA a number: sent as data.flags (onSubmit)
+            number('data.order', 'Order (empty: 100)', data.order, 0, 65535, ['NAPTR']),
+            number('data.preference', 'Preference (empty: 10)', data.preference, 0, 65535, ['NAPTR']),
+            { name: 'naptrFlags', label: 'Flags', value: record?.type === 'NAPTR' ? data.flags : '', send: false, show: of('NAPTR'), placeholder: 'S', hint: 'S, A, U or P; may be empty.' },
+            { name: 'data.service', label: 'Service', value: data.service, show: of('NAPTR'), placeholder: 'SIP+D2U' },
+            { name: 'data.regexp', label: 'Regular expression', value: data.regexp, show: of('NAPTR'), placeholder: '!^.*$!sip:info@example.com!' },
+            { name: 'data.replacement', label: 'Replacement (empty: ".")', value: data.replacement, show: of('NAPTR'), placeholder: '_sip._udp.example.com' },
+            // any other data type
+            { name: 'data.rdata', label: 'Data (hex)', value: data.rdata, show: of(OTHER_TYPE), hint: 'The data of the record as hex (RFC 3597), may be empty.', blank: 'empty' },
             zone
                 ? {
                     name: 'ttl', label: 'TTL (seconds)', type: 'number', value: record?.ttl ?? '', min: 0, blank: 'null',
@@ -578,12 +646,32 @@ function recordDialog(zone, record, done, preset = null) {
                 },
             { name: 'active', label: 'Active: answered by the DNS server', type: 'checkbox', value: record ? record.active : true },
         ],
-        onSubmit: async (values) => {
+        onSubmit: async (values, raw) => {
+            if (!record && values.type === OTHER_TYPE) values.type = String(raw.otherType || '').trim();
+            if (values.data && (values.type || record?.type) === 'NAPTR' && raw.naptrFlags) values.data.flags = String(raw.naptrFlags).trim();
+            if (typeof values.data?.params === 'string') {
+                try {
+                    values.data.params = JSON.parse(values.data.params);
+                } catch {
+                    throw fieldError('data.params', 'The parameters must be JSON, e.g. {"alpn": ["h2"]}');
+                }
+            }
+            // what the API says of the type or the NAPTR flags is shown at their own fields
+            const save = async (method, url) => {
+                try {
+                    await api(method, url, { body: values });
+                } catch (err) {
+                    const details = err?.details;
+                    if (details?.type && values.type !== OTHER_TYPE && raw.type === OTHER_TYPE) details.otherType = details.type;
+                    if (details?.['data.flags'] && (values.type || record?.type) === 'NAPTR') details.naptrFlags = details['data.flags'];
+                    throw err;
+                }
+            };
             if (record) {
-                await api('PATCH', `${path}/${record.id}`, { body: values });
+                await save('PATCH', `${path}/${record.id}`);
                 notice('ok', 'The record is saved');
             } else {
-                await api('POST', path, { body: values });
+                await save('POST', path);
                 notice('ok', 'The record is added');
             }
             await done();

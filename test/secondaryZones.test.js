@@ -117,6 +117,22 @@ test('the IXFR steps are applied to the copy held; changes that do not fit it as
     const axfr = wanted({ kind: 'axfr', records: [rec('a.t', 'A', { target: '192.0.2.1' }), rec('m.t', 'MX', { exchange: 'x.t', priority: 5 }), rec('c.t', 'TYPE257', { rdata: '00' })] }, new Map());
     assert.equal(axfr.map.size, 2);
     assert.deepEqual(axfr.skipped, ['TYPE257 c.t']);
+    // todo 4.1: the new types and any other data type are kept, with their data as freya stores it
+    const more = wanted({ kind: 'axfr', records: [
+        rec('t', 'CAA', { flags: 0, tag: 'issue', value: 'ca.example' }),
+        rec('t', 'HTTPS', { priority: 1, target: '.', params: { alpn: ['h2'] } }),
+        rec('h.t', 'HINFO', { rdata: '0100' }),
+        rec('p.t', 'TYPE65280', { rdata: '' }),
+        rec('t', 'SOA', { host: 'ns.t' }),
+        rec('x.t', 'TYPE1', { rdata: '7f000001' }),
+    ] }, new Map());
+    assert.deepEqual([...more.map.values()].map((r) => `${r.type} ${JSON.stringify(r.data)}`), [
+        'CAA {"flags":0,"tag":"issue","value":"ca.example"}',
+        'HTTPS {"priority":1,"target":".","params":{"alpn":["h2"]}}',
+        'HINFO {"rdata":"0100"}',
+        'TYPE65280 {"rdata":""}',
+    ]);
+    assert.deepEqual(more.skipped, ['SOA t', 'TYPE1 x.t']);
     const held = axfr.map;
     const ixfr = wanted({ kind: 'ixfr', steps: [{ deleted: [rec('a.t', 'A', { target: '192.0.2.1' })], added: [rec('a.t', 'A', { target: '192.0.2.2' })] }] }, held);
     assert.deepEqual([...ixfr.map.values()].map((r) => r.data.target ?? r.data.exchange).sort(), ['192.0.2.2', 'x.t']);
