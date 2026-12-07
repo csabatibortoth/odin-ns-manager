@@ -1168,9 +1168,9 @@ Once on the server, which already runs Odin (`install.sh install`), with the pro
 sudo bash install/setup-ci-deploy.sh --repo https://your.git.server/owner/odin-ns-manager.git --branch develop
 ```
 
-It asks for a read-only repository token, and lets the user `gitea-runner` run exactly one command as root, `odin-deploy`, which takes the tested commit on its standard input. A commit that is not on the branch, or is older than the running one, is refused. The packages are installed by the user `odin-build` without their install scripts, and nothing that was fetched runs as root. Run the setup again when `install.sh` or `odin-deploy` change.
+It asks for a read-only repository token and for an admin account of this test server (without two-factor sign-in), both kept where only root reads them. It lets the user `gitea-runner` run exactly one command as root, `odin-deploy`, which takes a commit on its standard input. The command refuses a commit that is not on the branch, is older than the running one, or has no passed `test` job in Gitea. The packages are installed by the user `odin-build` without their install scripts, and nothing that was fetched runs as root. Afterwards it checks that the commit runs and that the account can read the users, at `http://127.0.0.1:45451` unless `--check-url` says otherwise. Run the setup again when `install.sh`, `odin-deploy` or `check-deploy.js` change.
 
-In the repository: the variables `ODIN_URL_DEV_1` / `ODIN_URL_DEV_2` (the address of the user interface) and the secrets `ODIN_CHECK_USER` / `ODIN_CHECK_PASSWORD` (an admin account of the test servers, without two-factor sign-in). There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
+There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
 

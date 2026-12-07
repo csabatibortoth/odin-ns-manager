@@ -53,7 +53,7 @@ jobs:
           sleep 1
           npm test
 
-  # Needs install/setup-ci-deploy.sh on the server once, the variable and the two secrets below
+  # Needs install/setup-ci-deploy.sh on the server once. The server asks Gitea itself whether the tests passed.
   deploy-dev-1:
     needs: test
     if: github.ref == 'refs/heads/develop'
@@ -63,14 +63,8 @@ jobs:
       group: deploy-dev-1
       cancel-in-progress: false
     steps:
-      - name: Deploy the tested commit
+      - name: Deploy and check the tested commit
         run: echo "$GITHUB_SHA" | sudo -n /usr/local/sbin/odin-deploy
-      - name: Check the running service
-        env:
-          ODIN_URL: ${{ vars.ODIN_URL_DEV_1 }}
-          ODIN_CHECK_USER: ${{ secrets.ODIN_CHECK_USER }}
-          ODIN_CHECK_PASSWORD: ${{ secrets.ODIN_CHECK_PASSWORD }}
-        run: ODIN_CHECK_COMMIT="$GITHUB_SHA" node /opt/odin-ns-manager/install/check-deploy.js
 
   deploy-dev-2:
     needs: test
@@ -81,11 +75,5 @@ jobs:
       group: deploy-dev-2
       cancel-in-progress: false
     steps:
-      - name: Deploy the tested commit
+      - name: Deploy and check the tested commit
         run: echo "$GITHUB_SHA" | sudo -n /usr/local/sbin/odin-deploy
-      - name: Check the running service
-        env:
-          ODIN_URL: ${{ vars.ODIN_URL_DEV_2 }}
-          ODIN_CHECK_USER: ${{ secrets.ODIN_CHECK_USER }}
-          ODIN_CHECK_PASSWORD: ${{ secrets.ODIN_CHECK_PASSWORD }}
-        run: ODIN_CHECK_COMMIT="$GITHUB_SHA" node /opt/odin-ns-manager/install/check-deploy.js
