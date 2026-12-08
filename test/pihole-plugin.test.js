@@ -89,6 +89,15 @@ test('damaged, oversized and foreign files are refused, never crashing', () => {
     assert.throws(() => convert(backup('[dns]\n  hosts = [ "192.0.2.1 a"\n')), /can not be read/);
 });
 
+test('too many records are refused before they are built: one huge line, or very many lines', () => {
+    const names = Array.from({ length: 200000 }, (_, i) => `n${i}`).join(' ');
+    assert.throws(() => convert(backup(`[dns]\n  hosts = [ "192.0.2.1 ${names}" ]\n`)), /more than 10000 records/);
+    const lines = Array.from({ length: 10001 }, () => '"x"').join(',');
+    assert.throws(() => convert(backup(`[dns]\n  hosts = [ ${lines} ]\n`)), /more than 10000 entries/);
+    const most = Array.from({ length: 10000 }, (_, i) => `n${i}`).join(' ');
+    assert.equal(convert(backup(`[dns]\n  hosts = [ "192.0.2.1 ${most}" ]\n`)).document.data.records.length, 10000);
+});
+
 let server, url;
 before(async () => {
     const router = express.Router();

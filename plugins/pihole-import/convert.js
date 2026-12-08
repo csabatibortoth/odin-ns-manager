@@ -17,7 +17,8 @@ const name = (text) => text.trim().toLowerCase().replace(/\.$/, '');
 
 // "192.168.1.5 nas nas.lan": the address, then one name or more
 function hostRecords(entry) {
-    const [address, ...names] = entry.split('#')[0].trim().split(/\s+/);
+    // never more parts than the limit needs to notice: one line may be megabytes
+    const [address, ...names] = entry.split('#', 1)[0].trim().split(/\s+/, MAX_RECORDS + 2);
     const type = { 4: 'A', 6: 'AAAA' }[net.isIP(address)];
     if (!type || !names.length) return null;
     return names.map((owner) => ({ name: name(owner), type, data: { target: address } }));
@@ -25,7 +26,7 @@ function hostRecords(entry) {
 
 // "alias,target" or "alias,target,ttl"
 function cnameRecords(entry) {
-    const parts = entry.split(',').map((part) => part.trim());
+    const parts = entry.split(',', 4).map((part) => part.trim());
     const ttl = parts.length === 3 && /^\d+$/.test(parts[2]) ? Number(parts.pop()) : undefined;
     if (parts.length !== 2 || !parts.every(Boolean)) return null;
     return [{ name: name(parts[0]), type: 'CNAME', data: { target: name(parts[1]) }, ...(ttl ? { ttl } : {}) }];
@@ -42,17 +43,17 @@ function convert(file) {
     const records = [];
     const notes = [];
     const read = (key, label, parse) => {
-        const entries = stringList(toml, 'dns', key);
+        const entries = stringList(toml, 'dns', key, MAX_RECORDS);
         let count = 0;
         for (const entry of entries) {
             const found = parse(entry);
             if (!found) {
-                notes.push(`Not understood, and left out (${label}): ${entry.slice(0, 200)}`);
+                if (notes.length < 100) notes.push(`Not understood, and left out (${label}): ${entry.slice(0, 200)}`);
                 continue;
             }
+            if (records.length + found.length > MAX_RECORDS) throw new BadBackup(`The backup has more than ${MAX_RECORDS} records`);
             count += found.length;
             records.push(...found);
-            if (records.length > MAX_RECORDS) throw new BadBackup(`The backup has more than ${MAX_RECORDS} records`);
         }
         return { label, count };
     };
@@ -60,7 +61,7 @@ function convert(file) {
 
     return {
         document: { format: 'freya-ns-api-export', formatVersion: 1, data: records.length ? { records } : {} },
-        report: { kind: 'pihole6', label: 'Pi-hole 6', recognized, notes: notes.slice(0, 100) },
+        report: { kind: 'pihole6', label: 'Pi-hole 6', recognized, notes },
     };
 }
 

@@ -8,7 +8,7 @@ const TOKEN = /\s+|#[^\n]*|"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)'|,|(\])/y;
 const unescape = (text) => text.replace(/\\(u[0-9a-fA-F]{4}|.)/g, (all, code) => (code.length > 1 ? String.fromCharCode(parseInt(code.slice(1), 16)) : ESCAPES[code] ?? all));
 
 // The texts of `key = [ ... ]` in [table]; [] when it is not there.
-function stringList(toml, table, key) {
+function stringList(toml, table, key, max = Infinity) {
     const header = /^[ \t]*\[([^\]\n]+)\][ \t]*(?:#.*)?$/gm;
     let match;
     while ((match = header.exec(toml)) && match[1].trim() !== table);
@@ -27,6 +27,7 @@ function stringList(toml, table, key) {
         if (token[3]) return values;
         if (token[1] !== undefined) values.push(unescape(token[1]));
         else if (token[2] !== undefined) values.push(token[2]);
+        if (values.length > max) throw new BadBackup(`The list ${table}.${key} of pihole.toml has more than ${max} entries`);
     }
     throw new BadBackup(`The list ${table}.${key} of pihole.toml can not be read`);
 }
