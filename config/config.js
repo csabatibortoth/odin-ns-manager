@@ -384,7 +384,7 @@ const SETTINGS = [
         check: (value) => value === '' || HOST_NAME.test(value.replace(/\.$/, '')) || 'a domain name, e.g. auth.example.com',
     },
     {
-        group: 'HTTPS certificate', key: 'acmeDnsAllowHttp', env: 'ODIN_ACMEDNS_ALLOW_HTTP', type: 'bool', fallback: false, label: 'acme-dns endpoint: accept updates over plain HTTP',
+        group: 'HTTPS certificate', key: 'acmeDnsAllowHttp', env: 'ODIN_ACMEDNS_ALLOW_HTTP', type: 'bool', fallback: false, label: 'acme-dns endpoint: allow plain HTTP',
         hint: 'The key of a credential then travels unencrypted. Leave off and use HTTPS.',
     },
     {
