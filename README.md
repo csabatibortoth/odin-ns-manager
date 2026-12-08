@@ -1187,7 +1187,7 @@ There is no automatic rollback: the version before stays in `/opt/odin-ns-manage
 
 ### Unreleased
 
-- **Import from Pi-hole**, a plugin in development (`pihole-import`): it takes a Teleporter backup and recognizes it, but does not read its content yet.
+- **Import from Pi-hole**, a plugin in development (`pihole-import`): it takes over the local DNS records (A, AAAA, CNAME) of a Pi-hole 6 Teleporter backup, into a zone of this server where one matches, with a preview first.
 
 ### 3.1.0
 
