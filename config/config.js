@@ -378,6 +378,12 @@ const SETTINGS = [
         group: 'HTTPS certificate', key: 'acmeHookTimeout', env: 'ODIN_ACME_HOOK_TIMEOUT', type: 'int', fallback: 60, label: "Let's Encrypt, hook: seconds before the program is stopped", min: 1, max: 300,
     },
     {
+        // AES-4, needs freya-ns-api 2.15.0
+        group: 'HTTPS certificate', key: 'acmeDnsZone', env: 'ODIN_ACMEDNS_ZONE', type: 'string', fallback: '', label: 'acme-dns endpoint for other servers: its zone', empty: true, max: 253,
+        hint: 'Empty: off. A zone of this server (e.g. auth.example.com) that certbot, lego, Caddy and others may prove their names through, with credentials an admin makes.',
+        check: (value) => value === '' || HOST_NAME.test(value.replace(/\.$/, '')) || 'a domain name, e.g. auth.example.com',
+    },
+    {
         group: 'HTTPS certificate', key: 'acmeDnsSettle', env: 'ODIN_ACME_DNS_SETTLE', type: 'int', fallback: 60, label: "Let's Encrypt, DNS challenge: seconds to wait after the record is visible", min: 0, max: 120,
         hint: 'The authority validates from other places, and a DNS node there can serve the previous order\'s removed records for up to a minute. 0 switches the wait off.',
     },
