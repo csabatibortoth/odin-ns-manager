@@ -28,7 +28,7 @@ html[data-theme="norse"][data-mode="dark"] #header_title_logo {
     content: url("../img/norse/logo-dark.svg");
 }
 
-/* The runes, carved into the beam under the header and above the footer */
+/* The runes, carved into the beam under the header; the footer has a double line */
 html[data-theme="norse"] .header-container {
     padding-bottom: 20px;
     background: url("../img/norse/runes.svg") left bottom / auto 18px repeat-x var(--header-bg);
