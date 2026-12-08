@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.1.0** - see the [release notes](#release-notes).
+Current version: **3.2.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.2.0 | 2.15.1 | 2.7.0 | 2.1.1 | 2.17.1 |
 | 3.1.0 | 2.15.0 | 2.6.1 | 2.1.1 | 2.17.1 |
 | 3.0.0 | 2.14.0 | 2.6.0 | 2.1.0 | 2.16.0 |
 | 2.21.1 | 2.14.0 | 2.6.0 | 2.1.0 | 2.14.0 |
@@ -1185,9 +1186,11 @@ There is no automatic rollback: the version before stays in `/opt/odin-ns-manage
 
 ## Release notes
 
-### Unreleased
+### 3.2.0
 
-- **Import from Pi-hole**, a plugin in development (`pihole-import`): it takes over the local DNS records (A, AAAA, CNAME) of a Pi-hole 6 Teleporter backup, into a zone of this server where one matches, with a preview first.
+- **Import from Pi-hole**, a new plugin (`pihole-import`, add it to the plugins that run): takes over the local DNS records (A, AAAA, CNAME) of a Pi-hole 6 Teleporter backup, with a preview first. Records of a zone of this server go into that zone, so create the zone before importing. Nothing else of Pi-hole is imported, and Pi-hole 5 backups are not supported.
+- For plugins: `api()` of the page sends a `File` as it is.
+- Packages: freya-ns-api 2.15.1, njord-ns-server 2.7.0, which no longer bring `bunyan` and the old `mv`, `rimraf` and `glob` (AES-107).
 
 ### 3.1.0
 
