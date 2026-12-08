@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.0.0** - see the [release notes](#release-notes).
+Current version: **3.1.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.1.0 | 2.15.0 | 2.6.1 | 2.1.1 | 2.17.1 |
 | 3.0.0 | 2.14.0 | 2.6.0 | 2.1.0 | 2.16.0 |
 | 2.21.1 | 2.14.0 | 2.6.0 | 2.1.0 | 2.14.0 |
 | 2.21.0 | 2.14.0 | 2.6.0 | 2.1.0 | 2.14.0 |
@@ -1184,13 +1185,14 @@ There is no automatic rollback: the version before stays in `/opt/odin-ns-manage
 
 ## Release notes
 
-### Unreleased
+### 3.1.0
 
-- **acme-dns endpoint** (todo 1.8): with `ODIN_ACMEDNS_ZONE` set, certbot, lego, acme.sh, Caddy and Traefik can prove names through a zone of this server (`/api/acme-dns`). Needs freya-ns-api 2.15.0.
-- **CAA records** (todo 1.7): the Certificate page shows which authority may issue for each name of the certificate, warns when a record would stop the renewal, and adds a record that restricts a name to Let's Encrypt (and, if wanted, to this server's account) when asked to. Needs freya-ns-api 2.15.0; with an older one the section is not shown.
-- **Norse theme** (AES-106), not tried in Firefox or Safari.
-- Without `ODIN_SECRET` (or with `Test`) the login tokens are signed with a random key that is new at every start (AES-103).
-- Athena UI 2.17.0.
+- **Norse theme** (AES-106): runes, carved frames and a god for every page. Not tried in Firefox or Safari.
+- **CAA records** (todo 1.7): the Certificate page shows which authority may issue for each name of the certificate, warns when a record would stop the renewal, and adds a record that restricts a name to Let's Encrypt (and, if wanted, to this server's account) when asked to.
+- **acme-dns endpoint** (todo 1.8): with `ODIN_ACMEDNS_ZONE` set, certbot, lego, acme.sh, Caddy and Traefik can prove names through a zone of this server (`/api/acme-dns`). It needs HTTPS unless plain HTTP is allowed by `ODIN_ACMEDNS_ALLOW_HTTP`.
+- **Import dry run** in the API: `POST /api/backup/import?dryRun=true` reports what an import would do and writes nothing.
+- Security: without `ODIN_SECRET` (or with `Test`) the login tokens are signed with a random key that is new at every start, so everybody signs in again after a restart (AES-103). The installer sets one.
+- Packages: freya-ns-api 2.15.0, njord-ns-server 2.6.1, bragi-ns-client 2.1.1, athena-ui-js 2.17.1.
 
 ### 3.0.0
 
