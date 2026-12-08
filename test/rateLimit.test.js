@@ -131,5 +131,5 @@ test('the UDP size: 512 without EDNS0, what the client announces within 512..123
 test('truncate leaves a TC answer with nothing in it', () => {
     const query = { _answers: [1, 2, 3], _authority: [4], _anCount: 3, _flags: { rcode: 3, tc: false } };
     rl.truncate(query);
-    assert.deepEqual(query, { _answers: [], _authority: [], _anCount: 0, _flags: { rcode: 0, tc: true } });
+    assert.deepEqual(query, { _answers: [], _authority: [], _additional: [], _anCount: 0, _flags: { rcode: 0, tc: true } });
 });

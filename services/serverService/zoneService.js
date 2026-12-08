@@ -198,6 +198,28 @@ function dnameAbove(zone, name) {
     return found;
 }
 
+// The delegation a name is at or below (RFC 1034 4.3.2): the highest name under the zone, up to the name itself, that
+// has NS records - { owner, records } or null. What is there belongs to the name servers they name.
+function delegationOf(zone, name) {
+    let found = null;
+    for (let at = name; at.length > zone.name.length; at = parentOf(at)) {
+        const records = zone.nodes.get(at)?.get('NS');
+        if (records && !at.startsWith('*.')) found = { owner: at, records };
+    }
+    return found;
+}
+
+// A referral: the NS records of the delegation, and the addresses this zone holds for those name servers (glue)
+function refer(query, zone, { owner, records }) {
+    for (const { record, ttl } of records) query.addAuthority(owner, record, ttl);
+    for (const target of new Set(records.map(({ record }) => cleanName(record.target)))) {
+        const node = zone.nodes.get(target);
+        for (const type of ['A', 'AAAA']) {
+            for (const { record, ttl } of node?.get(type) ?? []) query.addAdditional(target, record, ttl);
+        }
+    }
+}
+
 // What we hold for a name: { source: 'zones' | 'records', found, zone } - found as
 // lookup returns it, zone the zone it is in (none for standalone records) - or null
 // when the name is not ours. A zone comes before the standalone records, which are
@@ -244,6 +266,16 @@ async function resolve(query) {
         // A name below a DNAME is answered with the DNAME and a CNAME made from it, to the name under its target
         // (RFC 6672 3.1); then the new name is followed like an alias. The CNAME has the TTL of the DNAME.
         const dname = zone ? dnameAbove(zone, name) : null;
+
+        // A delegated name is not ours to answer: the client is sent to its name servers. The DS record of a delegation
+        // is the parent's (RFC 4035 3.1.4.1), and a DNAME above the delegation comes before it.
+        let delegation = zone ? delegationOf(zone, name) : null;
+        if (delegation && ((dname && dname.owner.length < delegation.owner.length) || (type === 'DS' && delegation.owner === name))) delegation = null;
+        if (delegation) {
+            if (hop === 0) query._flags.aa = false; // after an alias of ours, aa speaks of the alias
+            refer(query, zone, delegation);
+            return source;
+        }
         if (dname) {
             query.addAnswer(dname.owner, dname.record, dname.ttl);
             const target = `${name.slice(0, name.length - dname.owner.length)}${dname.record.target}`;
