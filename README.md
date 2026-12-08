@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.0.0** - see the [release notes](#release-notes).
+Current version: **3.1.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.1.0 | 2.15.0 | 2.6.1 | 2.1.1 | 2.17.1 |
 | 3.0.0 | 2.14.0 | 2.6.0 | 2.1.0 | 2.16.0 |
 | 2.21.1 | 2.14.0 | 2.6.0 | 2.1.0 | 2.14.0 |
 | 2.21.0 | 2.14.0 | 2.6.0 | 2.1.0 | 2.14.0 |
@@ -77,7 +78,7 @@ never updated one by one on a server.
 | Reporting to a Heimdall Monitoring System, as the plugin `heimdall` | Available |
 | Zone transfers (AXFR) to secondary servers | Planned |
 | User interface in the browser | Available |
-| Themes: Default, Aesir and Bridge, each in a light and a dark mode | Available |
+| Themes: Default, Aesir, Norse and Bridge, each in a light and a dark mode | Available |
 
 A query for a name of one of its own zones is answered by the server itself;
 every other query is forwarded to the upstream DNS servers. The zones, the users
@@ -258,7 +259,10 @@ environment variable, what was saved in the browser, its default.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ODIN_TYPE` | `DEV` | Environment type. Queries are printed to the console in `DEV`. Anything else requires a private `ODIN_SECRET` |
-| `ODIN_SECRET` | `Test` | Key used to sign the login tokens of the API |
+| `ODIN_ACMEDNS_ZONE` | – | The zone of the acme-dns compatible endpoint at `/api/acme-dns`, for certbot, lego, Caddy and others; empty: off. See the freya-ns-api README, "acme-dns endpoint": credentials are made by an admin with `POST /api/acme-dns/register` |
+| `ODIN_ACMEDNS_ALLOW_HTTP` | `false` | Accept registrations and updates of that endpoint over plain HTTP (the key travels unencrypted). Otherwise they need HTTPS, or a trusted proxy that ends it |
+| `ODIN_SECRET` | a random one | Key used to sign the login tokens of the API. The installer sets one. Without it (or with `Test`, the default of older versions) a new key is made at every start, so everybody signs in again after a restart |
+| `FREYA_HTTP_ADDRESS` | `*` | The address plain HTTP listens on (`127.0.0.1`: only this machine). Passwords and tokens travel unencrypted over plain HTTP: switch HTTPS on for access over a network you do not trust. Needs freya-ns-api 2.15.0 |
 | `ODIN_SERVER_NAME` / `ODIN_COMPANY_NAME` | `odin-ns-manager-1` / `YourCompany` | Shown in the welcome message of the API |
 | `ODIN_LOGGING_ENABLED` / `ODIN_LOG_FOLDER` | `true` / `C:\Temp\Odin\Logs` on Windows, `<temp folder>/odin-ns-manager/logs` elsewhere (the installers set their own) | File logging |
 
@@ -832,6 +836,11 @@ fails, and installs nothing. Use it after changing the names, the challenge or
 the provider (needs freya-ns-api 2.5.0 or later; the button is not shown with an
 older one).
 
+Under **CAA records** the same page shows, for every name of a Let's Encrypt certificate, which authority may issue
+for it, and warns when a record would stop the renewal. **Add record** restricts an open name to Let's Encrypt and, as
+long as the box stays ticked, to this server's account (the test against staging is then refused for that name). Nothing
+is added by itself. It needs freya-ns-api 2.15.0.
+
 The Certificate page shows the certificate that is served and when it expires,
 how its names are proven, and, for the delegation, the CNAME records to add at
 the DNS of your domains. The Heimdall plugin sends `aesir.certificate.days_left`,
@@ -881,6 +890,7 @@ page, choose the look of the interface: a theme, and a mode.
 | --- | --- |
 | **Default** | The look of the releases before 2.5.0: blue and grey |
 | **Aesir** | Navy `#000099`, orange `#FFA500` and grey `#71797E`, with white and black. Text is black on white, or white on black; navy is the header and the buttons in the light mode, and orange the buttons and links in the dark one, where navy would not show |
+| **Norse** | Old Norse: birch and ox blood, or fjord night and steel; a band of runes, carved double frames, and for every page the emblem of a god (Odin's raven, Thor's hammer, Heimdall's horn, ...). Its runes and emblems are the SVG files in `ui/img/norse`, drawn for Odin |
 | **Bridge** | Inspired by LCARS: swept frames, pill buttons and, from 1000 pixels, the menu in a rail at the side. Dark until a mode is chosen. Its short animations are off when the system asks for reduced motion |
 
 Every theme is made in a light and a dark mode. **Like the system** follows the
@@ -897,7 +907,7 @@ chosen.
 A theme is a block of colors in `ui/css/themes.css` for each mode, and an entry
 in `THEMES` of `ui/js/theme.js`; nothing in the stylesheet `ui/css/theme.css`
 has a color of its own. The shapes of the Bridge theme are in
-`ui/css/bridge.css`. The text and the background of the Aesir theme are
+`ui/css/bridge.css`, those of the Norse theme in `ui/css/norse.css`. The text and the background of the Aesir theme are
 checked against the contrast of WCAG AA (4.5 for text, 3 for lines and markers).
 
 | Page | Who | What it does |
@@ -1174,6 +1184,15 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.1.0
+
+- **Norse theme** (AES-106): runes, carved frames and a god for every page. Not tried in Firefox or Safari.
+- **CAA records** (todo 1.7): the Certificate page shows which authority may issue for each name of the certificate, warns when a record would stop the renewal, and adds a record that restricts a name to Let's Encrypt (and, if wanted, to this server's account) when asked to.
+- **acme-dns endpoint** (todo 1.8): with `ODIN_ACMEDNS_ZONE` set, certbot, lego, acme.sh, Caddy and Traefik can prove names through a zone of this server (`/api/acme-dns`). It needs HTTPS unless plain HTTP is allowed by `ODIN_ACMEDNS_ALLOW_HTTP`.
+- **Import dry run** in the API: `POST /api/backup/import?dryRun=true` reports what an import would do and writes nothing.
+- Security: without `ODIN_SECRET` (or with `Test`) the login tokens are signed with a random key that is new at every start, so everybody signs in again after a restart (AES-103). The installer sets one.
+- Packages: freya-ns-api 2.15.0, njord-ns-server 2.6.1, bragi-ns-client 2.1.1, athena-ui-js 2.17.1.
 
 ### 3.0.0
 

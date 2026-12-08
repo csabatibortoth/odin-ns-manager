@@ -31,7 +31,7 @@ test('the environment comes before the settings file, and the file before the de
 
 test('what is not valid in the settings file is left out', () => {
     assert.equal(config.nsServerPort, 53);
-    assert.equal(config.secret, 'Test');
+    assert.match(config.secret, /^[0-9a-f]{64}$/);
 });
 
 test('zero is a value of the environment', () => {

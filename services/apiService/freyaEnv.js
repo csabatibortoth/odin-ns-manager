@@ -32,6 +32,8 @@ const FREYA_ENV = {
     FREYA_TYPE: config.type,
     FREYA_HTTP_ENABLED: config.httpEnabled,
     FREYA_HTTP_PORT: config.httpServerPort,
+    // The manager is used from other machines: every address, as before (freya alone listens on 127.0.0.1 only, AES-103)
+    FREYA_HTTP_ADDRESS: '*',
     FREYA_HTTPS_ENABLED: config.httpsEnabled,
     FREYA_HTTPS_PORT: config.httpsServerPort,
     FREYA_HTTPS_CERT_SOURCE: config.httpsCertSource,
@@ -47,6 +49,8 @@ const FREYA_ENV = {
     FREYA_ACME_DNS_PROVIDER: config.acmeDnsProvider,
     FREYA_ACME_DNS_WAIT: config.acmeDnsWait,
     FREYA_ACME_DNS_SETTLE: config.acmeDnsSettle,
+    FREYA_ACMEDNS_ZONE: config.acmeDnsZone,
+    FREYA_ACMEDNS_ALLOW_HTTP: config.acmeDnsAllowHttp,
     FREYA_ACME_DELEGATION_ZONE: config.acmeDelegationZone,
     FREYA_ACME_CLOUDFLARE_TOKEN: config.acmeCloudflareToken,
     FREYA_ACME_CLOUDFLARE_TOKEN_FILE: config.acmeCloudflareTokenFile,

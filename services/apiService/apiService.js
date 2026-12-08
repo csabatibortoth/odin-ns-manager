@@ -54,8 +54,12 @@ function configureDnsChallenge(onDnsChange) {
 // Express is only loaded when the API is actually started.
 // onDnsChange is called after every request that may have changed a zone, a record or the blocking.
 async function startApi({ onDnsChange } = {}) {
-    if (config.type !== 'DEV' && config.secret === 'Test') {
+    if (config.type !== 'DEV' && !config.secretIsPrivate) {
         throw new Error('Set ODIN_SECRET to a private value before running outside of DEV.');
+    }
+
+    if (!config.secretIsPrivate) {
+        logService.addInfoLogBasicInfoEntry('ODIN_SECRET is not set - ', 'login tokens are signed with a random key: everybody signs in again after a restart');
     }
 
     await connectDb();

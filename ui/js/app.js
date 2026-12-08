@@ -229,6 +229,7 @@ function guard({ params }) {
 async function showPage({ params }) {
     const item = menuList().find((candidate) => candidate.route === params.page && (!candidate.arg || candidate.arg === params.id));
     window.scrollTo(0, 0);
+    document.documentElement.dataset.page = item.route; // the Norse theme has an emblem for every page
     document.title = `${item.label} · ${session.info?.name || 'Odin NS Manager'}`;
 
     const render = ++renders;
