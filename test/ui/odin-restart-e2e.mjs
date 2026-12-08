@@ -1,6 +1,7 @@
 // Restart now (AES-61) in a real browser, against an Odin that runs as a systemd service (so it is started again), e.g.
 //   systemd-run --user --unit=odin-restart-test -p Restart=always -p RestartSec=1 --working-directory=$PWD \
-//     --setenv=ODIN_HTTP_PORT=45462 --setenv=ODIN_AUTH_ENABLED=true ... node server.js
+//     --setenv=ODIN_HTTP_PORT=45462 --setenv=ODIN_AUTH_ENABLED=true --setenv=ODIN_SECRET=<any private key> ... node server.js
+//     (without ODIN_SECRET the key is new at every start, AES-103, and the sign-in of this script would end at the restart)
 //   node test/ui/odin-restart-e2e.mjs 45462 <admin password>
 // A setting that waits for a restart is saved; the Settings page offers "Restart now"; after it the server answers
 // again, as a new process, and the setting is in effect (nothing waits for a restart any more).

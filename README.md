@@ -258,7 +258,7 @@ environment variable, what was saved in the browser, its default.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ODIN_TYPE` | `DEV` | Environment type. Queries are printed to the console in `DEV`. Anything else requires a private `ODIN_SECRET` |
-| `ODIN_SECRET` | `Test` | Key used to sign the login tokens of the API |
+| `ODIN_SECRET` | a random one | Key used to sign the login tokens of the API. The installer sets one. Without it (or with `Test`, the default of older versions) a new key is made at every start, so everybody signs in again after a restart |
 | `ODIN_SERVER_NAME` / `ODIN_COMPANY_NAME` | `odin-ns-manager-1` / `YourCompany` | Shown in the welcome message of the API |
 | `ODIN_LOGGING_ENABLED` / `ODIN_LOG_FOLDER` | `true` / `C:\Temp\Odin\Logs` on Windows, `<temp folder>/odin-ns-manager/logs` elsewhere (the installers set their own) | File logging |
 

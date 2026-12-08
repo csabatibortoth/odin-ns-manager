@@ -49,7 +49,7 @@ const SETTINGS = [
         hint: 'Queries are printed to the console in DEV. Anything else needs a private ODIN_SECRET.',
         check: (value) => /^[A-Za-z0-9_-]+$/.test(value) || 'letters, digits, "_" and "-" only',
     },
-    { group: 'General', key: 'secret', env: 'ODIN_SECRET', type: 'string', fallback: 'Test', label: 'Token signing key', editable: false, secret: true },
+    { group: 'General', key: 'secret', env: 'ODIN_SECRET', type: 'string', fallback: '', label: 'Token signing key', editable: false, secret: true },
     { group: 'General', key: 'logingEnabled', env: 'ODIN_LOGGING_ENABLED', type: 'bool', fallback: true, label: 'File logging' },
     { group: 'General', key: 'basicLogFolder', env: 'ODIN_LOG_FOLDER', type: 'string', fallback: DEFAULT_LOG_FOLDER, label: 'Log folder', max: 260 },
 
@@ -567,6 +567,11 @@ function wanted(setting) {
 const config = {};
 for (const setting of SETTINGS) config[setting.key] = wanted(setting);
 
+// AES-103: login tokens are never signed with a key that anyone can know ("Test" was the default of older versions). Without
+// one of its own a random key for this run: signing in lasts until the server is restarted.
+config.secretIsPrivate = Boolean(config.secret) && config.secret !== 'Test';
+if (!config.secretIsPrivate) config.secret = require('crypto').randomBytes(32).toString('hex');
+
 config.version = require('../package.json').version;
 config.modelServerType = 'MNG';
 
@@ -646,7 +651,7 @@ function update(changes) {
 
     // Changes that would lock everybody out at the next start
     const after = (key) => fromEnv(BY_KEY.get(key)) ?? next[key] ?? BY_KEY.get(key).fallback;
-    if (('type' in changes) && !details.type && after('type') !== 'DEV' && config.secret === 'Test') {
+    if (('type' in changes) && !details.type && after('type') !== 'DEV' && !config.secretIsPrivate) {
         details.type = 'Set ODIN_SECRET to a private value first: the API does not start outside of DEV without it';
     }
     if (!after('httpEnabled') && !after('httpsEnabled')) {
