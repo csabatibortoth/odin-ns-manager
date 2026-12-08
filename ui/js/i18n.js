@@ -6,7 +6,7 @@ import { addMessages, getLocale, setLocale, translate } from '../vendor/athena-u
 import en from './lang/en.js';
 
 // The codes that have a catalogue in lang/, with the name each language has for itself
-export const LANGUAGES = { en: 'English', hu: 'Magyar', de: 'Deutsch', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português', nl: 'Nederlands', sv: 'Svenska', da: 'Dansk', nb: 'Norsk bokmål', pl: 'Polski', cs: 'Čeština', sk: 'Slovenčina', hr: 'Hrvatski', bs: 'Bosanski', cnr: 'Crnogorski', sr: 'Srpski', sl: 'Slovenščina', bg: 'Български', ru: 'Русский', uk: 'Українська', lt: 'Lietuvių', et: 'Eesti', fi: 'Suomi', ro: 'Română', ca: 'Català', tr: 'Türkçe', gl: 'Galego', mk: 'Македонски', el: 'Ελληνικά', lv: 'Latviešu', be: 'Беларуская', is: 'Íslenska', sq: 'Shqip', eu: 'Euskara', ga: 'Gaeilge' };
+export const LANGUAGES = { en: 'English', hu: 'Magyar', de: 'Deutsch', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português', nl: 'Nederlands', sv: 'Svenska', da: 'Dansk', nb: 'Norsk bokmål', pl: 'Polski', cs: 'Čeština', sk: 'Slovenčina', hr: 'Hrvatski', bs: 'Bosanski', cnr: 'Crnogorski', sr: 'Srpski', sl: 'Slovenščina', bg: 'Български', ru: 'Русский', uk: 'Українська', lt: 'Lietuvių', et: 'Eesti', fi: 'Suomi', ro: 'Română', ca: 'Català', tr: 'Türkçe', gl: 'Galego', mk: 'Македонски', el: 'Ελληνικά', lv: 'Latviešu', be: 'Беларуская', is: 'Íslenska', sq: 'Shqip', eu: 'Euskara', ga: 'Gaeilge', mt: 'Malti' };
 const KEY = 'odin.language';
 
 addMessages('en', en);
