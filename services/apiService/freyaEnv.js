@@ -32,6 +32,8 @@ const FREYA_ENV = {
     FREYA_TYPE: config.type,
     FREYA_HTTP_ENABLED: config.httpEnabled,
     FREYA_HTTP_PORT: config.httpServerPort,
+    // The manager is used from other machines: every address, as before (freya alone listens on 127.0.0.1 only, AES-103)
+    FREYA_HTTP_ADDRESS: '*',
     FREYA_HTTPS_ENABLED: config.httpsEnabled,
     FREYA_HTTPS_PORT: config.httpsServerPort,
     FREYA_HTTPS_CERT_SOURCE: config.httpsCertSource,
