@@ -881,7 +881,7 @@ page, choose the look of the interface: a theme, and a mode.
 | --- | --- |
 | **Default** | The look of the releases before 2.5.0: blue and grey |
 | **Aesir** | Navy `#000099`, orange `#FFA500` and grey `#71797E`, with white and black. Text is black on white, or white on black; navy is the header and the buttons in the light mode, and orange the buttons and links in the dark one, where navy would not show |
-| **Norse** | Old Norse: birch and ox blood, or fjord night and gold; a band of runes, carved double frames, and for every page the emblem of a god (Odin's raven, Thor's hammer, Heimdall's horn, ...). Its runes and emblems are the SVG files in `ui/img/norse`, drawn for Odin |
+| **Norse** | Old Norse: birch and ox blood, or fjord night and steel; a band of runes, carved double frames, and for every page the emblem of a god (Odin's raven, Thor's hammer, Heimdall's horn, ...). Its runes and emblems are the SVG files in `ui/img/norse`, drawn for Odin |
 | **Bridge** | Inspired by LCARS: swept frames, pill buttons and, from 1000 pixels, the menu in a rail at the side. Dark until a mode is chosen. Its short animations are off when the system asks for reduced motion |
 
 Every theme is made in a light and a dark mode. **Like the system** follows the
