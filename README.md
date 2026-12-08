@@ -1185,6 +1185,10 @@ There is no automatic rollback: the version before stays in `/opt/odin-ns-manage
 
 ## Release notes
 
+### Unreleased
+
+- **Import from Pi-hole**, a plugin in development (`pihole-import`): it takes a Teleporter backup and recognizes it, but does not read its content yet.
+
 ### 3.1.0
 
 - **Norse theme** (AES-106): runes, carved frames and a god for every page. Not tried in Firefox or Safari.

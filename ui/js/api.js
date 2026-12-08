@@ -68,14 +68,16 @@ export async function api(method, path, { query = {}, body, quiet = false } = {}
     }
 
     const headers = { Accept: 'application/json', ...CSRF };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    // a file (Blob) is sent as it is, everything else as JSON
+    const binary = body instanceof Blob;
+    if (body !== undefined) headers['Content-Type'] = binary ? 'application/octet-stream' : 'application/json';
 
     let response;
     try {
         response = await fetch(url, {
             method,
             headers,
-            body: body === undefined ? undefined : JSON.stringify(body),
+            body: body === undefined || binary ? body : JSON.stringify(body),
             cache: 'no-store',
             credentials: 'same-origin',
         });
