@@ -259,6 +259,7 @@ environment variable, what was saved in the browser, its default.
 | --- | --- | --- |
 | `ODIN_TYPE` | `DEV` | Environment type. Queries are printed to the console in `DEV`. Anything else requires a private `ODIN_SECRET` |
 | `ODIN_ACMEDNS_ZONE` | – | The zone of the acme-dns compatible endpoint at `/api/acme-dns`, for certbot, lego, Caddy and others; empty: off. See the freya-ns-api README, "acme-dns endpoint": credentials are made by an admin with `POST /api/acme-dns/register` |
+| `ODIN_ACMEDNS_ALLOW_HTTP` | `false` | Accept updates of that endpoint over plain HTTP (the key travels unencrypted). Otherwise they need HTTPS, or a trusted proxy that ends it |
 | `ODIN_SECRET` | a random one | Key used to sign the login tokens of the API. The installer sets one. Without it (or with `Test`, the default of older versions) a new key is made at every start, so everybody signs in again after a restart |
 | `FREYA_HTTP_ADDRESS` | `*` | The address plain HTTP listens on (`127.0.0.1`: only this machine). Passwords and tokens travel unencrypted over plain HTTP: switch HTTPS on for access over a network you do not trust. Needs freya-ns-api 2.15.0 |
 | `ODIN_SERVER_NAME` / `ODIN_COMPANY_NAME` | `odin-ns-manager-1` / `YourCompany` | Shown in the welcome message of the API |

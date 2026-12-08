@@ -249,6 +249,7 @@ const CAA_STATES = {
     restricted: ["Only Let's Encrypt", 'ok'],
     shared: ['Other authorities may issue too', ''],
     blocked: ['Renewal would be refused', 'danger'],
+    unknown: ["Limited to an account: this server's is not known", 'warn'],
     cname: ['A CNAME is there: no CAA record possible', ''],
     outside: ['Not in a zone of this server', ''],
 };

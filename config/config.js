@@ -384,6 +384,10 @@ const SETTINGS = [
         check: (value) => value === '' || HOST_NAME.test(value.replace(/\.$/, '')) || 'a domain name, e.g. auth.example.com',
     },
     {
+        group: 'HTTPS certificate', key: 'acmeDnsAllowHttp', env: 'ODIN_ACMEDNS_ALLOW_HTTP', type: 'bool', fallback: false, label: 'acme-dns endpoint: accept updates over plain HTTP',
+        hint: 'The key of a credential then travels unencrypted. Leave off and use HTTPS.',
+    },
+    {
         group: 'HTTPS certificate', key: 'acmeDnsSettle', env: 'ODIN_ACME_DNS_SETTLE', type: 'int', fallback: 60, label: "Let's Encrypt, DNS challenge: seconds to wait after the record is visible", min: 0, max: 120,
         hint: 'The authority validates from other places, and a DNS node there can serve the previous order\'s removed records for up to a minute. 0 switches the wait off.',
     },
