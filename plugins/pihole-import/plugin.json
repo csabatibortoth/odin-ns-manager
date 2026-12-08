@@ -1,0 +1,8 @@
+{
+    "name": "pihole-import",
+    "version": "0.2.0",
+    "description": "Takes over the local DNS records of a Pi-hole backup (Teleporter). Pi-hole 6.",
+    "main": "index.js",
+    "roles": ["admin"],
+    "ui": { "label": "Import from Pi-hole", "script": "ui.js", "group": "Plugins" }
+}

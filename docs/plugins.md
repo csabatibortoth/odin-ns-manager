@@ -81,7 +81,7 @@ export async function render(root, { api, session, ui }) {
 ```
 
 `root` is the element of the page, a plain DOM element. `api(method, path, { query, body })` calls `/api/<path>` with the
-token of the user. `ui` holds the building blocks of the interface: `el`,
+token of the user (a `File` or `Blob` as `body` is sent as `application/octet-stream`: read it on the route with `express.raw`). `ui` holds the building blocks of the interface: `el`,
 `append`, `fill` (like `append`, in place of what is there), `attr`, `on`, `button`, `table`, `card`, `head`, `badge`, `notice`, `formDialog`, `confirmDialog`,
 `formatDate` and the others exported by `ui/js/ui.js`. What they return are DOM elements. `ui.append` takes elements, texts and lists and leaves out
 `null` and `false` (the DOM's own `append` would write them as words). `ui.el` refuses `on*` and `style` attributes and unsafe addresses
