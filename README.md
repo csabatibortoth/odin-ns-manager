@@ -1190,7 +1190,7 @@ There is no automatic rollback: the version before stays in `/opt/odin-ns-manage
 
 ## Release notes
 
-### Unreleased
+### 3.3.0
 
 - **Delegation** (todo 3.4): `NS` records on a name below the apex of a zone delegate that name. Queries at or below it get a referral to those name servers, with the `A` / `AAAA` records the zone holds for them (glue). **Records that a zone holds below such a name are no longer answered** (they serve as glue only). The server does not follow the referral itself, also not for the clients of the resolver list.
 
