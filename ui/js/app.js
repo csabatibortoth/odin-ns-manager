@@ -20,6 +20,7 @@ import { backup, certificate, sync, plugins } from './service.js';
 import { audit } from './audit.js';
 import * as ui from './ui.js';
 import { icon } from './icons.js';
+import { t, useLanguage, chooseLanguage, language, LANGUAGES } from './i18n.js';
 import { THEMES, MODES, appearance, setTheme, setMode, onAppearanceChange, refresh as refreshTheme } from './theme.js';
 
 // The pages of the menu, in its groups. admin: only for admins; monitor: only
@@ -70,6 +71,8 @@ async function pluginPage(pageEl, name) {
 
 const GROUP_ICONS = { DNS: 'dns', Monitoring: 'monitoring', Service: 'service', You: 'user' };
 const slug = (text) => text.toLowerCase().replace(/\W+/g, '-');
+// The label of the menu in the language; the label of a plugin is its own. The English one stays the identity of the item.
+const labelOf = (item) => (item.arg ? item.label : t(`od.menu.${slug(item.label)}`));
 const itemId = (item) => `menu-${item.arg ? `${item.route}-${item.arg}` : item.route || slug(item.label)}`;
 const groupId = (group) => `menu-group-${slug(group)}`;
 const allowed = (item) =>
@@ -97,7 +100,7 @@ let menu = null;
 const orientationOf = (theme) => (theme === 'bridge' ? 'vertical' : 'horizontal');
 
 // A page of the menu is a link; an action (sign out, the API docs) is a button
-const entryOf = (item) => ({ id: itemId(item), label: item.label, ...(item.action ? {} : { href: hrefOf(item) }) });
+const entryOf = (item) => ({ id: itemId(item), label: labelOf(item), ...(item.action ? {} : { href: hrefOf(item) }) });
 
 // The items of the menu: the pages without a group stand by themselves, every
 // group is an item with its pages as its children; the last group is the signed-in user, who is named by the name
@@ -112,7 +115,7 @@ function menuModel() {
         let entry = model.find((candidate) => candidate.id === id);
         if (!entry) {
             const you = item.group === 'You';
-            entry = { id, label: you ? who() : item.group, children: [], ...(you ? { avatar: { name: who() }, align: 'end' } : { icon: icon(GROUP_ICONS[item.group] || 'more') }) };
+            entry = { id, label: you ? who() : t(`od.menu.${slug(item.group)}`), children: [], ...(you ? { avatar: { name: who() }, align: 'end' } : { icon: icon(GROUP_ICONS[item.group] || 'more') }) };
             model.push(entry);
         }
         entry.children.push(entryOf(item));
@@ -127,7 +130,7 @@ function buildMenu() {
     if (session.user) {
         menu = generateHeaderMenu({
             items: menuModel(),
-            label: 'Menu',
+            label: t('od.shell.menu'),
             // A bar in the header on a wide screen (1000 pixels and more), tabs at the bottom of the screen below that
             layout: 'responsive',
             breakpoint: 999,
@@ -147,29 +150,37 @@ function addAppearanceMenu() {
     const toolsEl = el('div', { id: 'header_tools' });
     document.querySelector('#header').append(toolsEl);
 
+    const themes = () => THEMES.map((theme) => ({ ...theme, name: t(`od.theme.${theme.id}`), description: t(`od.theme.${theme.id}-about`) }));
+    const modes = () => MODES.map((mode) => ({ ...mode, name: t(`od.mode.${mode.id}`) }));
     const choose = (items, set) => items.map((item) => ({ label: item.name, onclick: () => set(item.id) }));
     const dropdown = generateDropdown({
         parent: toolsEl,
         align: 'right',
         label: '',
-        items: [...choose(THEMES, setTheme), { divider: true }, ...choose(MODES, setMode)],
+        items: [...choose(themes(), setTheme), { divider: true }, ...choose(modes(), setMode)],
     });
 
     // An icon button, and the names of the two parts of the menu
     const toggle = dropdown.element.querySelector('.dropdown-toggle');
     toggle.replaceChildren(icon('appearance'));
-    toggle.setAttribute('aria-label', 'Look of the interface');
-    toggle.title = 'Look of the interface';
+    toggle.setAttribute('aria-label', t('od.shell.look'));
+    toggle.title = t('od.shell.look');
 
     const menu = dropdown.element.querySelector('.dropdown-menu');
     const entries = [...menu.querySelectorAll('.dropdown-item')];
     const heading = (text) => el('div', { class: 'dropdown-heading', role: 'presentation', text });
-    entries[0].before(heading('Theme'));
-    menu.querySelector('.dropdown-divider').replaceWith(heading('Mode'));
+    entries[0].before(heading(t('od.shell.theme')));
+    menu.querySelector('.dropdown-divider').replaceWith(heading(t('od.shell.mode')));
     entries.forEach((entry, index) => {
         entry.dataset.choice = index < THEMES.length ? THEMES[index].id : MODES[index - THEMES.length].id;
-        if (index < THEMES.length) entry.title = THEMES[index].description;
+        if (index < THEMES.length) entry.title = t(`od.theme.${THEMES[index].id}-about`);
     });
+
+    // The language: a select, as there are many. Its clicks and keys are its own, not those of the menu.
+    const picker = ui.select(Object.entries(LANGUAGES).map(([value, text]) => ({ value, text })), language(), { 'aria-label': t('od.shell.language') });
+    picker.addEventListener('change', () => chooseLanguage(picker.value));
+    for (const type of ['click', 'keydown']) picker.addEventListener(type, (event) => event.stopPropagation());
+    menu.append(heading(t('od.shell.language')), el('div', { class: 'dropdown-language' }, picker));
 
     // What is chosen is ticked. The ids of the themes and of the modes differ.
     onAppearanceChange(({ theme, mode }) => {
@@ -193,7 +204,7 @@ function showFooter() {
     const note = document.querySelector('#copyright_text');
     if (!note) return;
     note.textContent = footerText();
-    attr(note, { title: build?.date ? `Built from the commit of ${new Date(build.date).toLocaleString()}` : null });
+    attr(note, { title: build?.date ? t('od.shell.built', { date: new Date(build.date).toLocaleString(language()) }) : null });
 }
 
 ///--- Pages
@@ -230,7 +241,7 @@ async function showPage({ params }) {
     const item = menuList().find((candidate) => candidate.route === params.page && (!candidate.arg || candidate.arg === params.id));
     window.scrollTo(0, 0);
     document.documentElement.dataset.page = item.route; // the Norse theme has an emblem for every page
-    document.title = `${item.label} · ${session.info?.name || 'Odin NS Manager'}`;
+    document.title = `${labelOf(item)} · ${session.info?.name || 'Odin NS Manager'}`;
 
     const render = ++renders;
     const pageEl = el('div', { class: 'page' });
@@ -260,36 +271,36 @@ function showLogin() {
     formEl.replaceWith(box);
     box.append(formEl);
     formEl.before(
-        el('h2', { text: 'Sign in' }),
-        el('p', { class: 'muted', text: `to ${session.info?.name || 'Odin NS Manager'}` })
+        el('h2', { text: t('od.signin.title') }),
+        el('p', { class: 'muted', text: t('od.signin.to', { name: session.info?.name || 'Odin NS Manager' }) })
     );
-    attr(document.querySelector('#loginForm-password-control'), { autocomplete: 'current-password', 'aria-label': 'Password' });
-    attr(document.querySelector('#loginForm-username-control'), { autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Username or e-mail' }).focus();
+    attr(document.querySelector('#loginForm-password-control'), { autocomplete: 'current-password', 'aria-label': t('od.signin.password') });
+    attr(document.querySelector('#loginForm-username-control'), { autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', 'aria-label': t('od.signin.username') }).focus();
     formEl.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && event.target.matches('input')) document.querySelector('#loginForm-submit-login').click();
     });
-    if (session.info?.passwordReset) formEl.after(el('p', { class: 'muted' }, ui.link('#/forgot', 'Forgot your password?')));
+    if (session.info?.passwordReset) formEl.after(el('p', { class: 'muted' }, ui.link('#/forgot', t('od.signin.forgot'))));
 }
 
 // A page of the lost password mails: it stands where the login form does
 function showAccountPage(title, text, ...body) {
     clearWrapper();
     document.querySelector('#wrapper').append(
-        el('div', { class: 'login-page' }, el('h2', { text: title }), text ? el('p', { class: 'muted', text }) : null, body, el('p', { class: 'muted' }, ui.link('#/login', 'Back to sign in')))
+        el('div', { class: 'login-page' }, el('h2', { text: title }), text ? el('p', { class: 'muted', text }) : null, body, el('p', { class: 'muted' }, ui.link('#/login', t('od.signin.back'))))
     );
 }
 
 function showForgot() {
     const doneEl = el('div', { 'aria-live': 'polite' });
     const formEl = ui.inlineForm({
-        fields: [{ name: 'email', label: 'E-mail address of your account', type: 'email', required: true, autocomplete: 'email' }],
-        submitLabel: 'Send the link',
+        fields: [{ name: 'email', label: t('od.reset.email'), type: 'email', required: true, autocomplete: 'email' }],
+        submitLabel: t('od.reset.send'),
         onSubmit: async (values) => {
             await api('POST', '/service/password-reset/request', { body: values, quiet: true });
-            fill(doneEl, ui.banner('info', 'If there is an account with this address, a mail with a link is on its way. The link works for 30 minutes.'));
+            fill(doneEl, ui.banner('info', t('od.reset.sent')));
         },
     });
-    showAccountPage('Lost password', 'A link to choose a new one is mailed to the address of your account.', formEl, doneEl);
+    showAccountPage(t('od.reset.lost'), t('od.reset.lost-about'), formEl, doneEl);
     formEl.querySelector('input').focus();
 }
 
@@ -301,24 +312,24 @@ async function showReset(token) {
         ui.notice('error', errorText(err));
     }
     if (!valid) {
-        showAccountPage('Choose a new password', 'This link is not valid any more. Ask for a new one.', el('p', {}, ui.link('#/forgot', 'Lost password')));
+        showAccountPage(t('od.reset.choose'), t('od.reset.invalid'), el('p', {}, ui.link('#/forgot', t('od.reset.lost'))));
         return;
     }
     const formEl = ui.inlineForm({
         fields: [
-            { name: 'password', label: 'New password', type: 'password', required: true, autocomplete: 'new-password', hint: '8 to 128 characters.' },
-            { name: 'repeat', label: 'New password again', type: 'password', required: true, autocomplete: 'new-password', send: false },
+            { name: 'password', label: t('od.reset.new'), type: 'password', required: true, autocomplete: 'new-password', hint: t('od.reset.hint') },
+            { name: 'repeat', label: t('od.reset.again'), type: 'password', required: true, autocomplete: 'new-password', send: false },
         ],
-        submitLabel: 'Change the password',
+        submitLabel: t('od.reset.change'),
         onSubmit: async (values, raw) => {
-            if (raw.password !== raw.repeat) throw ui.fieldError('repeat', 'The two passwords are not the same');
+            if (raw.password !== raw.repeat) throw ui.fieldError('repeat', t('od.reset.mismatch'));
             await api('POST', '/service/password-reset/confirm', { body: { ...values, token }, quiet: true });
             history.replaceState(null, '', '#/login');
             reroute();
-            ui.notice('ok', 'Your password is changed. Sign in with it.');
+            ui.notice('ok', t('od.reset.done'));
         },
     });
-    showAccountPage('Choose a new password', null, formEl);
+    showAccountPage(t('od.reset.choose'), null, formEl);
     formEl.querySelector('input').focus();
 }
 
@@ -326,7 +337,7 @@ async function showReset(token) {
 async function login({ username, password }) {
     const submitEl = document.querySelector('#loginForm-submit-login');
     if (!username?.trim() || !password) {
-        notice('error', 'Enter your username and password');
+        notice('error', t('od.signin.empty'));
         return;
     }
     submitEl.disabled = true;
@@ -349,7 +360,7 @@ async function login({ username, password }) {
         }
         await finishSignIn(result);
     } catch (err) {
-        notice('error', err.status === 401 ? 'Wrong username or password' : errorText(err));
+        notice('error', err.status === 401 ? t('od.signin.wrong') : errorText(err));
         const password = document.querySelector('#loginForm-password-control');
         password.value = '';
         password.focus();
@@ -366,9 +377,9 @@ async function finishSignIn(result) {
     buildMenu();
     if (mustSetUpTwoFactor()) history.replaceState(null, '', '#/account');
     reroute(); // the page that was asked for before signing in
-    if (mustSetUpTwoFactor()) notice('info', 'Admins of this server must use two-factor sign-in: set it up to go on.');
+    if (mustSetUpTwoFactor()) notice('info', t('od.signin.two-factor-required'));
     if (result.recoveryCodesLeft !== undefined) {
-        notice(result.recoveryCodesLeft <= 3 ? 'error' : 'info', `You signed in with a recovery code: ${result.recoveryCodesLeft} left. Set up two-factor sign-in again under Account if your phone is lost.`);
+        notice(result.recoveryCodesLeft <= 3 ? 'error' : 'info', t('od.signin.recovery-used', { left: result.recoveryCodesLeft }));
     }
 }
 
@@ -395,7 +406,7 @@ async function signOut() {
     } catch {
         // Signed out here in any case
     }
-    signedOut('You are signed out');
+    signedOut(t('od.signin.signed-out'));
 }
 
 ///--- Start
@@ -429,6 +440,8 @@ async function start() {
         login,
     });
 
+    // after init(), which sets the language of Athena UI
+    await useLanguage();
     document.querySelector('#wrapper').before(el('div', { id: 'notices', 'aria-live': 'polite' }));
     addAppearanceMenu();
     onAppearanceChange(({ theme }) => menu?.update({ orientation: orientationOf(theme) }));
@@ -437,13 +450,13 @@ async function start() {
     events.setupDone = setupDone;
     events.signedOut = signedOut;
     onSessionEnd(() => {
-        if (session.user) signedOut('Your session has ended. Sign in again.', 'info');
+        if (session.user) signedOut(t('od.signin.ended'), 'info');
     });
 
     await loadPlugins();
     buildMenu();
     router.start();
-    if (!session.info) notice('error', 'The server can not be reached');
+    if (!session.info) notice('error', t('od.shell.unreachable'));
 }
 
 start();
