@@ -2,7 +2,7 @@
 // with the title, the legend and the message for a graph without data. The colors are the ones of the theme (--series-1 ... in themes.css).
 
 import { generateChart } from '../vendor/athena-ui/chart.js';
-import { el } from './ui.js';
+import { el, fill } from './ui.js';
 
 // 1234.5 -> "1,234.5"; small values keep a decimal or two
 export function formatNumber(value, digits) {
@@ -14,31 +14,31 @@ export function formatNumber(value, digits) {
 // A card with a line chart.
 // options: { title, unit, series: [{ key, name }], format: (value) => text }
 // - the series take the colors of the theme in their order.
-// Returns { $el, update(data) }; data: { from, to, t: [times], values: { key: [numbers or null] } }
+// Returns { element, update(data) }; data: { from, to, t: [times], values: { key: [numbers or null] } }
 // A line breaks where nothing was measured; the time axis is the whole range that was asked for.
 export function lineChart({ title, unit, series, format = formatNumber }) {
     const many = series.length > 1;
     const key = (index) => el('span', { class: `chart-key s${index + 1}` });
-    const $plot = el('div', { class: 'chart-plot' });
+    const plot = el('div', { class: 'chart-plot' });
 
-    const $el = el(
+    const element = el(
         'section',
         { class: 'card chart' },
         el('h3', {}, title, unit ? el('span', { class: 'muted', text: ` ${unit}` }) : null),
         // One series is named by the title; more of them need a legend
         many ? el('div', { class: 'chart-legend' }, series.map((item, index) => el('span', {}, key(index), item.name))) : null,
-        $plot
+        plot
     );
 
     let chart = null;
 
     return {
-        $el,
+        element,
         update(data) {
             if (!data.t.length) {
                 chart?.destroy();
                 chart = null;
-                $plot.empty().append(el('p', { class: 'chart-empty muted', text: 'Nothing is measured yet' }));
+                fill(plot, el('p', { class: 'chart-empty muted', text: 'Nothing is measured yet' }));
                 return;
             }
             const changes = {
@@ -50,9 +50,9 @@ export function lineChart({ title, unit, series, format = formatNumber }) {
                 chart.update(changes);
                 return;
             }
-            $plot.empty();
+            plot.replaceChildren();
             chart = generateChart({
-                parent: $plot[0],
+                parent: plot,
                 type: 'line',
                 gaps: true,
                 // A window that is half filled looks like a full one: no dots; the time of a value is short (the table of values is narrow)

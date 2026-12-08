@@ -2,7 +2,7 @@
 // certificate of HTTPS.
 
 import { api, authHeader, session } from './api.js';
-import { el, control, button, select, table, badge, notice, showError, errorText, formatDate, head, options, card, link, banner } from './ui.js';
+import { el, control, button, select, table, badge, notice, showError, errorText, formatDate, head, options, card, link, banner, append, fill } from './ui.js';
 
 ///--- Export and import
 
@@ -15,8 +15,8 @@ const SECTIONS = [
 const COUNTED = [['zones', 'Zones'], ['records', 'Records'], ['blockLists', 'Block lists'], ['blockRules', 'Block rules'], ['users', 'Users']];
 
 const check = (id, label, checked) => {
-    const $input = control({ inputType: 'checkbox', id, checked });
-    return { $input, $row: el('div', { class: 'field check' }, el('label', { for: id }, $input, el('span', { text: label }))) };
+    const inputEl = control({ inputType: 'checkbox', id, checked });
+    return { inputEl, rowEl: el('div', { class: 'field check' }, el('label', { for: id }, inputEl, el('span', { text: label }))) };
 };
 
 const readFile = (file) => new Promise((resolve, reject) => {
@@ -34,10 +34,10 @@ function exportCard() {
         { class: 'card' },
         el('h3', { text: 'Export' }),
         el('p', { class: 'muted', text: 'Everything as one JSON file, to move it to another system or to keep it. The names of the block lists and the monitoring data are not part of it.' }),
-        el('div', { class: 'form inline' }, boxes.map((box) => box.$row)),
+        el('div', { class: 'form inline' }, boxes.map((box) => box.rowEl)),
         el('p', { class: 'muted small', text: 'An export with the users holds their password hashes: keep the file as safe as the database.' }),
         el('div', { class: 'actions' }, button('Download export', async () => {
-            const include = boxes.filter((box) => box.$input.prop('checked')).map((box) => box.key);
+            const include = boxes.filter((box) => box.inputEl.checked).map((box) => box.key);
             if (!include.length) throw new Error('Choose at least one section');
 
             const url = new URL('/api/backup/export', location.origin);
@@ -47,7 +47,8 @@ function exportCard() {
 
             const name = `${session.info?.name || 'odin-ns-manager'}-export-${new Date().toISOString().slice(0, 10)}.json`;
             const href = URL.createObjectURL(await response.blob());
-            const anchor = el('a', { href, download: name })[0];
+            // not el(): it refuses "blob:" addresses, and this one is made here, from the answer of the server
+            const anchor = Object.assign(document.createElement('a'), { href, download: name });
             document.body.append(anchor);
             anchor.click();
             anchor.remove();
@@ -64,19 +65,19 @@ function importResult(result) {
     });
     if (result.blockSettings) counted.push(['Settings of the blocking', result.blockSettings]);
 
-    const $card = card('Result of the import', counted.length ? counted : [['Sections', 'The file holds nothing to import']]);
+    const cardEl = card('Result of the import', counted.length ? counted : [['Sections', 'The file holds nothing to import']]);
     if (result.errors?.length) {
-        $card.append(
+        append(cardEl, 
             el('p', { class: 'field-error', text: `${result.errors.length} item(s) were refused:` }),
             el('ul', { class: 'small' }, result.errors.map((error) => el('li', { text: `${error.section}: ${error.item} - ${errorText({ message: error.error, details: error.details })}` })))
         );
     }
-    return $card;
+    return cardEl;
 }
 
-function importCard($result) {
-    const $file = el('input', { type: 'file', id: 'import_file', class: 'input', accept: '.json,application/json' });
-    const $existing = select(options([['skip', 'Keep it as it is: only what is missing is created'], ['overwrite', 'Update it from the file']]), 'skip', { id: 'import_existing' });
+function importCard(resultEl) {
+    const fileEl = el('input', { type: 'file', id: 'import_file', class: 'input', accept: '.json,application/json' });
+    const existingEl = select(options([['skip', 'Keep it as it is: only what is missing is created'], ['overwrite', 'Update it from the file']]), 'skip', { id: 'import_existing' });
 
     return el(
         'section',
@@ -86,11 +87,11 @@ function importCard($result) {
         el(
             'div',
             { class: 'form inline' },
-            el('div', { class: 'field' }, el('label', { for: 'import_file', text: 'Export file' }), $file),
-            el('div', { class: 'field' }, el('label', { for: 'import_existing', text: 'What is here already' }), $existing)
+            el('div', { class: 'field' }, el('label', { for: 'import_file', text: 'Export file' }), fileEl),
+            el('div', { class: 'field' }, el('label', { for: 'import_existing', text: 'What is here already' }), existingEl)
         ),
         el('div', { class: 'actions' }, button('Import', async () => {
-            const file = $file[0].files[0];
+            const file = fileEl.files[0];
             if (!file) throw new Error('Choose the export file first');
             let document;
             try {
@@ -98,21 +99,21 @@ function importCard($result) {
             } catch {
                 throw new Error(`${file.name} is not a JSON file`);
             }
-            const result = await api('POST', '/backup/import', { query: { existing: $existing.val() }, body: document });
-            $result.empty().append(importResult(result));
+            const result = await api('POST', '/backup/import', { query: { existing: existingEl.value }, body: document });
+            fill(resultEl, importResult(result));
             notice(result.errors?.length ? 'info' : 'ok', result.errors?.length ? 'The import is done, but some items were refused' : 'The import is done');
-            $file.val('');
+            fileEl.value = '';
         }, 'primary'))
     );
 }
 
-export function backup($page) {
-    const $result = el('div', { class: 'result', 'aria-live': 'polite' });
-    $page.append(
+export function backup(pageEl) {
+    const resultEl = el('div', { class: 'result', 'aria-live': 'polite' });
+    append(pageEl, 
         head('Backup'),
         el('p', { class: 'muted', text: 'Moves the configuration of this server to another one, or brings it back: the zones and records, the blocking and the users.' }),
-        el('div', { class: 'cards wide' }, exportCard(), importCard($result)),
-        $result
+        el('div', { class: 'cards wide' }, exportCard(), importCard(resultEl)),
+        resultEl
     );
 }
 
@@ -157,30 +158,30 @@ function testCard(result) {
     );
 }
 
-// Runs the whole order against the staging authority of Let's Encrypt and shows the steps in $result
-function testButton($result, refresh) {
+// Runs the whole order against the staging authority of Let's Encrypt and shows the steps in resultEl
+function testButton(resultEl, refresh) {
     return button("Test with Let's Encrypt staging", async () => {
-        $result.empty().append(el('p', { class: 'muted', text: 'Running the test against the staging authority. It can take two minutes.' }));
+        fill(resultEl, el('p', { class: 'muted', text: 'Running the test against the staging authority. It can take two minutes.' }));
         try {
             const result = await api('POST', '/certificate/test');
-            $result.empty().append(testCard(result));
+            fill(resultEl, testCard(result));
             notice(result.ok ? 'ok' : 'error', result.ok ? 'The test passed' : `The test failed: ${result.error}`);
             await refresh();
         } catch (err) {
-            $result.empty();
+            resultEl.replaceChildren();
             showError(err);
         }
     }, 'small');
 }
 
-export async function certificate($page) {
-    const $body = el('div');
-    const $test = el('div');
+export async function certificate(pageEl) {
+    const bodyEl = el('div');
+    const testEl = el('div');
 
     const show = (status) => {
-        $body.empty();
+        bodyEl.replaceChildren();
         if (!status.enabled) {
-            $body.append(
+            append(bodyEl, 
                 banner('warn', 'HTTPS is not enabled: the API and this interface are served over plain HTTP, and there is no certificate to show.'),
                 el('p', {}, 'Enable the HTTPS listener and choose where its certificate comes from in the ', link('#/settings', 'settings'), ', then restart the service.')
             );
@@ -189,7 +190,7 @@ export async function certificate($page) {
 
         const custom = status.source === 'custom';
         const cert = status.certificate;
-        $body.append(
+        append(bodyEl, 
             el(
                 'div',
                 { class: 'cards wide' },
@@ -222,27 +223,27 @@ export async function certificate($page) {
                         show(await api('POST', '/certificate/renew'));
                         notice('ok', custom ? 'The certificate files are read again' : 'A new certificate is issued');
                     }, 'small'),
-                    !custom && 'lastTest' in status ? testButton($test, async () => show(await api('GET', '/certificate'))) : null
+                    !custom && 'lastTest' in status ? testButton(testEl, async () => show(await api('GET', '/certificate'))) : null
                 )
             )
         );
         // Delegation: what the owner of each domain has to add at the real DNS, once
-        if (status.challenge?.recordsToAdd?.length) $body.append(delegationCard(status.challenge.recordsToAdd));
-        $body.append($test);
-        if (custom) $body.append(uploadCard(show));
+        if (status.challenge?.recordsToAdd?.length) append(bodyEl, delegationCard(status.challenge.recordsToAdd));
+        append(bodyEl, testEl);
+        if (custom) append(bodyEl, uploadCard(show));
     };
 
-    $page.append(
+    append(pageEl, 
         head('Certificate', button('Refresh', async () => show(await api('GET', '/certificate')))),
         el('p', { class: 'muted', text: 'The certificate of the HTTPS listener of the API and of this interface. It is replaced while the server runs: no restart is needed.' }),
-        $body
+        bodyEl
     );
     show(await api('GET', '/certificate'));
 }
 
 function uploadCard(done) {
-    const $cert = el('input', { type: 'file', id: 'cert_file', class: 'input', accept: '.crt,.cer,.pem,.txt' });
-    const $key = el('input', { type: 'file', id: 'cert_key', class: 'input', accept: '.key,.pem,.txt' });
+    const certEl = el('input', { type: 'file', id: 'cert_file', class: 'input', accept: '.crt,.cer,.pem,.txt' });
+    const keyEl = el('input', { type: 'file', id: 'cert_key', class: 'input', accept: '.key,.pem,.txt' });
 
     return el(
         'section',
@@ -252,11 +253,11 @@ function uploadCard(done) {
         el(
             'div',
             { class: 'form inline' },
-            el('div', { class: 'field' }, el('label', { for: 'cert_file', text: 'Certificate' }), $cert),
-            el('div', { class: 'field' }, el('label', { for: 'cert_key', text: 'Private key' }), $key)
+            el('div', { class: 'field' }, el('label', { for: 'cert_file', text: 'Certificate' }), certEl),
+            el('div', { class: 'field' }, el('label', { for: 'cert_key', text: 'Private key' }), keyEl)
         ),
         el('div', { class: 'actions' }, button('Replace', async () => {
-            const [cert, key] = [$cert[0].files[0], $key[0].files[0]];
+            const [cert, key] = [certEl.files[0], keyEl.files[0]];
             if (!cert || !key) throw new Error('Choose the certificate and its private key');
             try {
                 done(await api('PUT', '/certificate', { body: { certificate: await readFile(cert), privateKey: await readFile(key) } }));
@@ -278,27 +279,27 @@ function syncResult(result) {
         const { created, updated, skipped, failed } = result[key];
         return [label, `${created} created, ${updated} updated, ${skipped} kept as they are${failed ? `, ${failed} failed` : ''}`];
     });
-    const $card = card('What the last run did', counted.length ? counted : [['Sections', 'Nothing was copied']]);
+    const cardEl = card('What the last run did', counted.length ? counted : [['Sections', 'Nothing was copied']]);
     // a zone that comes both ways (AES-28): the copy by zone transfer wins
     if (result.secondaryZones?.length) {
-        $card.append(banner('warn', `${result.secondaryZones.join(', ')} also come${result.secondaryZones.length === 1 ? 's' : ''} by zone transfer (secondary zones in the settings): the synchronization leaves ${result.secondaryZones.length === 1 ? 'it' : 'them'} as copied. Take ${result.secondaryZones.length === 1 ? 'it' : 'them'} out of one of the two.`));
+        append(cardEl, banner('warn', `${result.secondaryZones.join(', ')} also come${result.secondaryZones.length === 1 ? 's' : ''} by zone transfer (secondary zones in the settings): the synchronization leaves ${result.secondaryZones.length === 1 ? 'it' : 'them'} as copied. Take ${result.secondaryZones.length === 1 ? 'it' : 'them'} out of one of the two.`));
     }
     if (result.errors?.length) {
-        $card.append(
+        append(cardEl, 
             el('p', { class: 'field-error', text: `${result.errors.length} item(s) were refused:` }),
             el('ul', { class: 'small' }, result.errors.map((error) => el('li', { text: `${error.section}: ${error.item} - ${error.error}` })))
         );
     }
-    return $card;
+    return cardEl;
 }
 
-export async function sync($page) {
-    const $body = el('div');
+export async function sync(pageEl) {
+    const bodyEl = el('div');
 
     const show = (state) => {
-        $body.empty();
+        bodyEl.replaceChildren();
         if (!state.enabled) {
-            $body.append(
+            append(bodyEl, 
                 banner('warn', 'This server does not copy from a primary: the synchronization is switched off.'),
                 el('p', {}, 'Switch it on, and set the primary and its API token, in the ', link('#/settings', 'settings'), ' (group Synchronization).')
             );
@@ -306,10 +307,10 @@ export async function sync($page) {
         // the API token of the primary (AES-20): warned about 14 days before it ends, and the older way by password
         const daysLeft = state.tokenExpiresAt ? Math.floor((new Date(state.tokenExpiresAt).getTime() - Date.now()) / 86_400_000) : null;
         if (state.enabled && daysLeft !== null && daysLeft <= 14) {
-            $body.append(banner('warn', `The API token of the primary ends ${daysLeft <= 0 ? 'today' : `in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}: make a new one on the primary (Account, API tokens) and set it here, or the copying stops.`));
+            append(bodyEl, banner('warn', `The API token of the primary ends ${daysLeft <= 0 ? 'today' : `in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`}: make a new one on the primary (Account, API tokens) and set it here, or the copying stops.`));
         }
         if (state.enabled && state.signIn === 'password') {
-            $body.append(banner('info', 'This server signs in to the primary with an admin password. An API token with the scope backup:export is safer: this server then keeps no password of the primary.'));
+            append(bodyEl, banner('info', 'This server signs in to the primary with an admin password. An API token with the scope backup:export is safer: this server then keeps no password of the primary.'));
         }
         const signIn = state.signIn === 'token'
             ? [badge('API token', 'ok'), state.tokenExpiresAt ? el('span', { class: 'muted', text: ` until ${formatDate(state.tokenExpiresAt)}` }) : null]
@@ -317,7 +318,7 @@ export async function sync($page) {
         const result = state.lastError
             ? el('span', { class: 'field-error break', text: state.lastError })
             : state.lastSuccessAt ? badge('Worked', 'ok') : '–';
-        $body.append(
+        append(bodyEl, 
             el(
                 'div',
                 { class: 'cards wide' },
@@ -348,21 +349,21 @@ export async function sync($page) {
                 ])
             )
         );
-        if (state.lastResult) $body.append(syncResult(state.lastResult));
+        if (state.lastResult) append(bodyEl, syncResult(state.lastResult));
     };
 
-    $page.append(
+    append(pageEl, 
         head('Synchronization', button('Refresh', async () => show(await api('GET', '/service/sync')))),
         el('p', { class: 'muted', text: 'Copies the zones, records, blocking and users of a primary server to this one, on a schedule. It goes one way, and nothing is deleted here: what was deleted on the primary has to be deleted here as well.' }),
-        $body
+        bodyEl
     );
     show(await api('GET', '/service/sync'));
 }
 
 ///--- Plugins
 
-export async function plugins($page) {
-    const $body = el('div');
+export async function plugins(pageEl) {
+    const bodyEl = el('div');
     const stateBadge = (plugin) => {
         if (plugin.state === 'running') return badge('Running', 'ok');
         if (plugin.state === 'failed') return badge('Failed', 'danger');
@@ -370,7 +371,7 @@ export async function plugins($page) {
     };
 
     const show = (result) => {
-        $body.empty().append(
+        fill(bodyEl, 
             table(
                 [
                     { title: 'Plugin', cell: (plugin) => el('strong', { text: plugin.name }) },
@@ -385,10 +386,10 @@ export async function plugins($page) {
         );
     };
 
-    $page.append(
+    append(pageEl, 
         head('Plugins', button('Refresh', async () => show(await api('GET', '/service/plugins')))),
         el('p', {}, 'A plugin is a folder in the plugins folder of the server. It runs with the rights of the server, so enable only what you trust: add its name to the setting "Plugins that run" in the ', link('#/settings', 'settings'), ', and restart the service.'),
-        $body
+        bodyEl
     );
     show(await api('GET', '/service/plugins'));
 }

@@ -1,6 +1,6 @@
 {
   "name": "odin-ns-manager",
-  "version": "2.21.1",
+  "version": "3.0.0",
   "description": "",
   "main": "server.js",
   "scripts": {
@@ -23,7 +23,7 @@
   },
   "homepage": "https://github.com/csabatibortoth/odin-ns-manager",
   "dependencies": {
-    "athena-ui-js": "^2.14.0",
+    "athena-ui-js": "^2.16.0",
     "body-parser": "^2.4.0",
     "bragi-ns-client": "^2.0.0",
     "ejs": "^7.0.2",
@@ -32,7 +32,6 @@
     "helmet": "^8.3.0",
     "ipaddr": "^0.1.0",
     "ipaddr.js": "^2.5.0",
-    "jquery": "^4.1.0",
     "jsonwebtoken": "^9.0.3",
     "killable": "^1.0.1",
     "mongoose": "^9.13.1",

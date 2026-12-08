@@ -4,7 +4,7 @@
 
 import { showDialog, generateSecretRow } from '../vendor/athena-ui/athena-ui.js';
 import { api, session } from './api.js';
-import { el, button, badge, banner, notice, showError, formDialog, inlineForm, fieldError, formatDate, errorText, closeDialog } from './ui.js';
+import { el, button, badge, banner, notice, showError, formDialog, inlineForm, fieldError, formatDate, errorText, closeDialog, fill, attr, on } from './ui.js';
 import { qrSvg } from './qr.js';
 
 // What is typed in the one field of a code: six digits are a code of the app, anything else a recovery code
@@ -18,7 +18,7 @@ const ONE_SERVER = 'Two-factor sign-in protects your account on this server only
 // ---- the second step of signing in
 
 // a link that does something here instead of going somewhere
-const action = (text, run) => el('a', { href: '#/login', text, class: 'link-action' }).on('click', (event) => {
+const action = (text, run) => on(el('a', { href: '#/login', text, class: 'link-action' }), 'click', (event) => {
     event.preventDefault();
     run();
 });
@@ -27,11 +27,11 @@ const action = (text, run) => el('a', { href: '#/login', text, class: 'link-acti
  * Shown in place of the sign-in form after the right password: the code of the app, or a recovery code.
  * onDone(result) is called with the answer of the sign-in; onBack() goes back to the sign-in form.
  */
-export function showSecondFactor($wrapper, challenge, { recoveryOnly, onDone, onBack }) {
+export function showSecondFactor(wrapperEl, challenge, { recoveryOnly, onDone, onBack }) {
     let useRecovery = Boolean(recoveryOnly);
-    const $box = el('div', { class: 'login-page two-factor' });
+    const boxEl = el('div', { class: 'login-page two-factor' });
     const render = () => {
-        const $form = inlineForm({
+        const formEl = inlineForm({
             fields: [
                 useRecovery
                     ? { name: 'recoveryCode', label: 'Recovery code', required: true, maxlength: 20, autocomplete: 'off', hint: 'One of the codes you saved when you set it up, e.g. ABCD-EFGH-JKLM. Each works once.' }
@@ -53,33 +53,34 @@ export function showSecondFactor($wrapper, challenge, { recoveryOnly, onDone, on
                 onDone(result);
             },
         });
-        $box.empty().append(
+        fill(boxEl, 
             el('h2', { text: 'Two-factor sign-in' }),
             recoveryOnly
                 ? banner('warn', 'Codes of the app can not be checked on this server now. Sign in with a recovery code, or ask an admin.')
                 : el('p', { class: 'muted', text: useRecovery ? 'Lost your phone? A recovery code signs you in once.' : 'Open your authenticator app and type the code it shows for this server.' }),
-            $form,
+            formEl,
             el('p', { class: 'muted' },
                 recoveryOnly ? null : action(useRecovery ? 'Use the code of the app' : 'Use a recovery code', () => { useRecovery = !useRecovery; render(); }),
                 recoveryOnly ? null : ' · ',
                 action('Back to sign in', () => onBack()))
         );
-        $form.find('input').first().attr('aria-label', useRecovery ? 'Recovery code' : 'Code').trigger('focus');
+        formEl.querySelector('input').setAttribute('aria-label', useRecovery ? 'Recovery code' : 'Code');
+        formEl.querySelector('input').focus();
     };
-    $wrapper.empty().append($box);
+    fill(wrapperEl, boxEl);
     render();
 }
 
 // ---- the recovery codes, once
 
 function showRecoveryCodes(codes) {
-    const holder = el('div')[0];
+    const holder = el('div');
     generateSecretRow({ parent: holder, label: 'Recovery codes', value: codes.join('\n') });
     showDialog({
         title: 'Your recovery codes',
         content: [
-            el('p', { text: 'Save them now, somewhere else than your phone (printed, or in a password manager): they are shown only this once. Each signs you in once when your phone is not at hand.' })[0],
-            el('ol', { class: 'recovery-codes' }, codes.map((code) => el('li', { text: code })))[0],
+            el('p', { text: 'Save them now, somewhere else than your phone (printed, or in a password manager): they are shown only this once. Each signs you in once when your phone is not at hand.' }),
+            el('ol', { class: 'recovery-codes' }, codes.map((code) => el('li', { text: code }))),
             holder,
         ],
         buttons: [{ text: 'I saved them', value: true, variant: 'primary', autofocus: true }],
@@ -108,8 +109,8 @@ async function setUp(done) {
 }
 
 function showSetupKey(started, done) {
-    const $error = el('p', { class: 'form-error', role: 'alert' }).hide();
-    const $form = inlineForm({
+    const errorEl = attr(el('p', { class: 'form-error', role: 'alert' }), { hidden: true });
+    const formEl = inlineForm({
         fields: [{ name: 'code', label: 'The code the app shows now', required: true, maxlength: 8, autocomplete: 'one-time-code', inputmode: 'numeric' }],
         submitLabel: 'Switch on',
         onSubmit: async (values) => {
@@ -130,22 +131,22 @@ function showSetupKey(started, done) {
     showDialog({
         title: 'Scan the code with your app',
         content: [
-            el('div', { class: 'qr-holder' }, qrSvg(started.uri, { label: 'QR code of the setup key' }))[0],
-            el('p', { class: 'muted' }, 'Or type this key into the app: ', el('code', { class: 'setup-key', text: started.key }))[0],
-            el('p', { class: 'hint', text: 'Then type the code it shows, to prove it works. Until then nothing changes.' })[0],
-            $form[0],
-            $error[0],
+            el('div', { class: 'qr-holder' }, qrSvg(started.uri, { label: 'QR code of the setup key' })),
+            el('p', { class: 'muted' }, 'Or type this key into the app: ', el('code', { class: 'setup-key', text: started.key })),
+            el('p', { class: 'hint', text: 'Then type the code it shows, to prove it works. Until then nothing changes.' }),
+            formEl,
+            errorEl,
         ],
         buttons: [{ text: 'Cancel', value: false, variant: 'secondary' }],
     });
-    $form.find('input').first().trigger('focus');
+    formEl.querySelector('input').focus();
 }
 
 // ---- the card of the Account page
 
 /** onSessionChange: called after the setup or the switching off (the session was issued again). */
 export function twoFactorSection({ onSessionChange = () => {} } = {}) {
-    const $section = el('section', { class: 'card two-factor-card' });
+    const sectionEl = el('section', { class: 'card two-factor-card' });
     const load = async () => {
         const status = await api('GET', '/auth/2fa');
         const clock = el('p', { class: 'muted', text: `The codes depend on the time. This server's clock: ${formatDate(status.serverTime)}.` });
@@ -164,7 +165,7 @@ export function twoFactorSection({ onSessionChange = () => {} } = {}) {
                 el('div', { class: 'actions' }, button('Set up two-factor sign-in', () => setUp(async () => { await load(); onSessionChange(); }), 'primary'))
             );
         }
-        $section.empty().append(el('h3', { text: 'Two-factor sign-in' }), el('p', { class: 'hint', text: ONE_SERVER }), body, clock);
+        fill(sectionEl, el('h3', { text: 'Two-factor sign-in' }), el('p', { class: 'hint', text: ONE_SERVER }), body, clock);
     };
     const switchOff = (reload) => formDialog({
         title: 'Switch off two-factor sign-in?',
@@ -189,7 +190,7 @@ export function twoFactorSection({ onSessionChange = () => {} } = {}) {
         },
     });
     load().catch(showError);
-    return $section;
+    return sectionEl;
 }
 
 // ---- the reset by an admin (Users page)
@@ -201,9 +202,9 @@ export function twoFactorSection({ onSessionChange = () => {} } = {}) {
 export async function resetTwoFactorDialog(user, done) {
     const { items } = await api('GET', `/users/${user.id}/tokens`);
     const active = items.filter((token) => token.state === 'active').length;
-    const $error = el('p', { class: 'form-error', role: 'alert' }).hide();
+    const errorEl = attr(el('p', { class: 'form-error', role: 'alert' }), { hidden: true });
     const reset = async (revokeTokens) => {
-        $error.hide();
+        errorEl.hidden = true;
         try {
             await api('POST', `/users/${user.id}/2fa/reset`);
             if (revokeTokens) await api('POST', `/users/${user.id}/tokens/revoke-all`);
@@ -211,18 +212,19 @@ export async function resetTwoFactorDialog(user, done) {
             await done();
             return true;
         } catch (err) {
-            $error.text(errorText(err)).show();
+            errorEl.textContent = errorText(err);
+                errorEl.hidden = false;
             return false;
         }
     };
     showDialog({
         title: `Reset the two-factor sign-in of ${user.username}?`,
         content: [
-            el('p', { text: `It is switched off: ${user.username} signs in with the password alone and can set it up again. Every session of theirs ends.` })[0],
+            el('p', { text: `It is switched off: ${user.username} signs in with the password alone and can set it up again. Every session of theirs ends.` }),
             (active
                 ? banner('warn', `Their ${active} active API token${active === 1 ? '' : 's'} stay${active === 1 ? 's' : ''} valid. If the account may be in other hands, revoke ${active === 1 ? 'it' : 'them'} too.`)
-                : el('p', { class: 'muted', text: 'They have no active API token.' }))[0],
-            $error[0],
+                : el('p', { class: 'muted', text: 'They have no active API token.' })),
+            errorEl,
         ],
         buttons: [
             { text: 'Cancel', value: false, variant: 'secondary', autofocus: true },

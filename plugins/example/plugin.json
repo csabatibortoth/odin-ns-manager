@@ -1,6 +1,6 @@
 {
     "name": "example",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "description": "Shows what a plugin can do: an API route, a page in the menu, a job and an event. Enable it with the name \"example\".",
     "main": "index.js",
     "roles": ["admin", "user"],
