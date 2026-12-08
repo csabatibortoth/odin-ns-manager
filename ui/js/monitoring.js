@@ -183,7 +183,7 @@ export async function clients(pageEl) {
 ///--- The most asked names, for the dashboard
 
 function topTable(title, columns, rows, empty) {
-    return el('section', { class: 'card top' }, el('h3', {}, title, el('span', { class: 'muted', text: ` ${t('od.mon.last24').toLocaleLowerCase(language())}` })), table(columns, rows, empty));
+    return el('section', { class: 'card top' }, el('h3', {}, title, el('span', { class: 'muted', text: ` ${t('od.dash.r24').toLocaleLowerCase(language())}` })), table(columns, rows, empty));
 }
 
 export async function topLists(holderEl) {
