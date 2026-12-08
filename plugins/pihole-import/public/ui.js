@@ -30,10 +30,9 @@ async function allZones(api) {
 }
 
 export async function render(root, { api, ui }) {
-    const { el, append, fill, button, card, head, notice, select } = ui;
+    const { el, append, fill, button, card, head, notice, select, options } = ui;
     const fileEl = el('input', { type: 'file', id: 'pihole_file', class: 'input', accept: '.zip' });
-    const existingEl = select([['skip', 'Keep it as it is: only what is missing is created'], ['overwrite', 'Update it from the backup']]
-        .map(([value, label]) => ({ value, label })), 'skip', { id: 'pihole_existing' });
+    const existingEl = select(options([['skip', 'Keep it as it is: only what is missing is created'], ['overwrite', 'Update it from the backup']]), 'skip', { id: 'pihole_existing' });
     const resultEl = el('div', { class: 'result', 'aria-live': 'polite' });
     // a preview holds for the file and the choice it was made with
     for (const input of [fileEl, existingEl]) input.addEventListener('change', () => fill(resultEl));
@@ -83,8 +82,12 @@ export async function render(root, { api, ui }) {
         el(
             'section',
             { class: 'card' },
-            el('div', { class: 'field' }, el('label', { for: 'pihole_file', text: 'Backup file' }), fileEl),
-            el('div', { class: 'field' }, el('label', { for: 'pihole_existing', text: 'What is here already' }), existingEl),
+            el(
+                'div',
+                { class: 'form inline' },
+                el('div', { class: 'field' }, el('label', { for: 'pihole_file', text: 'Backup file' }), fileEl),
+                el('div', { class: 'field' }, el('label', { for: 'pihole_existing', text: 'What is here already' }), existingEl)
+            ),
             el('div', { class: 'actions' }, button('Preview', preview, 'primary'))
         ),
         resultEl

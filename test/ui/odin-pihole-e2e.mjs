@@ -40,6 +40,9 @@ try {
     await page.goto(`${base}/#/plugin/pihole-import`);
     await until(`Boolean(document.querySelector("#pihole_file"))`);
     await page.eval(`(() => { const t = new DataTransfer(); t.items.add(new File([Uint8Array.from(atob("${bytes}"), (c) => c.charCodeAt(0))], "backup.zip")); const f = document.querySelector("#pihole_file"); f.files = t.files; f.dispatchEvent(new Event("change")); })()`);
+    await check("both choices for what is there already can be read", async () => {
+        assert.deepEqual(await page.eval(`[...document.querySelector("#pihole_existing").options].map((o) => [o.value, o.textContent.split(":")[0]])`), [["skip", "Keep it as it is"], ["overwrite", "Update it from the backup"]]);
+    });
     await check("the preview shows what would happen and writes nothing", async () => {
         await press("Preview");
         await until(`document.querySelector("#wrapper .page").innerText.includes("What the import would do")`);

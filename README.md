@@ -795,6 +795,9 @@ only code you trust. A plugin runs when its name is in *Plugins that run*
 `plugins/example` shows all of it; see [docs/plugins.md](docs/plugins.md) for
 the api.
 
+`plugins/pihole-import` takes over the local DNS records of a Pi-hole backup: see
+[its README](plugins/pihole-import/README.md).
+
 `plugins/heimdall` makes the server an agent of the
 [Heimdall Monitoring System](https://gitlab.com/heimdall-monitoring-system): it
 sends the counters and the state of the DNS server, the zones, the blocking and
@@ -1185,6 +1188,10 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### Unreleased
+
+- Import from Pi-hole: the choices of *What is here already* were shown without their text. The plugin has its own [README](plugins/pihole-import/README.md).
 
 ### 3.2.0
 
