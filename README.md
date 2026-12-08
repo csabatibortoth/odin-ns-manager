@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.2.0** - see the [release notes](#release-notes).
+Current version: **3.2.1** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.2.1 | 2.15.1 | 2.7.0 | 2.1.1 | 2.17.1 |
 | 3.2.0 | 2.15.1 | 2.7.0 | 2.1.1 | 2.17.1 |
 | 3.1.0 | 2.15.0 | 2.6.1 | 2.1.1 | 2.17.1 |
 | 3.0.0 | 2.14.0 | 2.6.0 | 2.1.0 | 2.16.0 |
@@ -795,6 +796,9 @@ only code you trust. A plugin runs when its name is in *Plugins that run*
 `plugins/example` shows all of it; see [docs/plugins.md](docs/plugins.md) for
 the api.
 
+`plugins/pihole-import` takes over the local DNS records of a Pi-hole backup: see
+[its README](plugins/pihole-import/README.md).
+
 `plugins/heimdall` makes the server an agent of the
 [Heimdall Monitoring System](https://gitlab.com/heimdall-monitoring-system): it
 sends the counters and the state of the DNS server, the zones, the blocking and
@@ -1185,6 +1189,10 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.2.1
+
+- Import from Pi-hole: the choices of *What is here already* were shown without their text. The plugin has its own [README](plugins/pihole-import/README.md).
 
 ### 3.2.0
 
