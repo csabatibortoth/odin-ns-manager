@@ -635,7 +635,7 @@ function recordDialog(zone, record, done, preset = null) {
             { name: 'data.regexp', label: t('od.rec.regexp'), value: data.regexp, show: of('NAPTR'), placeholder: '!^.*$!sip:info@example.com!' },
             { name: 'data.replacement', label: t('od.rec.replacement'), value: data.replacement, show: of('NAPTR'), placeholder: '_sip._udp.example.com' },
             // any other data type
-            { name: 'data.rdata', label: t('od.rec.rdata'), value: data.rdata, show: of(OTHER_TYPE), hint: t('od.rec.rdata-hint'), blank: t('od.set.empty') },
+            { name: 'data.rdata', label: t('od.rec.rdata'), value: data.rdata, show: of(OTHER_TYPE), hint: t('od.rec.rdata-hint'), blank: 'empty' },
             zone
                 ? {
                     name: 'ttl', label: t('od.rec.ttl'), type: 'number', value: record?.ttl ?? '', min: 0, blank: 'null',
@@ -948,7 +948,7 @@ async function userDialog(user, done) {
                 hint: t('od.user.name-hint'),
             },
             { name: 'email', label: t('od.user.email'), type: 'email', value: user?.email, required: true },
-            { name: 'displayName', label: t('od.user.display'), value: user?.displayName, blank: t('od.set.empty'), maxlength: 100 },
+            { name: 'displayName', label: t('od.user.display'), value: user?.displayName, blank: 'empty', maxlength: 100 },
             ...(user ? [] : [{ name: 'password', label: t('od.user.password'), type: 'password', required: true, hint: passwordHint(), autocomplete: 'new-password' }]),
             {
                 name: 'role', label: t('od.user.role'), type: 'select', options: options(roleOptions()), value: user?.role || 'reader',
@@ -1040,7 +1040,7 @@ export async function logs(pageEl) {
         const result = await api('GET', '/service/logs', { query: { target: targetEl.value, date: dateEl.value, lines: linesEl.value } });
         outputEl.replaceChildren();
         if (!result.lines.length) {
-            append(outputEl, el('p', { class: t('od.set.empty'), text: t('od.log.empty') }));
+            append(outputEl, el('p', { class: 'empty', text: t('od.log.empty') }));
             return;
         }
         const logEl = el('pre', { class: 'log', tabindex: 0, text: result.lines.join('\n') });
@@ -1135,7 +1135,7 @@ export async function account(pageEl) {
                         name: 'username', label: t('od.user.username'), value: me.username, required: true, maxlength: 32, disabled: !isAdmin(),
                         hint: isAdmin() ? t('od.acct.name-hint') : t('od.acct.name-admin'),
                     },
-                    { name: 'displayName', label: t('od.user.display'), value: me.displayName, blank: t('od.set.empty'), maxlength: 100, hint: t('od.acct.display-hint') },
+                    { name: 'displayName', label: t('od.user.display'), value: me.displayName, blank: 'empty', maxlength: 100, hint: t('od.acct.display-hint') },
                     { name: 'email', label: t('od.user.email'), type: 'email', value: me.email, required: true, hint: t('od.acct.email-hint') },
                 ],
                 submitLabel: t('od.acct.save'),
@@ -1355,7 +1355,7 @@ function settingsDialog(group, done) {
             max: setting.type === 'int' ? setting.max : undefined,
             maxlength: setting.type === 'string' ? setting.max : undefined,
             required: setting.type !== 'bool' && setting.type !== 'list' && !setting.secret && !setting.empty,
-            blank: t('od.set.empty'),
+            blank: 'empty',
             autocomplete: setting.secret ? 'new-password' : undefined,
             hint: [
                 setting.hint,
