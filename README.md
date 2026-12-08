@@ -832,6 +832,11 @@ fails, and installs nothing. Use it after changing the names, the challenge or
 the provider (needs freya-ns-api 2.5.0 or later; the button is not shown with an
 older one).
 
+Under **CAA records** the same page shows, for every name of a Let's Encrypt certificate, which authority may issue
+for it, and warns when a record would stop the renewal. **Add record** restricts an open name to Let's Encrypt and, as
+long as the box stays ticked, to this server's account (the test against staging is then refused for that name). Nothing
+is added by itself. It needs freya-ns-api 2.15.0.
+
 The Certificate page shows the certificate that is served and when it expires,
 how its names are proven, and, for the delegation, the CNAME records to add at
 the DNS of your domains. The Heimdall plugin sends `aesir.certificate.days_left`,
@@ -1175,6 +1180,13 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### Unreleased
+
+- **CAA records** (todo 1.7): the Certificate page shows which authority may issue for each name of the certificate, warns when a record would stop the renewal, and adds a record that restricts a name to Let's Encrypt (and, if wanted, to this server's account) when asked to. Needs freya-ns-api 2.15.0; with an older one the section is not shown.
+- **Norse theme** (AES-106), not tried in Firefox or Safari.
+- Without `ODIN_SECRET` (or with `Test`) the login tokens are signed with a random key that is new at every start (AES-103).
+- Athena UI 2.17.0.
 
 ### 3.0.0
 

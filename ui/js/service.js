@@ -2,7 +2,7 @@
 // certificate of HTTPS.
 
 import { api, authHeader, session } from './api.js';
-import { el, control, button, select, table, badge, notice, showError, errorText, formatDate, head, options, card, link, banner, append, fill } from './ui.js';
+import { el, control, button, select, table, badge, notice, showError, errorText, formatDate, head, options, card, link, banner, append, fill, formDialog } from './ui.js';
 
 ///--- Export and import
 
@@ -230,6 +230,7 @@ export async function certificate(pageEl) {
         // Delegation: what the owner of each domain has to add at the real DNS, once
         if (status.challenge?.recordsToAdd?.length) append(bodyEl, delegationCard(status.challenge.recordsToAdd));
         append(bodyEl, testEl);
+        if (!custom) append(bodyEl, caaSection());
         if (custom) append(bodyEl, uploadCard(show));
     };
 
@@ -239,6 +240,69 @@ export async function certificate(pageEl) {
         bodyEl
     );
     show(await api('GET', '/certificate'));
+}
+
+///--- CAA records (AES-3)
+
+const CAA_STATES = {
+    open: ['Any authority may issue', 'warn'],
+    restricted: ["Only Let's Encrypt", 'ok'],
+    shared: ['Other authorities may issue too', ''],
+    blocked: ['Renewal would be refused', 'danger'],
+    cname: ['A CNAME is there: no CAA record possible', ''],
+    outside: ['Not in a zone of this server', ''],
+};
+
+// Which authority may issue for the names of the certificate. Nothing is added without being asked for.
+function caaSection() {
+    const holderEl = el('div');
+
+    const add = (item, accountUri) =>
+        formDialog({
+            title: `CAA record for ${item.name}`,
+            intro: `Only Let's Encrypt may then issue ${item.record.data.tag === 'issuewild' ? 'wildcard ' : ''}certificates for this name (and for names below it that have no CAA record of their own).`,
+            fields: accountUri
+                ? [{
+                    name: 'account', type: 'checkbox', value: true, label: "Only with this server's account",
+                    hint: 'Stricter. The test against the staging authority is then refused for this name, and a lost account can not renew until the record is changed.',
+                }]
+                : [],
+            submitLabel: 'Add the record',
+            onSubmit: async (values) => {
+                await api('POST', `/zones/${item.zone.id}/records`, { body: { ...(values.account ? item.record : item.anyAccount), active: true } });
+                await load();
+                notice('ok', `The CAA record of ${item.name} is added`);
+            },
+        });
+
+    async function load() {
+        let status;
+        try {
+            status = await api('GET', '/certificate/caa', { quiet: true });
+        } catch (error) {
+            // freya-ns-api before 2.15.0 has no such address: the section is left out
+            if (error.status !== 404) fill(holderEl, banner('warn', `The CAA records could not be checked: ${errorText(error)}`));
+            return;
+        }
+        if (!status.available) return;
+        fill(
+            holderEl,
+            el('h3', { text: 'CAA records' }),
+            el('p', { class: 'muted', text: 'A CAA record says which authority may issue certificates for a name. These are the names of this certificate.' }),
+            table(
+                [
+                    { title: 'Name', cell: (item) => el('span', { class: 'mono break', text: item.domain }) },
+                    { title: 'Now', cell: (item) => badge(...CAA_STATES[item.state]) },
+                    { title: 'Records', cell: (item) => el('span', { class: 'mono small break', text: item.existing.map((r) => `${r.at} ${r.tag} "${r.value}"`).join(', ') || '–' }) },
+                    { title: '', cell: (item) => (item.record ? button('Add record', () => add(item, status.accountUri), 'small') : '') },
+                ],
+                status.items
+            )
+        );
+    }
+
+    load().catch(showError);
+    return holderEl;
 }
 
 function uploadCard(done) {
