@@ -550,7 +550,7 @@ export default {
   "od.svc.s-users": "felhasználók",
   "od.svc.https-how": "Kapcsolja be a HTTPS-figyelőt, válassza ki a tanúsítvány forrását, majd indítsa újra a szolgáltatást. Lásd:",
   "od.svc.sync-how": "Kapcsolja be, és adja meg az elsődlegest és az API-tokenjét a Szinkronizálás csoportban itt:",
-  "od.svc.plugin-about": "A bővítmény egy mappa a kiszolgáló bővítménymappájában. A kiszolgáló jogaival fut, ezért csak azt engedélyezze, amiben megbízik: adja a nevét a „Futó bővítmények” beállításhoz, és indítsa újra a szolgáltatást. Lásd:",
+  "od.svc.plugin-about": "A bővítmény egy mappa a kiszolgáló bővítménymappájában. A kiszolgáló jogaival fut, ezért csak azt engedélyezze, amiben megbízik: adja a nevét a "Plugins that run" beállításhoz, és indítsa újra a szolgáltatást. Lásd:",
   "od.svc.step-ok": "rendben",
   "od.svc.step-failed": "sikertelen",
   "od.svc.counted": "{created} létrehozva, {updated} frissítve, {skipped} változatlan",

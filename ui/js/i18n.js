@@ -6,7 +6,7 @@ import { addMessages, getLocale, setLocale, translate } from '../vendor/athena-u
 import en from './lang/en.js';
 
 // The codes that have a catalogue in lang/, with the name each language has for itself
-export const LANGUAGES = { en: 'English', hu: 'Magyar' };
+export const LANGUAGES = { en: 'English', hu: 'Magyar', de: 'Deutsch', fr: 'Français', es: 'Español', it: 'Italiano', pt: 'Português' };
 const KEY = 'odin.language';
 
 addMessages('en', en);
