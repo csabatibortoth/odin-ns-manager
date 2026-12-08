@@ -6,6 +6,7 @@ import { showDialog, generateSecretRow } from '../vendor/athena-ui/athena-ui.js'
 import { api, session } from './api.js';
 import { el, button, badge, banner, notice, showError, formDialog, inlineForm, fieldError, formatDate, errorText, closeDialog, fill, attr, on } from './ui.js';
 import { qrSvg } from './qr.js';
+import { t } from './i18n.js';
 
 // What is typed in the one field of a code: six digits are a code of the app, anything else a recovery code
 const factorOf = (text) => {
@@ -13,7 +14,7 @@ const factorOf = (text) => {
     return /^\d{6}$/.test(typed) ? { code: typed } : { recoveryCode: String(text ?? '').trim() };
 };
 
-const ONE_SERVER = 'Two-factor sign-in protects your account on this server only: on another server (a secondary too) set it up there.';
+const oneServer = () => t('od.tfa.one-server');
 
 // ---- the second step of signing in
 
@@ -34,37 +35,37 @@ export function showSecondFactor(wrapperEl, challenge, { recoveryOnly, onDone, o
         const formEl = inlineForm({
             fields: [
                 useRecovery
-                    ? { name: 'recoveryCode', label: 'Recovery code', required: true, maxlength: 20, autocomplete: 'off', hint: 'One of the codes you saved when you set it up, e.g. ABCD-EFGH-JKLM. Each works once.' }
-                    : { name: 'code', label: 'Code of your authenticator app', required: true, maxlength: 8, autocomplete: 'one-time-code', inputmode: 'numeric', hint: 'The six digits it shows now.' },
+                    ? { name: 'recoveryCode', label: t('od.tfa.recovery'), required: true, maxlength: 20, autocomplete: 'off', hint: t('od.tfa.recovery-hint') }
+                    : { name: 'code', label: t('od.tfa.app-code'), required: true, maxlength: 8, autocomplete: 'one-time-code', inputmode: 'numeric', hint: t('od.tfa.digits') },
             ],
-            submitLabel: 'Sign in',
+            submitLabel: t('od.signin.title'),
             onSubmit: async (values) => {
                 let result;
                 try {
                     result = await api('POST', '/auth/login/2fa', { body: { challenge, ...values, session: 'cookie' }, quiet: true });
                 } catch (err) {
                     if (err.status === 401 && /expired/.test(err.message)) {
-                        onBack('The sign-in has expired (5 minutes, or too many wrong codes): sign in again');
+                        onBack(t('od.tfa.expired'));
                         return;
                     }
-                    if (err.status === 401) throw fieldError(useRecovery ? 'recoveryCode' : 'code', useRecovery ? 'This recovery code is not right, or used already' : 'The code is not right: check the time of your phone');
+                    if (err.status === 401) throw fieldError(useRecovery ? 'recoveryCode' : 'code', useRecovery ? t('od.tfa.used') : t('od.tfa.wrong-time'));
                     throw err;
                 }
                 onDone(result);
             },
         });
         fill(boxEl, 
-            el('h2', { text: 'Two-factor sign-in' }),
+            el('h2', { text: t('od.tfa.title') }),
             recoveryOnly
-                ? banner('warn', 'Codes of the app can not be checked on this server now. Sign in with a recovery code, or ask an admin.')
-                : el('p', { class: 'muted', text: useRecovery ? 'Lost your phone? A recovery code signs you in once.' : 'Open your authenticator app and type the code it shows for this server.' }),
+                ? banner('warn', t('od.tfa.no-app'))
+                : el('p', { class: 'muted', text: useRecovery ? t('od.tfa.lost') : t('od.tfa.open-app') }),
             formEl,
             el('p', { class: 'muted' },
-                recoveryOnly ? null : action(useRecovery ? 'Use the code of the app' : 'Use a recovery code', () => { useRecovery = !useRecovery; render(); }),
+                recoveryOnly ? null : action(useRecovery ? t('od.tfa.use-app') : t('od.tfa.use-recovery'), () => { useRecovery = !useRecovery; render(); }),
                 recoveryOnly ? null : ' · ',
-                action('Back to sign in', () => onBack()))
+                action(t('od.signin.back'), () => onBack()))
         );
-        formEl.querySelector('input').setAttribute('aria-label', useRecovery ? 'Recovery code' : 'Code');
+        formEl.querySelector('input').setAttribute('aria-label', useRecovery ? t('od.tfa.recovery') : t('od.tfa.code'));
         formEl.querySelector('input').focus();
     };
     fill(wrapperEl, boxEl);
@@ -75,15 +76,15 @@ export function showSecondFactor(wrapperEl, challenge, { recoveryOnly, onDone, o
 
 function showRecoveryCodes(codes) {
     const holder = el('div');
-    generateSecretRow({ parent: holder, label: 'Recovery codes', value: codes.join('\n') });
+    generateSecretRow({ parent: holder, label: t('od.tfa.codes'), value: codes.join('\n') });
     showDialog({
-        title: 'Your recovery codes',
+        title: t('od.tfa.your-codes'),
         content: [
-            el('p', { text: 'Save them now, somewhere else than your phone (printed, or in a password manager): they are shown only this once. Each signs you in once when your phone is not at hand.' }),
+            el('p', { text: t('od.tfa.save-them') }),
             el('ol', { class: 'recovery-codes' }, codes.map((code) => el('li', { text: code }))),
             holder,
         ],
-        buttons: [{ text: 'I saved them', value: true, variant: 'primary', autofocus: true }],
+        buttons: [{ text: t('od.tfa.saved'), value: true, variant: 'primary', autofocus: true }],
     });
 }
 
@@ -91,16 +92,16 @@ function showRecoveryCodes(codes) {
 
 async function setUp(done) {
     formDialog({
-        title: 'Set up two-factor sign-in',
-        intro: `After your password you will be asked for a code of an authenticator app (any app for TOTP codes). ${ONE_SERVER}`,
-        fields: [{ name: 'password', label: 'Your password', type: 'password', required: true, autocomplete: 'current-password' }],
-        submitLabel: 'Next',
+        title: t('od.tfa.setup'),
+        intro: t('od.tfa.intro', { note: oneServer() }),
+        fields: [{ name: 'password', label: t('od.tfa.your-password'), type: 'password', required: true, autocomplete: 'current-password' }],
+        submitLabel: t('od.svc.next-run'),
         onSubmit: async (values) => {
             let started;
             try {
                 started = await api('POST', '/auth/2fa/enrol', { body: values });
             } catch (err) {
-                if (err.status === 400 && /password/.test(err.message)) throw fieldError('password', 'The password is wrong');
+                if (err.status === 400 && /password/.test(err.message)) throw fieldError('password', t('od.tfa.pw-wrong'));
                 throw err;
             }
             setTimeout(() => showSetupKey(started, done));
@@ -111,15 +112,15 @@ async function setUp(done) {
 function showSetupKey(started, done) {
     const errorEl = attr(el('p', { class: 'form-error', role: 'alert' }), { hidden: true });
     const formEl = inlineForm({
-        fields: [{ name: 'code', label: 'The code the app shows now', required: true, maxlength: 8, autocomplete: 'one-time-code', inputmode: 'numeric' }],
-        submitLabel: 'Switch on',
+        fields: [{ name: 'code', label: t('od.tfa.code-now'), required: true, maxlength: 8, autocomplete: 'one-time-code', inputmode: 'numeric' }],
+        submitLabel: t('od.block.switch-on'),
         onSubmit: async (values) => {
             let result;
             try {
                 result = await api('POST', '/auth/2fa/enrol/confirm', { body: values });
             } catch (err) {
-                if (err.status === 400) throw fieldError('code', 'The code is not right: check the time of your phone');
-                if (err.status === 409) throw fieldError('code', 'The setup has expired: close this and start again');
+                if (err.status === 400) throw fieldError('code', t('od.tfa.wrong-time'));
+                if (err.status === 409) throw fieldError('code', t('od.tfa.setup-expired'));
                 throw err;
             }
             closeDialog();
@@ -129,15 +130,15 @@ function showSetupKey(started, done) {
         },
     });
     showDialog({
-        title: 'Scan the code with your app',
+        title: t('od.tfa.scan'),
         content: [
-            el('div', { class: 'qr-holder' }, qrSvg(started.uri, { label: 'QR code of the setup key' })),
-            el('p', { class: 'muted' }, 'Or type this key into the app: ', el('code', { class: 'setup-key', text: started.key })),
-            el('p', { class: 'hint', text: 'Then type the code it shows, to prove it works. Until then nothing changes.' }),
+            el('div', { class: 'qr-holder' }, qrSvg(started.uri, { label: t('od.tfa.qr') })),
+            el('p', { class: 'muted' }, t('od.tfa.or-type'), el('code', { class: 'setup-key', text: started.key })),
+            el('p', { class: 'hint', text: t('od.tfa.prove') }),
             formEl,
             errorEl,
         ],
-        buttons: [{ text: 'Cancel', value: false, variant: 'secondary' }],
+        buttons: [{ text: t('od.ui.cancel'), value: false, variant: 'secondary' }],
     });
     formEl.querySelector('input').focus();
 }
@@ -149,42 +150,42 @@ export function twoFactorSection({ onSessionChange = () => {} } = {}) {
     const sectionEl = el('section', { class: 'card two-factor-card' });
     const load = async () => {
         const status = await api('GET', '/auth/2fa');
-        const clock = el('p', { class: 'muted', text: `The codes depend on the time. This server's clock: ${formatDate(status.serverTime)}.` });
+        const clock = el('p', { class: 'muted', text: t('od.tfa.clock', { time: formatDate(status.serverTime) }) });
         const body = [];
         if (status.enabled) {
             body.push(
-                el('p', {}, badge('On', 'ok'), ` since ${formatDate(status.enabledAt)}. `, status.recoveryCodesLeft <= 3 ? badge(`${status.recoveryCodesLeft} recovery code${status.recoveryCodesLeft === 1 ? '' : 's'} left`, 'warn') : `${status.recoveryCodesLeft} recovery codes left.`),
-                el('div', { class: 'actions' }, button('Switch off', () => switchOff(load), 'danger'))
+                el('p', {}, badge(t('od.dash.on'), 'ok'), t('od.tfa.since', { date: formatDate(status.enabledAt) }), status.recoveryCodesLeft <= 3 ? badge(t('od.tfa.left', { count: status.recoveryCodesLeft }), 'warn') : t('od.tfa.left-text', { count: status.recoveryCodesLeft })),
+                el('div', { class: 'actions' }, button(t('od.block.switch-off'), () => switchOff(load), 'danger'))
             );
         } else if (!status.available) {
-            body.push(el('p', { class: 'muted', text: 'Not available on this server: the admin of the server sets the key (FREYA_TOTP_KEY in the environment).' }));
+            body.push(el('p', { class: 'muted', text: t('od.tfa.unavailable') }));
         } else {
-            if (status.required) body.push(banner('warn', 'Admins of this server must use two-factor sign-in: set it up to go on.'));
+            if (status.required) body.push(banner('warn', t('od.signin.two-factor-required')));
             body.push(
-                el('p', { text: 'Off. With it, a stolen password alone does not get anybody into your account.' }),
-                el('div', { class: 'actions' }, button('Set up two-factor sign-in', () => setUp(async () => { await load(); onSessionChange(); }), 'primary'))
+                el('p', { text: t('od.tfa.off-about') }),
+                el('div', { class: 'actions' }, button(t('od.tfa.setup'), () => setUp(async () => { await load(); onSessionChange(); }), 'primary'))
             );
         }
-        fill(sectionEl, el('h3', { text: 'Two-factor sign-in' }), el('p', { class: 'hint', text: ONE_SERVER }), body, clock);
+        fill(sectionEl, el('h3', { text: t('od.tfa.title') }), el('p', { class: 'hint', text: oneServer() }), body, clock);
     };
     const switchOff = (reload) => formDialog({
-        title: 'Switch off two-factor sign-in?',
-        intro: 'Your password alone will sign you in again. Every other session of yours ends.',
+        title: t('od.tfa.off-title'),
+        intro: t('od.tfa.off-intro'),
         fields: [
-            { name: 'password', label: 'Your password', type: 'password', required: true, autocomplete: 'current-password' },
-            { name: 'proof', label: 'A code of the app, or a recovery code', required: true, maxlength: 20, autocomplete: 'one-time-code', send: false },
+            { name: 'password', label: t('od.tfa.your-password'), type: 'password', required: true, autocomplete: 'current-password' },
+            { name: 'proof', label: t('od.tfa.proof'), required: true, maxlength: 20, autocomplete: 'one-time-code', send: false },
         ],
-        submitLabel: 'Switch off',
+        submitLabel: t('od.block.switch-off'),
         onSubmit: async (values, raw) => {
             try {
                 await api('POST', '/auth/2fa/disable', { body: { password: values.password, ...factorOf(raw.proof) } });
             } catch (err) {
-                if (err.status === 400 && /password/.test(err.message)) throw fieldError('password', 'The password is wrong');
-                if (err.status === 400) throw fieldError('proof', 'The code is not right');
+                if (err.status === 400 && /password/.test(err.message)) throw fieldError('password', t('od.tfa.pw-wrong'));
+                if (err.status === 400) throw fieldError('proof', t('od.tfa.code-wrong'));
                 throw err;
             }
             session.user = { ...session.user, twoFactor: false };
-            notice('ok', 'Two-factor sign-in is off');
+            notice('ok', t('od.tfa.is-off'));
             await reload();
             onSessionChange();
         },
@@ -208,7 +209,7 @@ export async function resetTwoFactorDialog(user, done) {
         try {
             await api('POST', `/users/${user.id}/2fa/reset`);
             if (revokeTokens) await api('POST', `/users/${user.id}/tokens/revoke-all`);
-            notice('ok', revokeTokens ? `Two-factor sign-in of ${user.username} is reset and their API tokens are revoked` : `Two-factor sign-in of ${user.username} is reset`);
+            notice('ok', revokeTokens ? t('od.tfa.reset-revoked', { user: user.username }) : t('od.tfa.reset-done', { user: user.username }));
             await done();
             return true;
         } catch (err) {
@@ -218,18 +219,18 @@ export async function resetTwoFactorDialog(user, done) {
         }
     };
     showDialog({
-        title: `Reset the two-factor sign-in of ${user.username}?`,
+        title: t('od.tfa.reset-title', { user: user.username }),
         content: [
-            el('p', { text: `It is switched off: ${user.username} signs in with the password alone and can set it up again. Every session of theirs ends.` }),
+            el('p', { text: t('od.tfa.reset-about', { user: user.username }) }),
             (active
-                ? banner('warn', `Their ${active} active API token${active === 1 ? '' : 's'} stay${active === 1 ? 's' : ''} valid. If the account may be in other hands, revoke ${active === 1 ? 'it' : 'them'} too.`)
-                : el('p', { class: 'muted', text: 'They have no active API token.' })),
+                ? banner('warn', t('od.tfa.stay', { count: active }))
+                : el('p', { class: 'muted', text: t('od.tfa.no-token') })),
             errorEl,
         ],
         buttons: [
-            { text: 'Cancel', value: false, variant: 'secondary', autofocus: true },
-            ...(active ? [{ text: 'Reset and revoke the tokens', value: 'both', variant: 'danger' }] : []),
-            { text: 'Reset', value: 'reset', variant: active ? 'secondary' : 'danger' },
+            { text: t('od.ui.cancel'), value: false, variant: 'secondary', autofocus: true },
+            ...(active ? [{ text: t('od.tfa.reset-revoke'), value: 'both', variant: 'danger' }] : []),
+            { text: t('od.tfa.reset'), value: 'reset', variant: active ? 'secondary' : 'danger' },
         ],
         beforeClose: async (value) => (value === 'both' || value === 'reset' ? reset(value === 'both') : true),
     });
