@@ -3,12 +3,13 @@
 
 import { generateChart } from '../vendor/athena-ui/chart.js';
 import { el, fill } from './ui.js';
+import { t, language } from './i18n.js';
 
 // 1234.5 -> "1,234.5"; small values keep a decimal or two
 export function formatNumber(value, digits) {
     if (value === null || value === undefined || Number.isNaN(value)) return '–';
     const abs = Math.abs(value);
-    return value.toLocaleString(undefined, { maximumFractionDigits: digits ?? (abs >= 100 ? 0 : abs >= 10 ? 1 : 2) });
+    return value.toLocaleString(language(), { maximumFractionDigits: digits ?? (abs >= 100 ? 0 : abs >= 10 ? 1 : 2) });
 }
 
 // A card with a line chart.
@@ -38,7 +39,7 @@ export function lineChart({ title, unit, series, format = formatNumber }) {
             if (!data.t.length) {
                 chart?.destroy();
                 chart = null;
-                fill(plot, el('p', { class: 'chart-empty muted', text: 'Nothing is measured yet' }));
+                fill(plot, el('p', { class: 'chart-empty muted', text: t('od.chart.empty') }));
                 return;
             }
             const changes = {
@@ -67,7 +68,7 @@ export function lineChart({ title, unit, series, format = formatNumber }) {
                 format,
                 // The axis has round numbers of its own: a chart of whole numbers has ticks of 0.25 too
                 tickFormat: (value) => formatNumber(value),
-                ariaLabel: `${title}: line chart over time. The values are in the table below.`,
+                ariaLabel: t('od.chart.label', { title }),
                 ...changes,
             });
         },

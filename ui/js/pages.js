@@ -9,6 +9,7 @@ import {
 } from './ui.js';
 import { THEMES, MODES, appearance, setTheme, setMode, onAppearanceChange } from './theme.js';
 import { lineChart, formatNumber } from './charts.js';
+import { t, language } from './i18n.js';
 import { topLists } from './monitoring.js';
 import { tokensSection, userTokensDialog } from './tokens.js';
 import { twoFactorSection, resetTwoFactorDialog } from './twofactor.js';
@@ -20,23 +21,23 @@ const LOOKUP_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SOA', 'SRV', 'TX
 
 ///--- Dashboard
 
-const RANGES = [['15m', 'Last 15 minutes'], ['1h', 'Last hour'], ['6h', 'Last 6 hours'], ['24h', 'Last 24 hours']];
+const ranges = () => [['15m', t('od.dash.r15')], ['1h', t('od.dash.r1')], ['6h', t('od.dash.r6')], ['24h', t('od.dash.r24')]];
 const REFRESH_SECONDS = 10;
 
 const sum = (values) => values.reduce((total, value) => total + (value || 0), 0);
 
 export function buildText(build) {
     if (!build?.number && !build?.commit) return null;
-    return [build.number ? `build ${build.number}` : 'build', build.commit ? `(${build.commit})` : null].filter(Boolean).join(' ');
+    return [build.number ? t('od.dash.build-n', { number: build.number }) : t('od.dash.build-word'), build.commit ? `(${build.commit})` : null].filter(Boolean).join(' ');
 }
 
 export function blockingBadge(blocking) {
-    if (!blocking.enabled) return badge('Off');
-    if (blocking.failing) return badge('Database not readable', 'danger');
-    return blocking.names || blocking.rules ? badge('On', 'ok') : badge('Nothing to block', 'warn');
+    if (!blocking.enabled) return badge(t('od.dash.off'));
+    if (blocking.failing) return badge(t('od.dash.db-unreadable'), 'danger');
+    return blocking.names || blocking.rules ? badge(t('od.dash.on'), 'ok') : badge(t('od.dash.nothing-block'), 'warn');
 }
 
-const DNSSEC_MODES = { off: 'Off', validate: 'Validated here', 'trust-ad': 'Trusting the upstream' };
+const dnssecModes = () => ({ off: t('od.dash.off'), validate: t('od.dash.validated'), 'trust-ad': t('od.dash.trusting') });
 
 export async function dashboard(pageEl) {
     const state = { range: '1h' };
@@ -46,14 +47,14 @@ export async function dashboard(pageEl) {
 
     const charts = {
         queries: lineChart({
-            title: 'Queries',
-            unit: 'per minute',
+            title: t('od.dash.queries'),
+            unit: t('od.dash.per-minute'),
             // A series keeps its place, and so its color, when another one is added
-            series: [{ key: 'own', name: 'Own zones and records' }, { key: 'forwarded', name: 'Forwarded' }, { key: 'failed', name: 'Failed' }, { key: 'blocked', name: 'Blocked' }],
+            series: [{ key: 'own', name: t('od.dash.own') }, { key: 'forwarded', name: t('od.dash.forwarded') }, { key: 'failed', name: t('od.dash.failed') }, { key: 'blocked', name: t('od.dash.blocked') }],
         }),
-        ms: lineChart({ title: 'Answer time', unit: 'milliseconds, average', series: [{ key: 'ms', name: 'Answer time (ms)' }] }),
-        memory: lineChart({ title: 'Memory', unit: 'MB', series: [{ key: 'memory', name: 'Memory (MB)' }] }),
-        cache: lineChart({ title: 'Cached answers', series: [{ key: 'cache', name: 'Cached answers' }], format: (value) => formatNumber(value, 0) }),
+        ms: lineChart({ title: t('od.dash.answer-time'), unit: t('od.dash.ms-average'), series: [{ key: 'ms', name: t('od.dash.answer-time-ms') }] }),
+        memory: lineChart({ title: t('od.dash.memory'), unit: 'MB', series: [{ key: 'memory', name: t('od.dash.memory-mb') }] }),
+        cache: lineChart({ title: t('od.dash.cached'), series: [{ key: 'cache', name: t('od.dash.cached') }], format: (value) => formatNumber(value, 0) }),
     };
 
     const showMetrics = (m) => {
@@ -70,110 +71,110 @@ export async function dashboard(pageEl) {
 
         const totals = { own: sum(own), forwarded: sum(m.forwarded), failed: sum(m.failed), blocked: sum(m.blocked), refused: sum(m.refused), limited: sum(m.limited) };
         const total = totals.own + totals.forwarded + totals.failed + totals.blocked + totals.refused + totals.limited;
-        const share = (part) => (total ? `${formatNumber((part / total) * 100, 1)} % of the queries` : 'no queries yet');
+        const share = (part) => (total ? t('od.dash.share', { percent: formatNumber((part / total) * 100, 1) }) : t('od.dash.no-queries'));
         // The average of the answers, not of the samples
         const answered = m.ms.map((ms, index) => (ms === null ? 0 : own[index] + m.forwarded[index] + m.blocked[index]));
         const time = sum(answered) ? sum(m.ms.map((ms, index) => (ms || 0) * answered[index])) / sum(answered) : null;
-        const period = RANGES.find(([value]) => value === m.range)[1].toLowerCase();
+        const period = ranges().find(([value]) => value === m.range)[1].toLocaleLowerCase(language());
 
         fill(tilesEl, 
-            stat('Queries', formatNumber(total, 0), period),
-            stat('Own answers', formatNumber(totals.own, 0), share(totals.own)),
-            stat('Forwarded', formatNumber(totals.forwarded, 0), share(totals.forwarded)),
-            stat('Blocked', formatNumber(totals.blocked, 0), share(totals.blocked)),
-            stat('Failed', formatNumber(totals.failed, 0), share(totals.failed)),
-            stat('Refused', formatNumber(totals.refused, 0), share(totals.refused)),
-            stat('Rate limited', formatNumber(totals.limited, 0), share(totals.limited)),
-            stat('Average answer time', time === null ? '–' : `${formatNumber(time)} ms`, period)
+            stat(t('od.dash.queries'), formatNumber(total, 0), period),
+            stat(t('od.dash.own-answers'), formatNumber(totals.own, 0), share(totals.own)),
+            stat(t('od.dash.forwarded'), formatNumber(totals.forwarded, 0), share(totals.forwarded)),
+            stat(t('od.dash.blocked'), formatNumber(totals.blocked, 0), share(totals.blocked)),
+            stat(t('od.dash.failed'), formatNumber(totals.failed, 0), share(totals.failed)),
+            stat(t('od.dash.refused'), formatNumber(totals.refused, 0), share(totals.refused)),
+            stat(t('od.dash.rate-limited'), formatNumber(totals.limited, 0), share(totals.limited)),
+            stat(t('od.dash.average-time'), time === null ? '–' : `${formatNumber(time)} ms`, period)
         );
     };
 
     const showStatus = (s) => {
         const zones = s.zones;
-        let zoneState = badge('Up to date', 'ok');
-        if (!zones.enabled) zoneState = badge('Disabled');
-        else if (zones.failing) zoneState = badge('Database not readable', 'danger');
-        else if (!zones.watching) zoneState = badge('Not loaded', 'warn');
+        let zoneState = badge(t('od.dash.up-to-date'), 'ok');
+        if (!zones.enabled) zoneState = badge(t('od.dash.disabled'));
+        else if (zones.failing) zoneState = badge(t('od.dash.db-unreadable'), 'danger');
+        else if (!zones.watching) zoneState = badge(t('od.dash.not-loaded'), 'warn');
 
         fill(cardsEl, 
-            card('Service', [
-                ['Name', s.name],
-                ['Version', s.version],
-                ['Build', buildText(s.build)?.replace(/^build /, '') || '–'],
-                ['Environment', s.type],
-                ['Running for', formatDuration(s.uptime)],
-                ['Started', formatDate(s.startedAt)],
+            card(t('od.dash.service'), [
+                [t('od.dash.name'), s.name],
+                [t('od.dash.version'), s.version],
+                [t('od.dash.build'), [s.build?.number, s.build?.commit ? `(${s.build.commit})` : null].filter(Boolean).join(' ') || '–'],
+                [t('od.dash.environment'), s.type],
+                [t('od.dash.running'), formatDuration(s.uptime)],
+                [t('od.dash.started'), formatDate(s.startedAt)],
                 ['Node.js', s.node],
-                ['Memory', formatBytes(s.memory)],
+                [t('od.dash.memory'), formatBytes(s.memory)],
             ]),
-            card('DNS server', [
-                ['Listens on', el('span', { class: 'mono', text: `${s.dns.address}:${s.dns.port}` })],
-                ['Transport', s.dns.tcp ? 'UDP and TCP' : 'UDP'],
-                ['Queries since the start', s.dns.queries.total],
-                ['From own zones', s.dns.queries.zones],
-                ['From standalone records', s.dns.queries.records],
-                ['Blocked', s.dns.queries.blocked],
-                ['Forwarded', s.dns.queries.forwarded],
-                ['Failed', s.dns.queries.failed],
-                ['Refused (not allowed to use the resolver)', s.dns.queries.refused],
-                ['Rate limited (dropped or cut short)', `${s.dns.queries.limited} (${s.dns.rateLimit.dropped} dropped, ${s.dns.rateLimit.slipped} "ask again over TCP", ${s.dns.rateLimit.truncated} too big for UDP)`],
+            card(t('od.dash.dns-server'), [
+                [t('od.dash.listens'), el('span', { class: 'mono', text: `${s.dns.address}:${s.dns.port}` })],
+                [t('od.dash.transport'), s.dns.tcp ? t('od.dash.udp-tcp') : 'UDP'],
+                [t('od.dash.since-start'), s.dns.queries.total],
+                [t('od.dash.from-zones'), s.dns.queries.zones],
+                [t('od.dash.from-records'), s.dns.queries.records],
+                [t('od.dash.blocked'), s.dns.queries.blocked],
+                [t('od.dash.forwarded'), s.dns.queries.forwarded],
+                [t('od.dash.failed'), s.dns.queries.failed],
+                [t('od.dash.refused-resolver'), s.dns.queries.refused],
+                [t('od.dash.rate-limited-more'), t('od.dash.limited', { limited: s.dns.queries.limited, dropped: s.dns.rateLimit.dropped, slipped: s.dns.rateLimit.slipped, truncated: s.dns.rateLimit.truncated })],
                 // the limits of DNS over TCP (AES-30)
-                s.dns.tcp && s.dns.limits ? ['TCP connections', tcpLimitsText(s.dns.limits.tcp)] : null,
-                s.dns.limits ? ['Wrong EDNS0 questions', `${s.dns.limits.edns.formerr} malformed (FORMERR), ${s.dns.limits.edns.badvers} of an unknown version (BADVERS)`] : null,
+                s.dns.tcp && s.dns.limits ? [t('od.dash.tcp-connections'), tcpLimitsText(s.dns.limits.tcp)] : null,
+                s.dns.limits ? [t('od.dash.wrong-edns'), t('od.dash.edns', { formerr: s.dns.limits.edns.formerr, badvers: s.dns.limits.edns.badvers })] : null,
                 // review AES-97 #3: a TSIG key set by half stops every transfer
-                s.dns.transfers?.keyIncomplete ? ['Zone transfers', badge('Stopped: TSIG key set by half (settings)', 'danger')] : null,
-                ['Resolver for', el('span', { class: 'mono break', text: s.dns.recursion.allowed.includes('0.0.0.0/0') || s.dns.recursion.allowed.includes('::/0') ? 'everybody (open resolver)' : `${s.dns.recursion.allowed.length} range(s): see the settings` })],
+                s.dns.transfers?.keyIncomplete ? [t('od.dash.transfers'), badge(t('od.dash.tsig-half'), 'danger')] : null,
+                [t('od.dash.resolver-for'), el('span', { class: 'mono break', text: s.dns.recursion.allowed.includes('0.0.0.0/0') || s.dns.recursion.allowed.includes('::/0') ? t('od.dash.everybody') : t('od.dash.ranges', { count: s.dns.recursion.allowed.length }) })],
             ]),
             card(
-                'Own zones and records',
+                t('od.dash.own'),
                 [
-                    ['State', zoneState],
-                    ['Zones served', zones.zones],
-                    ['Records of the zones', zones.records],
-                    ['Standalone records', zones.standalone],
-                    ['Checked every', `${zones.refresh} s`],
-                    ['Last check', formatDate(zones.checkedAt)],
-                    ['Last change', formatDate(zones.changedAt)],
+                    [t('od.dash.state'), zoneState],
+                    [t('od.dash.zones-served'), zones.zones],
+                    [t('od.dash.zone-records'), zones.records],
+                    [t('od.dash.standalone'), zones.standalone],
+                    [t('od.dash.checked-every'), `${zones.refresh} s`],
+                    [t('od.dash.last-check'), formatDate(zones.checkedAt)],
+                    [t('od.dash.last-change'), formatDate(zones.changedAt)],
                 ],
                 isAdmin() && zones.enabled
-                    ? button('Reload zones', async () => {
+                    ? button(t('od.dash.reload'), async () => {
                         await api('POST', '/service/zones/reload');
-                        notice('ok', 'The zones and records are reloaded from the database');
+                        notice('ok', t('od.dash.reloaded'));
                         await load();
                     }, 'small')
                     : null
             ),
             ...(s.dns.secondary?.zones.length ? [secondaryCard(s.dns.secondary)] : []),
-            card('Blocking', [
-                ['State', blockingBadge(s.blocking)],
-                ['Block lists in use', s.blocking.lists],
-                ['Names of the lists', formatNumber(s.blocking.names, 0)],
-                ['Rules set by hand', s.blocking.rules],
-                ['Answer', s.blocking.mode === 'NXDOMAIN' ? 'No such name' : el('span', { class: 'mono', text: '0.0.0.0' })],
-                ['Lists downloaded every', `${s.blocking.refresh} h`],
-                ['Loaded', formatDate(s.blocking.loadedAt)],
-            ], link('#/blocking', 'Blocking')),
-            card('Monitoring', [
-                ['Query log', !s.monitoring.enabled ? badge('Off') : s.monitoring.failing ? badge('Database not writable', 'danger') : s.monitoring.watching ? badge('On', 'ok') : badge('Not started', 'warn')],
-                ['Queries recorded', formatNumber(s.monitoring.recorded, 0)],
-                ['Waiting to be written', s.monitoring.waiting],
-                ...(s.monitoring.dropped ? [['Lost', s.monitoring.dropped]] : []),
-            ], canMonitor() ? link('#/queries', 'Query log') : null),
+            card(t('od.dash.blocking'), [
+                [t('od.dash.state'), blockingBadge(s.blocking)],
+                [t('od.dash.lists'), s.blocking.lists],
+                [t('od.dash.list-names'), formatNumber(s.blocking.names, 0)],
+                [t('od.dash.rules'), s.blocking.rules],
+                [t('od.dash.answer'), s.blocking.mode === 'NXDOMAIN' ? t('od.dash.no-name') : el('span', { class: 'mono', text: '0.0.0.0' })],
+                [t('od.dash.download-every'), `${s.blocking.refresh} h`],
+                [t('od.dash.loaded'), formatDate(s.blocking.loadedAt)],
+            ], link('#/blocking', t('od.dash.blocking'))),
+            card(t('od.dash.monitoring'), [
+                [t('od.dash.query-log'), !s.monitoring.enabled ? badge(t('od.dash.off')) : s.monitoring.failing ? badge(t('od.dash.db-unwritable'), 'danger') : s.monitoring.watching ? badge(t('od.dash.on'), 'ok') : badge(t('od.dash.not-started'), 'warn')],
+                [t('od.dash.recorded'), formatNumber(s.monitoring.recorded, 0)],
+                [t('od.dash.waiting'), s.monitoring.waiting],
+                ...(s.monitoring.dropped ? [[t('od.dash.lost'), s.monitoring.dropped]] : []),
+            ], canMonitor() ? link('#/queries', t('od.dash.query-log')) : null),
             card(
-                'Forwarding',
+                t('od.dash.forwarding'),
                 [
-                    ['Upstream servers', el('span', { class: 'mono', text: s.upstream.join(', ') || 'of the system' })],
-                    ['Cache', s.cache.enabled ? badge('On', 'ok') : badge('Off')],
-                    ['Cached answers', `${s.cache.entries} of ${s.cache.max}`],
-                    ['DNSSEC', s.dnssec.mode === 'off' ? badge('Off') : badge(DNSSEC_MODES[s.dnssec.mode] || s.dnssec.mode, 'ok')],
+                    [t('od.dash.upstream'), el('span', { class: 'mono', text: s.upstream.join(', ') || t('od.dash.of-system') })],
+                    [t('od.dash.cache'), s.cache.enabled ? badge(t('od.dash.on'), 'ok') : badge(t('od.dash.off'))],
+                    [t('od.dash.cached'), t('od.dash.cached-of', { entries: s.cache.entries, max: s.cache.max })],
+                    ['DNSSEC', s.dnssec.mode === 'off' ? badge(t('od.dash.off')) : badge(dnssecModes()[s.dnssec.mode] || s.dnssec.mode, 'ok')],
                     ...(s.dnssec.mode === 'off'
                         ? []
-                        : [['Checked lookups', `${s.dnssec.secure} signed, ${s.dnssec.insecure} not signed, ${s.dnssec.bogus} refused`]]),
+                        : [[t('od.dash.checked-lookups'), t('od.dash.checked', { secure: s.dnssec.secure, insecure: s.dnssec.insecure, bogus: s.dnssec.bogus })]]),
                 ],
                 isAdmin()
-                    ? button('Clear cache', async () => {
+                    ? button(t('od.dash.clear-cache'), async () => {
                         const result = await api('POST', '/service/cache/clear');
-                        notice('ok', `${result.cleared} cached answer(s) cleared`);
+                        notice('ok', t('od.dash.cleared', { count: result.cleared }));
                         await load();
                     }, 'small')
                     : null
@@ -188,15 +189,15 @@ export async function dashboard(pageEl) {
         if (canMonitor()) topLists(topEl).catch(() => {});
     }
 
-    const rangeEl = select(options(RANGES), state.range);
-    on(attr(rangeEl, { 'aria-label': 'Period of the graphs' }), 'change', () => {
+    const rangeEl = select(options(ranges()), state.range);
+    on(attr(rangeEl, { 'aria-label': t('od.dash.period') }), 'change', () => {
         state.range = rangeEl.value;
         load().catch(showError);
     });
 
     append(pageEl, 
-        head('Dashboard', button('Refresh', load)),
-        el('div', { class: 'toolbar' }, el('label', {}, 'Period', rangeEl)),
+        head(t('od.dash.title'), button(t('od.dash.refresh'), load)),
+        el('div', { class: 'toolbar' }, el('label', {}, t('od.dash.period-short'), rangeEl)),
         tilesEl,
         el('div', { class: 'charts' }, Object.values(charts).map((chart) => chart.element)),
         topEl,
@@ -232,34 +233,34 @@ export async function zones(pageEl, zoneId) {
             table(
                 [
                     {
-                        title: 'Zone',
+                        title: t('od.zone.zone'),
                         // the number of problems the checks of the zone find (AES-32): the zone's page says what they are
                         cell: (zone) => [
                             link(`#/zones/${zone.id}`, zone.name),
-                            zone.problems ? [' ', badge(`${zone.problems} problem${zone.problems === 1 ? '' : 's'}`, 'warn')] : null,
+                            zone.problems ? [' ', badge(t('od.zone.problems', { count: zone.problems }), 'warn')] : null,
                             // a copy of a zone of another name server (AES-28): read-only here
                             zone.secondary ? [' ', secondaryBadge(zone)] : null,
                         ],
                     },
-                    { title: 'Primary name server', cell: (zone) => zone.soa.host },
-                    { title: 'Serial', class: 'num', cell: (zone) => zone.soa.serial },
+                    { title: t('od.zone.primary-ns'), cell: (zone) => zone.soa.host },
+                    { title: t('od.zone.serial'), class: 'num', cell: (zone) => zone.soa.serial },
                     { title: 'TTL', class: 'num', cell: (zone) => zone.ttl },
-                    { title: 'State', cell: (zone) => activeBadge(zone.active) },
-                    { title: 'Changed', cell: (zone) => formatDate(zone.updatedAt) },
+                    { title: t('od.dash.state'), cell: (zone) => activeBadge(zone.active) },
+                    { title: t('od.zone.changed'), cell: (zone) => formatDate(zone.updatedAt) },
                     // editing a zone: also by a grant of it; deleting: with edit of every zone (AES-21)
                     ...(result.items.some((zone) => canEditZone(zone.id) && !zone.secondary)
                         ? [{
                             title: '',
                             class: 'actions',
                             cell: (zone) => zone.secondary ? [] : [
-                                canEditZone(zone.id) ? button('Edit', () => zoneDialog(zone, load), 'small') : null,
-                                write ? button('Delete', () => deleteZone(zone, load), 'small danger') : null,
+                                canEditZone(zone.id) ? button(t('od.zone.edit'), () => zoneDialog(zone, load), 'small') : null,
+                                write ? button(t('od.ui.delete'), () => deleteZone(zone, load), 'small danger') : null,
                             ],
                         }]
                         : []),
                 ],
                 result.items,
-                state.q || state.active ? 'No zone matches the filter.' : 'There are no zones yet.'
+                state.q || state.active ? t('od.zone.no-match') : t('od.zone.empty')
             ),
             pager(result, (page) => {
                 state.page = page;
@@ -274,11 +275,11 @@ export async function zones(pageEl, zoneId) {
     };
 
     append(pageEl, 
-        head('Zones', write ? button('Add zone', () => zoneDialog(null, load), 'primary') : null),
+        head(t('od.zone.title'), write ? button(t('od.zone.add'), () => zoneDialog(null, load), 'primary') : null),
         el(
             'div',
             { class: 'toolbar' },
-            searchBox('Search zones', (q) => {
+            searchBox(t('od.zone.search'), (q) => {
                 state.q = q;
                 reload();
             }),
@@ -295,57 +296,57 @@ export async function zones(pageEl, zoneId) {
 // Odin as a DNS secondary (AES-28): the primary, and how each copy is doing
 function secondaryCard(secondary) {
     const failing = secondary.zones.filter((zone) => zone.error);
-    return card('Secondary zones', [
-        ['Primary', el('span', { class: 'mono', text: secondary.primary || '-' })],
-        ['Transfers signed', secondary.signed ? badge('TSIG', 'ok') : badge('Not signed', 'warn')],
-        ['Zones copied', `${secondary.zones.length - failing.length} of ${secondary.zones.length} up to date`],
+    return card(t('od.zone.secondary'), [
+        [t('od.zone.primary'), el('span', { class: 'mono', text: secondary.primary || '-' })],
+        [t('od.zone.signed'), secondary.signed ? badge('TSIG', 'ok') : badge(t('od.zone.not-signed'), 'warn')],
+        [t('od.zone.copied'), t('od.sec.up', { up: secondary.zones.length - failing.length, total: secondary.zones.length })],
         ...failing.map((zone) => [zone.name, el('span', { class: 'break', text: zone.error })]),
-        ...secondary.zones.filter((zone) => zone.skipped?.length).map((zone) => [`${zone.name}: not copied`, el('span', { class: 'break', text: `${zone.skipped.length} record(s) of a type not held here (${zone.skipped.slice(0, 3).join(', ')})` })]),
-    ], isAdmin() ? link('#/settings', 'Settings') : null);
+        ...secondary.zones.filter((zone) => zone.skipped?.length).map((zone) => [t('od.sec.not-copied', { name: zone.name }), el('span', { class: 'break', text: t('od.sec.skipped', { count: zone.skipped.length, types: zone.skipped.slice(0, 3).join(', ') }) })]),
+    ], isAdmin() ? link('#/settings', t('od.zone.settings')) : null);
 }
 
 // A copy of the zone of another name server: where from, and whether its last check failed
 function secondaryBadge(zone) {
     const { primary, error } = zone.secondary;
-    const title = `A copy of the zone of the name server ${primary}, kept up to date by zone transfers. Change it there.`;
-    return el('span', { title: error ? `${title} Last check failed: ${error}` : title }, [badge(`Copy of ${primary}`, error ? 'warn' : 'info')]);
+    const title = t('od.sec.about', { primary });
+    return el('span', { title: error ? t('od.sec.failed', { about: title, error }) : title }, [badge(t('od.sec.copy-of', { primary }), error ? 'warn' : 'info')]);
 }
 
 function zoneDialog(zone, done) {
     const soa = zone?.soa || {};
     formDialog({
-        title: zone ? `Edit zone ${zone.name}` : 'Add zone',
-        intro: zone ? null : 'The SOA record of the zone is made with it, and its serial is raised on every change.',
+        title: zone ? t('od.zone.edit-title', { name: zone.name }) : t('od.zone.add'),
+        intro: zone ? null : t('od.zone.soa-intro'),
         fields: [
             {
-                name: 'name', label: 'Zone name', value: zone?.name, required: !zone, disabled: Boolean(zone),
-                placeholder: 'example.com', hint: zone ? 'A zone cannot be renamed.' : null,
+                name: 'name', label: t('od.zone.name'), value: zone?.name, required: !zone, disabled: Boolean(zone),
+                placeholder: 'example.com', hint: zone ? t('od.zone.no-rename') : null,
             },
-            { name: 'soa.host', label: 'Primary name server', value: soa.host, required: true, placeholder: 'ns1.example.com' },
+            { name: 'soa.host', label: t('od.zone.primary-ns'), value: soa.host, required: true, placeholder: 'ns1.example.com' },
             {
-                name: 'soa.admin', label: 'Administrator mailbox', value: soa.admin, placeholder: 'hostmaster.<zone name>',
-                hint: 'Written as a domain name; an e-mail address is converted.',
+                name: 'soa.admin', label: t('od.zone.mailbox-admin'), value: soa.admin, placeholder: t('od.zone.hostmaster'),
+                hint: t('od.zone.mailbox-hint'),
             },
-            { name: 'ttl', label: 'Default TTL of the records (seconds)', type: 'number', value: zone?.ttl ?? 3600, min: 0 },
-            { name: 'soa.refresh', label: 'SOA refresh (seconds)', type: 'number', value: soa.refresh ?? 3600, min: 0 },
-            { name: 'soa.retry', label: 'SOA retry (seconds)', type: 'number', value: soa.retry ?? 600, min: 0 },
-            { name: 'soa.expire', label: 'SOA expire (seconds)', type: 'number', value: soa.expire ?? 604800, min: 0 },
-            { name: 'soa.ttl', label: 'SOA TTL, for negative answers (seconds)', type: 'number', value: soa.ttl ?? 3600, min: 0 },
+            { name: 'ttl', label: t('od.zone.ttl'), type: 'number', value: zone?.ttl ?? 3600, min: 0 },
+            { name: 'soa.refresh', label: t('od.zone.refresh'), type: 'number', value: soa.refresh ?? 3600, min: 0 },
+            { name: 'soa.retry', label: t('od.zone.retry'), type: 'number', value: soa.retry ?? 600, min: 0 },
+            { name: 'soa.expire', label: t('od.zone.expire'), type: 'number', value: soa.expire ?? 604800, min: 0 },
+            { name: 'soa.ttl', label: t('od.zone.soa-ttl'), type: 'number', value: soa.ttl ?? 3600, min: 0 },
             ...(zone
                 ? [{
-                    name: 'soa.serial', label: 'Serial', type: 'number', min: 0, placeholder: String(soa.serial),
-                    hint: `Now ${soa.serial}. Leave it empty to have it raised automatically.`,
+                    name: 'soa.serial', label: t('od.zone.serial'), type: 'number', min: 0, placeholder: String(soa.serial),
+                    hint: t('od.zone.serial-now', { serial: soa.serial }),
                 }]
                 : []),
-            { name: 'active', label: 'Active: answered by the DNS server', type: 'checkbox', value: zone ? zone.active : true },
+            { name: 'active', label: t('od.zone.active-dns'), type: 'checkbox', value: zone ? zone.active : true },
         ],
         onSubmit: async (values) => {
             if (zone) {
                 await api('PATCH', `/zones/${zone.id}`, { body: values });
-                notice('ok', `Zone ${zone.name} is saved`);
+                notice('ok', t('od.zone.saved', { name: zone.name }));
             } else {
                 const created = await api('POST', '/zones', { body: values });
-                notice('ok', `Zone ${created.name} is created`);
+                notice('ok', t('od.zone.created', { name: created.name }));
             }
             await done();
         },
@@ -354,11 +355,11 @@ function zoneDialog(zone, done) {
 
 function deleteZone(zone, done) {
     confirmDialog({
-        title: `Delete zone ${zone.name}?`,
-        message: 'The zone and all of its records are deleted, and its names are no longer answered by this server. This cannot be undone.',
+        title: t('od.zone.delete-title', { name: zone.name }),
+        message: t('od.zone.delete-about'),
         onConfirm: async () => {
             await api('DELETE', `/zones/${zone.id}`);
-            notice('ok', `Zone ${zone.name} is deleted`);
+            notice('ok', t('od.zone.deleted', { name: zone.name }));
             await done();
         },
     });
@@ -423,16 +424,16 @@ async function zoneRecords(pageEl, zoneId) {
         }
 
         fill(summaryEl, 
-            fact('Primary name server', zone.soa.host),
-            fact('Mailbox', zone.soa.admin),
-            fact('Serial', zone.soa.serial),
-            fact('Default TTL', `${zone.ttl} s`),
+            fact(t('od.zone.primary-ns'), zone.soa.host),
+            fact(t('od.zone.mailbox'), zone.soa.admin),
+            fact(t('od.zone.serial'), zone.soa.serial),
+            fact(t('od.zone.default-ttl'), `${zone.ttl} s`),
             ...(zone.secondary
                 ? [
-                    fact('Copied from', zone.secondary.primary),
-                    fact('Last transfer', formatDate(zone.secondary.transferredAt)),
-                    fact('Last check', formatDate(zone.secondary.checkedAt)),
-                    ...(zone.secondary.error ? [fact('Last error', zone.secondary.error)] : []),
+                    fact(t('od.zone.copied-from'), zone.secondary.primary),
+                    fact(t('od.zone.last-transfer'), formatDate(zone.secondary.transferredAt)),
+                    fact(t('od.dash.last-check'), formatDate(zone.secondary.checkedAt)),
+                    ...(zone.secondary.error ? [fact(t('od.zone.last-error'), zone.secondary.error)] : []),
                 ]
                 : []),
             activeBadge(zone.active),
@@ -441,28 +442,28 @@ async function zoneRecords(pageEl, zoneId) {
         fill(listEl, 
             table(
                 [
-                    { title: 'Name', cell: (record) => el('span', { class: 'mono', title: record.name, text: relativeName(record.name, zone.name) }) },
-                    { title: 'Type', cell: (record) => badge(record.type) },
-                    { title: 'Value', class: 'value', cell: (record) => recordValue(record) },
+                    { title: t('od.dash.name'), cell: (record) => el('span', { class: 'mono', title: record.name, text: relativeName(record.name, zone.name) }) },
+                    { title: t('od.rec.type'), cell: (record) => badge(record.type) },
+                    { title: t('od.rec.value'), class: 'value', cell: (record) => recordValue(record) },
                     {
                         title: 'TTL',
                         class: 'num',
-                        cell: (record) => (record.ttl ?? el('span', { class: 'muted', title: 'The TTL of the zone', text: `${zone.ttl}*` })),
+                        cell: (record) => (record.ttl ?? el('span', { class: 'muted', title: t('od.rec.zone-ttl'), text: `${zone.ttl}*` })),
                     },
-                    { title: 'State', cell: (record) => activeBadge(record.active) },
+                    { title: t('od.dash.state'), cell: (record) => activeBadge(record.active) },
                     ...(write
                         ? [{
                             title: '',
                             class: 'actions',
                             cell: (record) => [
-                                button('Edit', () => recordDialog(zone, record, load), 'small'),
-                                button('Delete', () => deleteRecord(zone, record, load), 'small danger'),
+                                button(t('od.zone.edit'), () => recordDialog(zone, record, load), 'small'),
+                                button(t('od.ui.delete'), () => deleteRecord(zone, record, load), 'small danger'),
                             ],
                         }]
                         : []),
                 ],
                 result.items,
-                state.q || state.type || state.active ? 'No record matches the filter.' : 'This zone has no records yet.'
+                state.q || state.type || state.active ? t('od.rec.no-match') : t('od.rec.zone-empty')
             ),
             pager(result, (page) => {
                 state.page = page;
@@ -477,22 +478,22 @@ async function zoneRecords(pageEl, zoneId) {
     };
 
     append(pageEl, 
-        breadcrumbs({ label: 'Zones', href: '#/zones' }, { label: zone.name }),
+        breadcrumbs({ label: t('od.zone.title'), href: '#/zones' }, { label: zone.name }),
         head(
             zone.name,
-            write ? button('Edit zone', () => zoneDialog(zone, load)) : null,
-            write ? button('Add record', () => recordDialog(zone, null, load), 'primary') : null
+            write ? button(t('od.rec.edit-zone'), () => zoneDialog(zone, load)) : null,
+            write ? button(t('od.rec.add'), () => recordDialog(zone, null, load), 'primary') : null
         ),
         summaryEl,
         checksEl,
         el(
             'div',
             { class: 'toolbar' },
-            searchBox('Search names and values', (q) => {
+            searchBox(t('od.rec.search'), (q) => {
                 state.q = q;
                 reload();
             }),
-            filter('Type', options([['', 'All'], ...RECORD_TYPES.map((type) => [type, type])]), (type) => {
+            filter(t('od.rec.type'), options([['', t('od.ui.all')], ...RECORD_TYPES.map((type) => [type, type])]), (type) => {
                 state.type = type;
                 reload();
             }),
@@ -502,23 +503,23 @@ async function zoneRecords(pageEl, zoneId) {
             })
         ),
         listEl,
-        el('p', { class: 'muted', text: '* The TTL of the zone, for the records that do not have their own.' })
+        el('p', { class: 'muted', text: t('od.rec.ttl-note') })
     );
     await load();
 }
 
-const TARGET_LABELS = {
-    A: 'IPv4 address',
-    AAAA: 'IPv6 address',
-    CNAME: 'Canonical name (fully qualified)',
-    NS: 'Name server (fully qualified)',
-    PTR: 'Host name (fully qualified)',
-    SRV: 'Target host (fully qualified)',
-    TXT: 'Text',
-    DNAME: 'Target domain (fully qualified): every name below this one is answered as under it',
-    SVCB: 'Target (fully qualified); empty or "." for this name itself',
-    HTTPS: 'Target (fully qualified); empty or "." for this name itself',
-};
+const targetLabels = () => ({
+    A: t('od.rec.ipv4'),
+    AAAA: t('od.rec.ipv6'),
+    CNAME: t('od.rec.canonical'),
+    NS: t('od.rec.ns'),
+    PTR: t('od.rec.host'),
+    SRV: t('od.rec.srv-target'),
+    TXT: t('od.rec.text'),
+    DNAME: t('od.rec.dname'),
+    SVCB: t('od.rec.svcb'),
+    HTTPS: t('od.rec.svcb'),
+});
 const TARGET_PLACEHOLDERS = {
     A: '192.0.2.1',
     AAAA: '2001:db8::1',
@@ -541,22 +542,22 @@ function zoneChecks(zone, problems, write, reload) {
         if (!write || !problem.repair) return null;
         if (problem.repair.record) {
             const { record } = problem.repair;
-            return button(`Add ${record.type} ${record.data.target}`, async () => {
+            return button(t('od.check.add', { type: record.type, target: record.data.target }), async () => {
                 try {
                     await api('POST', `/zones/${zone.id}/records`, { body: record });
-                    notice('ok', `${record.type} record added`);
+                    notice('ok', t('od.check.added', { type: record.type }));
                     await reload();
                 } catch (err) {
                     showError(err);
                 }
             }, 'small primary');
         }
-        return button(`Add ${problem.repair.form.type} record`, () => recordDialog(zone, null, reload, problem.repair.form), 'small');
+        return button(t('od.check.add-record', { type: problem.repair.form.type }), () => recordDialog(zone, null, reload, problem.repair.form), 'small');
     };
     return el('section', { class: 'card zone-checks' },
-        el('h3', { text: `Checks: ${problems.length} problem${problems.length === 1 ? '' : 's'}` }),
+        el('h3', { text: t('od.check.title', { count: problems.length }) }),
         el('ul', { class: 'check-list' }, problems.map((problem) => el('li', {},
-            badge(problem.severity === 'error' ? 'Error' : 'Warning', problem.severity === 'error' ? 'danger' : 'warn'),
+            badge(problem.severity === 'error' ? t('od.rec.error') : t('od.rec.warning'), problem.severity === 'error' ? 'danger' : 'warn'),
             ' ', el('span', { text: problem.message }), ' ', repair(problem)))));
 }
 
@@ -567,84 +568,84 @@ function recordDialog(zone, record, done, preset = null) {
     const generic = (type) => type === OTHER_TYPE || (type && !RECORD_TYPES.includes(type));
     const of = (...types) => (raw) => types.includes(raw.type) || (types.includes(OTHER_TYPE) && generic(raw.type));
     const path = zone ? `/zones/${zone.id}/records` : '/records';
-    const typeOptions = [...RECORD_TYPES.map((type) => [type, type]), [OTHER_TYPE, 'Other: any data type, as hex']];
+    const typeOptions = [...RECORD_TYPES.map((type) => [type, type]), [OTHER_TYPE, t('od.rec.other-type')]];
     if (record && generic(record.type)) typeOptions.push([record.type, record.type]);
     const number = (name, label, value, min, max, types, hint) => ({ name, label, type: 'number', value: value ?? '', min, max, show: of(...types), hint });
 
     formDialog({
-        title: record ? `Edit ${record.type} record` : `Add record${zone ? ` to ${zone.name}` : ''}`,
-        intro: zone || record ? null : 'A record of its own, for a name that is in none of the zones. The server answers this name itself, and no longer forwards it.',
+        title: record ? t('od.rec.edit-title', { type: record.type }) : zone ? t('od.rec.add-to', { zone: zone.name }) : t('od.rec.add'),
+        intro: zone || record ? null : t('od.rec.own-intro'),
         fields: [
             zone
                 ? {
-                    name: 'name', label: 'Name', value: record ? relativeName(record.name, zone.name) : preset ? relativeName(preset.name, zone.name) : '', required: true, placeholder: 'www',
-                    hint: `"@" for ${zone.name} itself, a name relative to the zone, or a fully qualified name. "*" may be the first label.`,
+                    name: 'name', label: t('od.dash.name'), value: record ? relativeName(record.name, zone.name) : preset ? relativeName(preset.name, zone.name) : '', required: true, placeholder: 'www',
+                    hint: t('od.rec.name-hint', { zone: zone.name }),
                 }
                 : {
-                    name: 'name', label: 'Name (fully qualified)', value: record?.name, required: true, placeholder: 'nas.home.example',
-                    hint: 'The whole name, e.g. nas.home.example. "*" may be the first label: *.dev.example stands for every name below dev.example.',
+                    name: 'name', label: t('od.rec.name'), value: record?.name, required: true, placeholder: 'nas.home.example',
+                    hint: t('od.rec.name-full-hint'),
                 },
             {
-                name: 'type', label: 'Type', type: 'select', options: options(typeOptions),
-                value: record?.type || preset?.type || 'A', disabled: Boolean(record), hint: record ? 'The type of a record cannot be changed.' : null,
+                name: 'type', label: t('od.rec.type'), type: 'select', options: options(typeOptions),
+                value: record?.type || preset?.type || 'A', disabled: Boolean(record), hint: record ? t('od.rec.no-type-change') : null,
             },
             {
-                name: 'otherType', label: 'Data type', value: '', required: true, send: false, show: (raw) => raw.type === OTHER_TYPE,
-                placeholder: 'TYPE65280', hint: 'TYPE and its number, or the name of a type without a form here (HINFO, LOC, URI...).',
+                name: 'otherType', label: t('od.rec.data-type'), value: '', required: true, send: false, show: (raw) => raw.type === OTHER_TYPE,
+                placeholder: 'TYPE65280', hint: t('od.rec.data-type-hint'),
             },
             {
                 // required by the API for every type but SVCB and HTTPS; it says so at the field
-                name: 'data.target', label: (raw) => TARGET_LABELS[raw.type], value: data.target,
+                name: 'data.target', label: (raw) => targetLabels()[raw.type], value: data.target,
                 show: of('A', 'AAAA', 'CNAME', 'NS', 'PTR', 'SRV', 'TXT', 'DNAME', 'SVCB', 'HTTPS'),
                 placeholder: TARGET_PLACEHOLDERS[record?.type || 'A'],
             },
-            { name: 'data.exchange', label: 'Mail server (fully qualified)', value: data.exchange, required: true, show: of('MX'), placeholder: 'mail.example.com' },
+            { name: 'data.exchange', label: t('od.rec.mx'), value: data.exchange, required: true, show: of('MX'), placeholder: 'mail.example.com' },
             {
                 name: 'data.priority', type: 'number', value: data.priority ?? '', min: 0, max: 65535, show: of('MX', 'SRV', 'SVCB', 'HTTPS'),
-                label: (raw) => (['SVCB', 'HTTPS'].includes(raw.type) ? 'Priority (empty: 1; 0 makes it an alias of the target, without parameters)' : 'Priority (empty: 0)'),
+                label: (raw) => (['SVCB', 'HTTPS'].includes(raw.type) ? t('od.rec.priority-svcb') : t('od.rec.priority')),
             },
-            number('data.weight', 'Weight (empty: 10)', data.weight, 0, 65535, ['SRV']),
-            { name: 'data.port', label: 'Port', type: 'number', value: data.port, required: true, min: 1, max: 65535, show: of('SRV') },
+            number('data.weight', t('od.rec.weight'), data.weight, 0, 65535, ['SRV']),
+            { name: 'data.port', label: t('od.rec.port'), type: 'number', value: data.port, required: true, min: 1, max: 65535, show: of('SRV') },
             {
-                name: 'data.params', label: 'Parameters (JSON)', value: data.params && Object.keys(data.params).length ? JSON.stringify(data.params) : '',
+                name: 'data.params', label: t('od.rec.params'), value: data.params && Object.keys(data.params).length ? JSON.stringify(data.params) : '',
                 show: of('SVCB', 'HTTPS'), placeholder: '{"alpn": ["h2", "h3"], "port": 8443}',
-                hint: 'RFC 9460: mandatory, alpn, no-default-alpn (true), port, ipv4hint, ech (base64), ipv6hint, dohpath, key<n> (hex). Lists as arrays.',
+                hint: t('od.rec.params-hint'),
             },
             // CAA (RFC 8659)
-            number('data.flags', 'Flags (empty: 0; 128: critical)', data.flags, 0, 255, ['CAA']),
+            number('data.flags', t('od.rec.flags-caa'), data.flags, 0, 255, ['CAA']),
             {
-                name: 'data.tag', label: 'Tag', type: 'select', value: data.tag ?? 'issue', show: of('CAA'),
-                options: options([['issue', 'issue: may issue certificates'], ['issuewild', 'issuewild: may issue wildcard certificates'], ['iodef', 'iodef: where to report']]),
+                name: 'data.tag', label: t('od.rec.tag'), type: 'select', value: data.tag ?? 'issue', show: of('CAA'),
+                options: options([['issue', t('od.rec.issue')], ['issuewild', t('od.rec.issuewild')], ['iodef', t('od.rec.iodef')]]),
             },
-            { name: 'data.value', label: 'Value', value: data.value, required: true, show: of('CAA'), placeholder: 'letsencrypt.org', hint: 'A certificate authority (letsencrypt.org; ";" for none), or for iodef a mailto: or https: address.' },
+            { name: 'data.value', label: t('od.rec.value'), value: data.value, required: true, show: of('CAA'), placeholder: 'letsencrypt.org', hint: t('od.rec.caa-hint') },
             // TLSA (RFC 6698)
-            number('data.usage', 'Usage (empty: 3, the certificate of the service itself)', data.usage, 0, 3, ['TLSA'], '0 CA constraint, 1 service certificate constraint, 2 trust anchor, 3 domain-issued certificate.'),
-            number('data.selector', 'Selector (empty: 1, the public key)', data.selector, 0, 1, ['TLSA'], '0 the whole certificate, 1 its public key.'),
-            number('data.matchingType', 'Matching type (empty: 1, SHA-256)', data.matchingType, 0, 2, ['TLSA'], '0 the data itself, 1 SHA-256, 2 SHA-512.'),
-            { name: 'data.certificate', label: 'Certificate data (hex)', value: data.certificate, required: true, show: of('TLSA'), hint: '64 hex digits for SHA-256, 128 for SHA-512. Spaces and colons are taken away.' },
+            number('data.usage', t('od.rec.usage'), data.usage, 0, 3, ['TLSA'], t('od.rec.usage-hint')),
+            number('data.selector', t('od.rec.selector'), data.selector, 0, 1, ['TLSA'], t('od.rec.selector-hint')),
+            number('data.matchingType', t('od.rec.matching'), data.matchingType, 0, 2, ['TLSA'], t('od.rec.matching-hint')),
+            { name: 'data.certificate', label: t('od.rec.certificate'), value: data.certificate, required: true, show: of('TLSA'), hint: t('od.rec.certificate-hint') },
             // SSHFP (RFC 4255)
-            number('data.algorithm', 'Algorithm (empty: 4, Ed25519)', data.algorithm, 1, 255, ['SSHFP'], '1 RSA, 2 DSA, 3 ECDSA, 4 Ed25519, 6 Ed448.'),
-            number('data.fingerprintType', 'Fingerprint type (empty: 2, SHA-256)', data.fingerprintType, 1, 2, ['SSHFP'], '1 SHA-1, 2 SHA-256.'),
-            { name: 'data.fingerprint', label: 'Fingerprint (hex)', value: data.fingerprint, required: true, show: of('SSHFP'), hint: 'ssh-keygen -r <host> prints the records of a host.' },
+            number('data.algorithm', t('od.rec.algorithm'), data.algorithm, 1, 255, ['SSHFP'], t('od.rec.algorithm-hint')),
+            number('data.fingerprintType', t('od.rec.fp-type'), data.fingerprintType, 1, 2, ['SSHFP'], t('od.rec.fp-type-hint')),
+            { name: 'data.fingerprint', label: t('od.rec.fp'), value: data.fingerprint, required: true, show: of('SSHFP'), hint: t('od.rec.fp-hint') },
             // NAPTR (RFC 3403); its flags are text, the flags of CAA a number: sent as data.flags (onSubmit)
-            number('data.order', 'Order (empty: 100)', data.order, 0, 65535, ['NAPTR']),
-            number('data.preference', 'Preference (empty: 10)', data.preference, 0, 65535, ['NAPTR']),
-            { name: 'naptrFlags', label: 'Flags', value: record?.type === 'NAPTR' ? data.flags : '', send: false, show: of('NAPTR'), placeholder: 'S', hint: 'S, A, U or P; may be empty.' },
-            { name: 'data.service', label: 'Service', value: data.service, show: of('NAPTR'), placeholder: 'SIP+D2U' },
-            { name: 'data.regexp', label: 'Regular expression', value: data.regexp, show: of('NAPTR'), placeholder: '!^.*$!sip:info@example.com!' },
-            { name: 'data.replacement', label: 'Replacement (empty: ".")', value: data.replacement, show: of('NAPTR'), placeholder: '_sip._udp.example.com' },
+            number('data.order', t('od.rec.order'), data.order, 0, 65535, ['NAPTR']),
+            number('data.preference', t('od.rec.preference'), data.preference, 0, 65535, ['NAPTR']),
+            { name: 'naptrFlags', label: t('od.rec.flags'), value: record?.type === 'NAPTR' ? data.flags : '', send: false, show: of('NAPTR'), placeholder: 'S', hint: t('od.rec.flags-hint') },
+            { name: 'data.service', label: t('od.dash.service'), value: data.service, show: of('NAPTR'), placeholder: 'SIP+D2U' },
+            { name: 'data.regexp', label: t('od.rec.regexp'), value: data.regexp, show: of('NAPTR'), placeholder: '!^.*$!sip:info@example.com!' },
+            { name: 'data.replacement', label: t('od.rec.replacement'), value: data.replacement, show: of('NAPTR'), placeholder: '_sip._udp.example.com' },
             // any other data type
-            { name: 'data.rdata', label: 'Data (hex)', value: data.rdata, show: of(OTHER_TYPE), hint: 'The data of the record as hex (RFC 3597), may be empty.', blank: 'empty' },
+            { name: 'data.rdata', label: t('od.rec.rdata'), value: data.rdata, show: of(OTHER_TYPE), hint: t('od.rec.rdata-hint'), blank: t('od.set.empty') },
             zone
                 ? {
-                    name: 'ttl', label: 'TTL (seconds)', type: 'number', value: record?.ttl ?? '', min: 0, blank: 'null',
-                    placeholder: `${zone.ttl}`, hint: 'Leave it empty for the TTL of the zone.',
+                    name: 'ttl', label: t('od.rec.ttl'), type: 'number', value: record?.ttl ?? '', min: 0, blank: 'null',
+                    placeholder: `${zone.ttl}`, hint: t('od.rec.ttl-zone-hint'),
                 }
                 : {
-                    name: 'ttl', label: 'TTL (seconds)', type: 'number', value: record?.ttl ?? '', min: 0, blank: 'null',
-                    placeholder: '3600', hint: 'Leave it empty for the default of the server, 3600.',
+                    name: 'ttl', label: t('od.rec.ttl'), type: 'number', value: record?.ttl ?? '', min: 0, blank: 'null',
+                    placeholder: '3600', hint: t('od.rec.ttl-server-hint'),
                 },
-            { name: 'active', label: 'Active: answered by the DNS server', type: 'checkbox', value: record ? record.active : true },
+            { name: 'active', label: t('od.zone.active-dns'), type: 'checkbox', value: record ? record.active : true },
         ],
         onSubmit: async (values, raw) => {
             if (!record && values.type === OTHER_TYPE) values.type = String(raw.otherType || '').trim();
@@ -653,7 +654,7 @@ function recordDialog(zone, record, done, preset = null) {
                 try {
                     values.data.params = JSON.parse(values.data.params);
                 } catch {
-                    throw fieldError('data.params', 'The parameters must be JSON, e.g. {"alpn": ["h2"]}');
+                    throw fieldError('data.params', t('od.rec.json'));
                 }
             }
             // what the API says of the type or the NAPTR flags is shown at their own fields
@@ -669,10 +670,10 @@ function recordDialog(zone, record, done, preset = null) {
             };
             if (record) {
                 await save('PATCH', `${path}/${record.id}`);
-                notice('ok', 'The record is saved');
+                notice('ok', t('od.rec.saved'));
             } else {
                 await save('POST', path);
-                notice('ok', 'The record is added');
+                notice('ok', t('od.rec.added'));
             }
             await done();
         },
@@ -681,11 +682,11 @@ function recordDialog(zone, record, done, preset = null) {
 
 function deleteRecord(zone, record, done) {
     confirmDialog({
-        title: `Delete ${record.type} record?`,
-        message: `${record.name} ${record.type} ${recordValue(record)} is deleted${zone ? ` from ${zone.name}` : ''}. This cannot be undone.`,
+        title: t('od.rec.delete-title', { type: record.type }),
+        message: t(zone ? 'od.rec.delete-from' : 'od.rec.delete-own', { record: `${record.name} ${record.type} ${recordValue(record)}`, zone: zone?.name }),
         onConfirm: async () => {
             await api('DELETE', zone ? `/zones/${zone.id}/records/${record.id}` : `/records/${record.id}`);
-            notice('ok', 'The record is deleted');
+            notice('ok', t('od.rec.deleted'));
             await done();
         },
     });
@@ -709,25 +710,25 @@ export async function records(pageEl) {
         fill(listEl, 
             table(
                 [
-                    { title: 'Name', cell: (record) => el('span', { class: 'mono', text: record.name }) },
-                    { title: 'Type', cell: (record) => badge(record.type) },
-                    { title: 'Value', class: 'value', cell: (record) => recordValue(record) },
-                    { title: 'TTL', class: 'num', cell: (record) => record.ttl ?? el('span', { class: 'muted', title: 'The default of the server', text: '3600*' }) },
-                    { title: 'State', cell: (record) => activeBadge(record.active) },
-                    { title: 'Changed', cell: (record) => formatDate(record.updatedAt) },
+                    { title: t('od.dash.name'), cell: (record) => el('span', { class: 'mono', text: record.name }) },
+                    { title: t('od.rec.type'), cell: (record) => badge(record.type) },
+                    { title: t('od.rec.value'), class: 'value', cell: (record) => recordValue(record) },
+                    { title: 'TTL', class: 'num', cell: (record) => record.ttl ?? el('span', { class: 'muted', title: t('od.rec.server-ttl'), text: '3600*' }) },
+                    { title: t('od.dash.state'), cell: (record) => activeBadge(record.active) },
+                    { title: t('od.zone.changed'), cell: (record) => formatDate(record.updatedAt) },
                     ...(write
                         ? [{
                             title: '',
                             class: 'actions',
                             cell: (record) => [
-                                button('Edit', () => recordDialog(null, record, load), 'small'),
-                                button('Delete', () => deleteRecord(null, record, load), 'small danger'),
+                                button(t('od.zone.edit'), () => recordDialog(null, record, load), 'small'),
+                                button(t('od.ui.delete'), () => deleteRecord(null, record, load), 'small danger'),
                             ],
                         }]
                         : []),
                 ],
                 result.items,
-                state.q || state.type || state.active ? 'No record matches the filter.' : 'There are no standalone records yet.'
+                state.q || state.type || state.active ? t('od.rec.no-match') : t('od.rec.standalone-empty')
             ),
             pager(result, (page) => {
                 state.page = page;
@@ -742,19 +743,19 @@ export async function records(pageEl) {
     };
 
     append(pageEl, 
-        head('Records', write ? button('Add record', () => recordDialog(null, null, load), 'primary') : null),
+        head(t('od.rec.title'), write ? button(t('od.rec.add'), () => recordDialog(null, null, load), 'primary') : null),
         el('p', {
             class: 'muted',
-            text: 'Standalone records: single names the server answers itself, without a zone around them. The other record types of such a name are not forwarded. A name inside one of the zones is answered by its zone: add its records there.',
+            text: t('od.rec.about'),
         }),
         el(
             'div',
             { class: 'toolbar' },
-            searchBox('Search names and values', (q) => {
+            searchBox(t('od.rec.search'), (q) => {
                 state.q = q;
                 reload();
             }),
-            filter('Type', options([['', 'All'], ...RECORD_TYPES.map((type) => [type, type])]), (type) => {
+            filter(t('od.rec.type'), options([['', t('od.ui.all')], ...RECORD_TYPES.map((type) => [type, type])]), (type) => {
                 state.type = type;
                 reload();
             }),
@@ -770,29 +771,29 @@ export async function records(pageEl) {
 
 ///--- Lookup
 
-const LOOKUP_ERRORS = {
-    ENOTFOUND: 'No such name',
-    ENODATA: 'The name has no records of this type',
-    ESERVFAIL: 'Server failure',
-    EDNSSEC_BOGUS: 'Refused by DNSSEC',
-    EREFUSED: 'Refused',
-    ETIMEOUT: 'No answer in time',
-    ENOTIMP: 'Not implemented',
-};
+const lookupErrors = () => ({
+    ENOTFOUND: t('od.dash.no-name'),
+    ENODATA: t('od.look.no-data'),
+    ESERVFAIL: t('od.look.servfail'),
+    EDNSSEC_BOGUS: t('od.look.dnssec'),
+    EREFUSED: t('od.dash.refused'),
+    ETIMEOUT: t('od.look.timeout'),
+    ENOTIMP: t('od.look.notimp'),
+});
 
 export function lookup(pageEl) {
     const nameEl = attr(control({ inputType: 'text', id: 'lookup_name', class: 'input' }), {
         placeholder: 'www.example.com', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'none', required: true,
     });
     const typeEl = select(LOOKUP_TYPES.map((type) => ({ value: type, text: type })), 'A', { id: 'lookup_type' });
-    const submitEl = control({ inputType: 'submit', value: 'Look up', class: 'button primary' });
+    const submitEl = control({ inputType: 'submit', value: t('od.look.submit'), class: 'button primary' });
     const resultEl = el('div', { class: 'result', 'aria-live': 'polite' });
 
     const formEl = on(el(
         'form',
         { class: 'toolbar' },
-        el('label', { for: 'lookup_name', class: 'grow' }, 'Name', nameEl),
-        el('label', { for: 'lookup_type' }, 'Type', typeEl),
+        el('label', { for: 'lookup_name', class: 'grow' }, t('od.dash.name'), nameEl),
+        el('label', { for: 'lookup_type' }, t('od.rec.type'), typeEl),
         submitEl
     ), 'submit', async (event) => {
         event.preventDefault();
@@ -800,17 +801,17 @@ export function lookup(pageEl) {
         try {
             const r = await api('GET', '/service/lookup', { query: { name: nameEl.value.trim(), type: typeEl.value } });
             const outcome = r.error
-                ? badge(LOOKUP_ERRORS[r.error] || r.error, r.error === 'ENOTFOUND' || r.error === 'ENODATA' ? 'warn' : 'danger')
-                : badge(`${r.answers.length} record(s)`, 'ok');
+                ? badge(lookupErrors()[r.error] || r.error, r.error === 'ENOTFOUND' || r.error === 'ENODATA' ? 'warn' : 'danger')
+                : badge(t('od.look.count', { count: r.answers.length }), 'ok');
             fill(resultEl, 
                 card(`${r.type} ${r.name}`, [
-                    ['Answered from', {
-                        zone: `the zone ${r.zone}`, records: 'the standalone records',
-                        blocklist: 'the block lists: the name is blocked', blockrule: 'a block rule: the name is blocked',
-                    }[r.source] || 'the upstream DNS servers'],
-                    ['Result', outcome],
-                    ...(r.dnssec ? [['DNSSEC', { secure: badge('Signed and valid', 'ok'), insecure: badge('Not signed'), bogus: badge('Refused: the signatures are not valid', 'danger') }[r.dnssec]]] : []),
-                    ['Time', `${r.ms} ms`],
+                    [t('od.look.from'), {
+                        zone: t('od.look.zone', { zone: r.zone }), records: t('od.look.records'),
+                        blocklist: t('od.look.blocklist'), blockrule: t('od.look.blockrule'),
+                    }[r.source] || t('od.look.upstream')],
+                    [t('od.look.result'), outcome],
+                    ...(r.dnssec ? [['DNSSEC', { secure: badge(t('od.look.valid'), 'ok'), insecure: badge(t('od.zone.not-signed')), bogus: badge(t('od.look.bogus'), 'danger') }[r.dnssec]]] : []),
+                    [t('od.look.time'), `${r.ms} ms`],
                 ]).append(r.answers.length ? el('ul', { class: 'mono' }, r.answers.map((answer) => el('li', { text: answer }))) : null)
             );
         } catch (err) {
@@ -821,10 +822,10 @@ export function lookup(pageEl) {
     });
 
     append(pageEl, 
-        head('Lookup'),
+        head(t('od.look.title')),
         el('p', {
             class: 'muted',
-            text: 'Asks the DNS server of this manager, the way any of its clients does. The names of the own zones and the standalone records are answered from them; all others by the upstream DNS servers.',
+            text: t('od.look.about'),
         }),
         formEl,
         resultEl
@@ -850,39 +851,39 @@ export async function users(pageEl) {
             table(
                 [
                     {
-                        title: 'Username',
-                        cell: (user) => [user.username, user.id === session.user.id ? el('span', { class: 'muted', text: ' (you)' }) : null],
+                        title: t('od.user.username'),
+                        cell: (user) => [user.username, user.id === session.user.id ? el('span', { class: 'muted', text: t('od.user.you') }) : null],
                     },
-                    { title: 'Name', cell: (user) => user.displayName || '–' },
-                    { title: 'E-mail', cell: (user) => user.email },
+                    { title: t('od.dash.name'), cell: (user) => user.displayName || '–' },
+                    { title: t('od.user.email'), cell: (user) => user.email },
                     {
-                        title: 'Role',
+                        title: t('od.user.role'),
                         cell: (user) => [
                             badge(user.role, user.role === 'admin' ? 'ok' : ''),
                             // an admin change cut short (AES-21): acts as a reader until saved again
-                            user.adminPending ? attr(badge('admin change not finished', 'warn'), { title: 'Acts as a reader. Edit and save the user to finish it: as admin, or with another role.' }) : null,
+                            user.adminPending ? attr(badge(t('od.user.pending'), 'warn'), { title: t('od.user.pending-about') }) : null,
                         ],
                     },
-                    { title: 'Zones', cell: (user) => zoneAccessText(user) },
-                    { title: 'State', cell: (user) => [activeBadge(user.active), user.twoFactor ? [' ', badge('2FA', 'ok')] : null] },
-                    { title: 'Last sign-in', cell: (user) => formatDate(user.lastLoginAt) },
+                    { title: t('od.zone.title'), cell: (user) => zoneAccessText(user) },
+                    { title: t('od.dash.state'), cell: (user) => [activeBadge(user.active), user.twoFactor ? [' ', badge('2FA', 'ok')] : null] },
+                    { title: t('od.user.last-signin'), cell: (user) => formatDate(user.lastLoginAt) },
                     {
                         title: '',
                         class: 'actions',
                         cell: (user) =>
                             user.id === session.user.id
-                                ? [button('Edit', () => userDialog(user, load), 'small'), link('#/account', 'Account')]
+                                ? [button(t('od.zone.edit'), () => userDialog(user, load), 'small'), link('#/account', t('od.user.account'))]
                                 : [
-                                    button('Edit', () => userDialog(user, load), 'small'),
-                                    button('Password', () => passwordDialog(user), 'small'),
-                                    button('Tokens', () => userTokensDialog(user).catch(showError), 'small'),
-                                    user.twoFactor ? button('Reset 2FA', () => resetTwoFactorDialog(user, load).catch(showError), 'small') : null,
-                                    button('Delete', () => deleteUser(user, load), 'small danger'),
+                                    button(t('od.zone.edit'), () => userDialog(user, load), 'small'),
+                                    button(t('od.user.password'), () => passwordDialog(user), 'small'),
+                                    button(t('od.user.tokens'), () => userTokensDialog(user).catch(showError), 'small'),
+                                    user.twoFactor ? button(t('od.user.reset-2fa'), () => resetTwoFactorDialog(user, load).catch(showError), 'small') : null,
+                                    button(t('od.ui.delete'), () => deleteUser(user, load), 'small danger'),
                                 ],
                     },
                 ],
                 result.items,
-                'No user matches the filter.'
+                t('od.user.no-match')
             ),
             pager(result, (page) => {
                 state.page = page;
@@ -897,15 +898,15 @@ export async function users(pageEl) {
     };
 
     append(pageEl, 
-        head('Users', button('Add user', () => userDialog(null, load), 'primary')),
+        head(t('od.user.title'), button(t('od.user.add'), () => userDialog(null, load), 'primary')),
         el(
             'div',
             { class: 'toolbar' },
-            searchBox('Search users', (q) => {
+            searchBox(t('od.user.search'), (q) => {
                 state.q = q;
                 reload();
             }),
-            filter('Role', options([['', 'All'], ...ROLE_OPTIONS]), (role) => {
+            filter(t('od.user.role'), options([['', t('od.ui.all')], ...roleOptions()]), (role) => {
                 state.role = role;
                 reload();
             }),
@@ -917,21 +918,21 @@ export async function users(pageEl) {
         listEl,
         el('p', {
             class: 'muted',
-            text: `Admins manage the users and the service, and may do everything. The others see the zones they are given, under Zones: in every zone, or in single zones; a new user sees none. Changing needs one of the roles ${(session.info?.dnsWriteRoles || ['admin', 'editor']).join(', ')} besides "edit". The standalone records and the blocking need access to every zone. The query log and the clients may be read by: ${(session.info?.monitoringRoles || ['admin']).join(', ')}.`,
+            text: t('od.user.access-help', { write: (session.info?.dnsWriteRoles || ['admin', 'editor']).join(', '), monitor: (session.info?.monitoringRoles || ['admin']).join(', ') }),
         })
     );
     await load();
 }
 
-const PASSWORD_HINT = '8 to 128 characters.';
-const ROLE_OPTIONS = [['reader', 'Reader'], ['editor', 'Editor'], ['admin', 'Admin']];
-const ZONE_RIGHTS = [['none', 'None'], ['read', 'Read'], ['edit', 'Edit']];
+const passwordHint = () => t('od.reset.hint');
+const roleOptions = () => [['reader', t('od.user.reader')], ['editor', t('od.user.editor')], ['admin', t('od.user.admin')]];
+const zoneRights = () => [['none', t('od.user.none-right')], ['read', t('od.user.read')], ['edit', t('od.zone.edit')]];
 
 function zoneAccessText(user) {
-    if (user.role === 'admin') return 'all (admin)';
-    const all = { read: 'all: read', edit: 'all: edit' }[user.allZones];
-    const single = user.zones?.length ? `${user.zones.length} zone${user.zones.length === 1 ? '' : 's'}` : '';
-    return [all, single].filter(Boolean).join(', ') || 'none';
+    if (user.role === 'admin') return t('od.user.all-admin');
+    const all = { read: t('od.user.all-read'), edit: t('od.user.all-edit') }[user.allZones];
+    const single = user.zones?.length ? t('od.user.zones', { count: user.zones.length }) : '';
+    return [all, single].filter(Boolean).join(', ') || t('od.user.none');
 }
 
 async function userDialog(user, done) {
@@ -940,31 +941,31 @@ async function userDialog(user, done) {
     const granted = new Map((user?.zones || []).map((grant) => [String(grant.zone), grant.rights]));
     const own = user?.id === session.user.id;
     formDialog({
-        title: user ? `Edit user ${user.username}` : 'Add user',
+        title: user ? t('od.user.edit-title', { name: user.username }) : t('od.user.add'),
         fields: [
             {
-                name: 'username', label: 'Username', value: user?.username, required: true, maxlength: 32,
-                hint: '3 to 32 characters: letters, digits, ".", "_" and "-".',
+                name: 'username', label: t('od.user.username'), value: user?.username, required: true, maxlength: 32,
+                hint: t('od.user.name-hint'),
             },
-            { name: 'email', label: 'E-mail', type: 'email', value: user?.email, required: true },
-            { name: 'displayName', label: 'Display name', value: user?.displayName, blank: 'empty', maxlength: 100 },
-            ...(user ? [] : [{ name: 'password', label: 'Password', type: 'password', required: true, hint: PASSWORD_HINT, autocomplete: 'new-password' }]),
+            { name: 'email', label: t('od.user.email'), type: 'email', value: user?.email, required: true },
+            { name: 'displayName', label: t('od.user.display'), value: user?.displayName, blank: t('od.set.empty'), maxlength: 100 },
+            ...(user ? [] : [{ name: 'password', label: t('od.user.password'), type: 'password', required: true, hint: passwordHint(), autocomplete: 'new-password' }]),
             {
-                name: 'role', label: 'Role', type: 'select', options: options(ROLE_OPTIONS), value: user?.role || 'reader',
+                name: 'role', label: t('od.user.role'), type: 'select', options: options(roleOptions()), value: user?.role || 'reader',
                 // nobody changes their own role (the server refuses it)
                 disabled: own,
-                hint: own ? 'Your own role can only be changed by another admin.' : 'Admin: everything. Editor: may change the zones it is given. Reader: may read them.',
+                hint: own ? t('od.user.own-role') : t('od.user.role-hint'),
             },
             {
-                name: 'allZones', label: 'Every zone', type: 'select', options: options(ZONE_RIGHTS), value: user?.allZones || 'none',
+                name: 'allZones', label: t('od.user.every-zone'), type: 'select', options: options(zoneRights()), value: user?.allZones || 'none',
                 show: (raw) => (raw.role ?? user?.role) !== 'admin',
-                hint: 'What the user may do in every zone. Also needed for the standalone records and the blocking.',
+                hint: t('od.user.every-hint'),
             },
             ...zones.map((zone) => ({
-                name: `grant_${zone.id}`, label: `Zone ${zone.name}`, type: 'select', options: options(ZONE_RIGHTS), value: granted.get(zone.id) || 'none', send: false,
+                name: `grant_${zone.id}`, label: t('od.user.zone-label', { name: zone.name }), type: 'select', options: options(zoneRights()), value: granted.get(zone.id) || 'none', send: false,
                 show: (raw) => (raw.role ?? user?.role) !== 'admin' && raw.allZones !== 'edit',
             })),
-            { name: 'active', label: 'Active: may sign in', type: 'checkbox', value: user ? user.active : true },
+            { name: 'active', label: t('od.user.active'), type: 'checkbox', value: user ? user.active : true },
         ],
         onSubmit: async (values, raw) => {
             if (values.role !== 'admin' && (raw.role ?? user?.role) !== 'admin') {
@@ -974,7 +975,7 @@ async function userDialog(user, done) {
             }
             if (user) {
                 const saved = await api('PATCH', `/users/${user.id}`, { body: values });
-                notice('ok', `User ${saved.username} is saved`);
+                notice('ok', t('od.user.saved', { name: saved.username }));
                 if (saved.id === session.user.id) {
                     session.user = saved;
                     events.userChanged();
@@ -985,7 +986,7 @@ async function userDialog(user, done) {
                 }
             } else {
                 const created = await api('POST', '/users', { body: values });
-                notice('ok', `User ${created.username} is created`);
+                notice('ok', t('od.user.created', { name: created.username }));
             }
             await done();
         },
@@ -994,28 +995,28 @@ async function userDialog(user, done) {
 
 function passwordDialog(user) {
     formDialog({
-        title: `New password for ${user.username}`,
-        intro: 'The user is signed out everywhere, and signs in with the new password.',
+        title: t('od.user.new-password', { name: user.username }),
+        intro: t('od.user.pw-intro'),
         fields: [
-            { name: 'newPassword', label: 'New password', type: 'password', required: true, hint: PASSWORD_HINT, autocomplete: 'new-password' },
-            { name: 'confirm', label: 'New password again', type: 'password', required: true, send: false, autocomplete: 'new-password' },
+            { name: 'newPassword', label: t('od.reset.new'), type: 'password', required: true, hint: passwordHint(), autocomplete: 'new-password' },
+            { name: 'confirm', label: t('od.reset.again'), type: 'password', required: true, send: false, autocomplete: 'new-password' },
         ],
-        submitLabel: 'Set password',
+        submitLabel: t('od.user.set-password'),
         onSubmit: async (values, raw) => {
-            if (raw.newPassword !== raw.confirm) throw fieldError('confirm', 'The two passwords differ');
+            if (raw.newPassword !== raw.confirm) throw fieldError('confirm', t('od.user.pw-differ'));
             await api('PUT', `/users/${user.id}/password`, { body: values });
-            notice('ok', `The password of ${user.username} is changed`);
+            notice('ok', t('od.user.password-changed', { name: user.username }));
         },
     });
 }
 
 function deleteUser(user, done) {
     confirmDialog({
-        title: `Delete user ${user.username}?`,
-        message: 'The user can no longer sign in. This cannot be undone.',
+        title: t('od.user.delete-title', { name: user.username }),
+        message: t('od.user.delete-about'),
         onConfirm: async () => {
             await api('DELETE', `/users/${user.id}`);
-            notice('ok', `User ${user.username} is deleted`);
+            notice('ok', t('od.user.deleted', { name: user.username }));
             await done();
         },
     });
@@ -1030,7 +1031,7 @@ const today = () => {
 };
 
 export async function logs(pageEl) {
-    const targetEl = select(options([['log', 'General'], ['error', 'Errors'], ['security', 'Security']]), 'log', { id: 'log_target' });
+    const targetEl = select(options([['log', t('od.log.general')], ['error', t('od.log.errors')], ['security', t('od.log.security')]]), 'log', { id: 'log_target' });
     const dateEl = control({ inputType: 'date', id: 'log_date', class: 'input', value: today(), max: today() });
     const linesEl = select(options([['100', '100'], ['200', '200'], ['500', '500'], ['1000', '1000']]), '200', { id: 'log_lines' });
     const outputEl = el('div');
@@ -1039,12 +1040,12 @@ export async function logs(pageEl) {
         const result = await api('GET', '/service/logs', { query: { target: targetEl.value, date: dateEl.value, lines: linesEl.value } });
         outputEl.replaceChildren();
         if (!result.lines.length) {
-            append(outputEl, el('p', { class: 'empty', text: 'There are no entries for this day.' }));
+            append(outputEl, el('p', { class: t('od.set.empty'), text: t('od.log.empty') }));
             return;
         }
         const logEl = el('pre', { class: 'log', tabindex: 0, text: result.lines.join('\n') });
         append(outputEl, 
-            result.truncated ? el('p', { class: 'muted', text: `The last ${result.lines.length} entries; the newest is at the bottom.` }) : null,
+            result.truncated ? el('p', { class: 'muted', text: t('od.log.last', { count: result.lines.length }) }) : null,
             logEl
         );
         logEl.scrollTop = logEl.scrollHeight;
@@ -1056,13 +1057,13 @@ export async function logs(pageEl) {
     on(linesEl, 'change', reload);
 
     append(pageEl, 
-        head('Logs', button('Refresh', load)),
+        head(t('od.log.title'), button(t('od.dash.refresh'), load)),
         el(
             'div',
             { class: 'toolbar' },
-            el('label', { for: 'log_target' }, 'Log', targetEl),
-            el('label', { for: 'log_date' }, 'Day', dateEl),
-            el('label', { for: 'log_lines' }, 'Entries', linesEl)
+            el('label', { for: 'log_target' }, t('od.log.log'), targetEl),
+            el('label', { for: 'log_date' }, t('od.log.day'), dateEl),
+            el('label', { for: 'log_lines' }, t('od.log.entries'), linesEl)
         ),
         outputEl
     );
@@ -1078,21 +1079,21 @@ function appearanceCard() {
     const themes = generateField({
         name: 'theme',
         type: 'radio',
-        label: 'Theme',
+        label: t('od.shell.theme'),
         value: now.theme,
-        options: THEMES.map((theme) => ({ value: theme.id, text: `${theme.name}: ${theme.description}` })),
+        options: THEMES.map((theme) => ({ value: theme.id, text: `${t(`od.theme.${theme.id}`)}: ${t(`od.theme.${theme.id}-about`)}` })),
         onChange: (value) => setTheme(value),
     });
     const modes = generateField({
         name: 'mode',
         type: 'radio',
-        label: 'Mode',
+        label: t('od.shell.mode'),
         value: now.mode,
-        options: MODES.map((mode) => ({ value: mode.id, text: mode.name })),
-        help: 'Light and dark are both made for every theme.',
+        options: MODES.map((mode) => ({ value: mode.id, text: t(`od.mode.${mode.id}`) })),
+        help: t('od.acct.mode-help'),
         onChange: (value) => setMode(value),
     });
-    const cardEl = el('section', { class: 'card' }, el('h3', { text: 'Appearance' }), el('div', { class: 'athena-form form' }, themes.element, modes.element));
+    const cardEl = el('section', { class: 'card' }, el('h3', { text: t('od.acct.appearance') }), el('div', { class: 'athena-form form' }, themes.element, modes.element));
     // Chosen in the menu of the header: show it here as well
     onAppearanceChange(({ theme, mode }) => {
         if (!cardEl.isConnected) return;
@@ -1106,7 +1107,7 @@ function appearanceCard() {
 export async function account(pageEl) {
     // a limited session (an admin who must set up two-factor sign-in, AES-19): only that, until it is done
     if (mustSetUpTwoFactor()) {
-        append(pageEl, head('Account'), twoFactorSection({ onSessionChange: () => events.setupDone().then(() => events.userChanged()).catch(showError) }));
+        append(pageEl, head(t('od.user.account')), twoFactorSection({ onSessionChange: () => events.setupDone().then(() => events.userChanged()).catch(showError) }));
         return;
     }
     const profileEl = el('section', { class: 'card' });
@@ -1118,29 +1119,29 @@ export async function account(pageEl) {
         events.userChanged();
 
         fill(factsEl, 
-            card('Your account', [
-                ['Role', badge(me.role, me.role === 'admin' ? 'ok' : '')],
-                ['Last sign-in', formatDate(me.lastLoginAt)],
-                ['Member since', formatDate(me.createdAt)],
-                ['Last change', formatDate(me.updatedAt)],
+            card(t('od.acct.yours'), [
+                [t('od.user.role'), badge(me.role, me.role === 'admin' ? 'ok' : '')],
+                [t('od.user.last-signin'), formatDate(me.lastLoginAt)],
+                [t('od.acct.member'), formatDate(me.createdAt)],
+                [t('od.dash.last-change'), formatDate(me.updatedAt)],
             ])
         );
         fill(profileEl, 
-            el('h3', { text: 'Profile' }),
+            el('h3', { text: t('od.acct.profile') }),
             inlineForm({
                 fields: [
                     // The API lets only admins change a username, also their own
                     {
-                        name: 'username', label: 'Username', value: me.username, required: true, maxlength: 32, disabled: !isAdmin(),
-                        hint: isAdmin() ? '3 to 32 characters: letters, digits, ".", "_" and "-". You sign in with it.' : 'Your username can be changed by an admin.',
+                        name: 'username', label: t('od.user.username'), value: me.username, required: true, maxlength: 32, disabled: !isAdmin(),
+                        hint: isAdmin() ? t('od.acct.name-hint') : t('od.acct.name-admin'),
                     },
-                    { name: 'displayName', label: 'Display name', value: me.displayName, blank: 'empty', maxlength: 100, hint: 'Shown at the top of the page.' },
-                    { name: 'email', label: 'E-mail', type: 'email', value: me.email, required: true, hint: 'You can sign in with it as well.' },
+                    { name: 'displayName', label: t('od.user.display'), value: me.displayName, blank: t('od.set.empty'), maxlength: 100, hint: t('od.acct.display-hint') },
+                    { name: 'email', label: t('od.user.email'), type: 'email', value: me.email, required: true, hint: t('od.acct.email-hint') },
                 ],
-                submitLabel: 'Save profile',
+                submitLabel: t('od.acct.save'),
                 onSubmit: async (values) => {
                     await api('PATCH', `/users/${me.id}`, { body: values });
-                    notice('ok', 'Your profile is saved');
+                    notice('ok', t('od.acct.saved'));
                     await load();
                 },
             })
@@ -1150,47 +1151,47 @@ export async function account(pageEl) {
     const passwordEl = el(
         'section',
         { class: 'card' },
-        el('h3', { text: 'Password' }),
+        el('h3', { text: t('od.user.password') }),
         inlineForm({
-            intro: 'You are signed out everywhere, also here, and sign in again with the new password.',
+            intro: t('od.acct.pw-intro'),
             fields: [
-                { name: 'currentPassword', label: 'Current password', type: 'password', required: true, autocomplete: 'current-password' },
-                { name: 'newPassword', label: 'New password', type: 'password', required: true, hint: PASSWORD_HINT, autocomplete: 'new-password' },
-                { name: 'confirm', label: 'New password again', type: 'password', required: true, send: false, autocomplete: 'new-password' },
+                { name: 'currentPassword', label: t('od.acct.current'), type: 'password', required: true, autocomplete: 'current-password' },
+                { name: 'newPassword', label: t('od.reset.new'), type: 'password', required: true, hint: passwordHint(), autocomplete: 'new-password' },
+                { name: 'confirm', label: t('od.reset.again'), type: 'password', required: true, send: false, autocomplete: 'new-password' },
             ],
-            submitLabel: 'Change password',
+            submitLabel: t('od.acct.change'),
             clear: true,
             onSubmit: async (values, raw) => {
-                if (raw.newPassword !== raw.confirm) throw fieldError('confirm', 'The two passwords differ');
+                if (raw.newPassword !== raw.confirm) throw fieldError('confirm', t('od.user.pw-differ'));
                 try {
                     await api('PUT', `/users/${session.user.id}/password`, { body: values });
                 } catch (err) {
                     // The API names the field in its message, not in the details
-                    if (err.status === 400 && /currentPassword/.test(err.message)) throw fieldError('currentPassword', 'The current password is wrong');
+                    if (err.status === 400 && /currentPassword/.test(err.message)) throw fieldError('currentPassword', t('od.acct.current-wrong'));
                     throw err;
                 }
-                setTimeout(() => events.signedOut('Your password is changed. Sign in with the new one.'));
+                setTimeout(() => events.signedOut(t('od.acct.changed')));
             },
         })
     );
 
-    const tokensEl = tokensSection({ onSignOutEverywhere: () => setTimeout(() => events.signedOut('You are signed out everywhere, and your API tokens are revoked.')) });
+    const tokensEl = tokensSection({ onSignOutEverywhere: () => setTimeout(() => events.signedOut(t('od.acct.revoked'))) });
     const twoFactorEl = twoFactorSection();
-    append(pageEl, head('Account'), el('div', { class: 'cards wide' }, profileEl, passwordEl, appearanceCard()), twoFactorEl, tokensEl, factsEl);
+    append(pageEl, head(t('od.user.account')), el('div', { class: 'cards wide' }, profileEl, passwordEl, appearanceCard()), twoFactorEl, tokensEl, factsEl);
     await load();
 }
 
 ///--- Settings
 
-const SOURCES = { environment: 'Environment', saved: 'Saved here', default: 'Default' };
+const sources = () => ({ environment: t('od.dash.environment'), saved: t('od.set.saved-here'), default: t('od.set.default-source') });
 
 function settingText(setting, value) {
-    if (setting.secret) return el('span', { class: 'muted', text: setting.isSet ? 'set, not shown' : 'not set' });
-    if (value === undefined) return el('span', { class: 'muted', text: 'not shown' });
-    if (setting.type === 'bool') return value ? 'Yes' : 'No';
+    if (setting.secret) return el('span', { class: 'muted', text: setting.isSet ? t('od.set.secret-set') : t('od.set.secret-not') });
+    if (value === undefined) return el('span', { class: 'muted', text: t('od.set.not-shown') });
+    if (setting.type === 'bool') return value ? t('od.set.yes') : t('od.set.no');
     if (setting.options) return setting.options.find((option) => option.value === value)?.text ?? String(value);
     if (setting.type === 'list') return value.length ? value.join(', ') : el('span', { class: 'muted', text: 'none' });
-    return value === '' ? el('span', { class: 'muted', text: 'empty' }) : String(value);
+    return value === '' ? el('span', { class: 'muted', text: t('od.set.empty') }) : String(value);
 }
 
 const settingDefault = (setting) => setting.options?.find((option) => option.value === setting.fallback)?.text ?? setting.fallback;
@@ -1199,12 +1200,12 @@ const settingDefault = (setting) => setting.options?.find((option) => option.val
 // server answers again (GET /health), then shows the settings again
 function restartNow(show) {
     confirmDialog({
-        title: 'Restart the server now?',
-        message: 'The settings that wait for a restart take effect. For a few seconds the DNS server does not answer and this page can not reach the server.',
-        confirmLabel: 'Restart now',
+        title: t('od.set.restart-title'),
+        message: t('od.set.restart-about'),
+        confirmLabel: t('od.set.restart'),
         onConfirm: async () => {
             await api('POST', '/service/restart');
-            notice('info', 'The server is restarting …');
+            notice('info', t('od.set.restarting'));
             waitForRestart(show).catch(showError); // the dialog closes now
         },
     });
@@ -1223,21 +1224,19 @@ async function waitForRestart(show) {
     for (let i = 0; i < 15 && (await up()); i++) await wait(1000);
     for (let i = 0; i < 120; i++) {
         if (await up()) {
-            notice('ok', 'The server is running again with the saved settings');
+            notice('ok', t('od.set.running-again'));
             show(await api('GET', '/service/config'));
             return;
         }
         await wait(1000);
     }
-    notice('error', 'The server does not answer after 2 minutes: look at the service on the machine');
+    notice('error', t('od.set.no-answer'));
 }
 
 // The connections of DNS over TCP now, and what the limits did since the start (AES-30)
 function tcpLimitsText(tcp) {
     const closed = tcp.idleClosed + tcp.messageTimeouts + tcp.lifetimeClosed + tcp.queryLimitClosed + tcp.bufferClosed;
-    return `${tcp.open} open; ${tcp.refused} refused over a limit; ${closed} closed by a limit ` +
-        `(${tcp.idleClosed} idle, ${tcp.messageTimeouts} too slow to send a question, ${tcp.lifetimeClosed} at the end of their life, ` +
-        `${tcp.queryLimitClosed} after the most questions, ${tcp.bufferClosed} not reading their answers)`;
+    return t('od.set.tcp', { open: tcp.open, refused: tcp.refused, closed, idle: tcp.idleClosed, slow: tcp.messageTimeouts, life: tcp.lifetimeClosed, most: tcp.queryLimitClosed, buffer: tcp.bufferClosed });
 }
 
 // The server configuration, for the admins
@@ -1251,10 +1250,10 @@ export async function settings(pageEl) {
         if (result.restartNeeded) {
             append(noticeEl, 
                 banner('warn', result.restart?.available
-                    ? 'Some of the saved settings wait for a restart: the server still runs with the values it was started with.'
-                    : 'Some of the saved settings wait for a restart: the server still runs with the values it was started with. Restart the service to apply them.'),
+                    ? t('od.set.wait')
+                    : t('od.set.wait-manual')),
                 // only where a service manager starts the server again (AES-61)
-                result.restart?.available ? el('div', { class: 'actions' }, button('Restart now', () => restartNow(show), 'primary')) : null
+                result.restart?.available ? el('div', { class: 'actions' }, button(t('od.set.restart'), () => restartNow(show), 'primary')) : null
             );
         }
 
@@ -1267,37 +1266,37 @@ export async function settings(pageEl) {
                     'div',
                     { class: 'toolbar page-head' },
                     el('span', { class: 'spacer' }),
-                    group.title === 'E-mail' ? button('Send a test e-mail', () => testMailDialog(), 'small') : null,
-                    editable.length ? button('Edit', () => settingsDialog(group, show), 'small') : null
+                    group.title === `E-mail` ? button(t('od.set.test'), () => testMailDialog(), 'small') : null,
+                    editable.length ? button(t('od.zone.edit'), () => settingsDialog(group, show), 'small') : null
                 ),
                 table(
                     [
-                        { title: 'Setting', cell: (setting) => setting.label },
+                        { title: t('od.set.setting'), cell: (setting) => setting.label },
                         {
-                            title: 'Value',
+                            title: t('od.rec.value'),
                             class: 'value',
                             cell: (setting) => [
                                 settingText(setting, setting.value),
                                 'pending' in setting
-                                    ? el('div', {}, badge('After restart', 'warn'), ' ', settingText(setting, setting.pending))
+                                    ? el('div', {}, badge(t('od.set.after-badge'), 'warn'), ' ', settingText(setting, setting.pending))
                                     : null,
                             ],
                         },
                         {
-                            title: 'From',
-                            cell: (setting) => badge(SOURCES[setting.source], setting.source === 'default' ? '' : 'ok'),
+                            title: t('od.set.from'),
+                            cell: (setting) => badge(sources()[setting.source], setting.source === 'default' ? '' : 'ok'),
                         },
                         {
-                            title: 'Changes',
+                            title: t('od.set.changes'),
                             cell: (setting) => {
-                                if (setting.source === 'environment') return el('span', { class: 'muted', text: `fixed by ${setting.env}` });
-                                if (!setting.editable) return el('span', { class: 'muted', text: `only with ${setting.env}` });
-                                return setting.live ? 'at once' : 'after a restart';
+                                if (setting.source === 'environment') return el('span', { class: 'muted', text: t('od.set.fixed-by', { env: setting.env }) });
+                                if (!setting.editable) return el('span', { class: 'muted', text: t('od.set.only-with', { env: setting.env }) });
+                                return setting.live ? t('od.set.at-once') : t('od.set.after');
                             },
                         },
                     ],
                     group.settings,
-                    'Nothing to show.',
+                    null,
                     { stackAt: 720 }
                 )
             );
@@ -1313,10 +1312,10 @@ export async function settings(pageEl) {
     };
 
     append(pageEl, 
-        head('Settings', button('Refresh', async () => show(await api('GET', '/service/config')))),
+        head(t('od.zone.settings'), button(t('od.dash.refresh'), async () => show(await api('GET', '/service/config')))),
         el('p', {
             class: 'muted',
-            text: 'The configuration of the server. What is saved here is kept in its settings file, and comes after the environment variables: a setting that is fixed by its variable can not be changed here.',
+            text: t('od.set.about'),
         }),
         noticeEl,
         groupsEl
@@ -1327,13 +1326,13 @@ export async function settings(pageEl) {
 // A mail to an address, to see that the settings work
 function testMailDialog() {
     formDialog({
-        title: 'Send a test e-mail',
-        intro: 'Uses the saved settings of the e-mail group.',
-        submitLabel: 'Send',
-        fields: [{ name: 'to', label: 'To', type: 'email', required: true, value: session.user?.email, autocomplete: 'email' }],
+        title: t('od.set.test'),
+        intro: t('od.set.test-intro'),
+        submitLabel: t('od.set.send'),
+        fields: [{ name: 'to', label: t('od.set.to'), type: 'email', required: true, value: session.user?.email, autocomplete: 'email' }],
         onSubmit: async (values) => {
             await api('POST', '/service/mail/test', { body: values });
-            notice('ok', `A test e-mail is sent to ${values.to}`);
+            notice('ok', t('od.set.test-sent', { to: values.to }));
         },
     });
 }
@@ -1345,7 +1344,7 @@ function settingsDialog(group, done) {
     const shown = (setting) => (setting.secret ? '' : setting.type === 'list' ? current(setting).join(', ') : current(setting));
 
     formDialog({
-        title: `${group.title} settings`,
+        title: t('od.set.group-title', { group: group.title }),
         fields: editable.map((setting) => ({
             name: setting.key,
             label: setting.label,
@@ -1356,13 +1355,13 @@ function settingsDialog(group, done) {
             max: setting.type === 'int' ? setting.max : undefined,
             maxlength: setting.type === 'string' ? setting.max : undefined,
             required: setting.type !== 'bool' && setting.type !== 'list' && !setting.secret && !setting.empty,
-            blank: 'empty',
+            blank: t('od.set.empty'),
             autocomplete: setting.secret ? 'new-password' : undefined,
             hint: [
                 setting.hint,
-                setting.secret ? 'Leave it empty to keep the current one.' : null,
-                setting.type === 'bool' || setting.secret ? null : `Default: ${setting.type === 'list' ? setting.fallback.join(', ') || 'none' : settingDefault(setting)}.`,
-                setting.live ? null : 'Takes effect after a restart.',
+                setting.secret ? t('od.set.keep') : null,
+                setting.type === 'bool' || setting.secret ? null : t('od.set.default', { value: setting.type === 'list' ? setting.fallback.join(', ') || t('od.user.none') : settingDefault(setting) }),
+                setting.live ? null : t('od.set.takes'),
             ].filter(Boolean).join(' '),
         })),
         onSubmit: async (values) => {
@@ -1380,7 +1379,7 @@ function settingsDialog(group, done) {
 
             const result = await api('PATCH', '/service/config', { body: changes });
             const waits = result.changed.some((key) => editable.find((setting) => setting.key === key && !setting.live));
-            notice('ok', waits ? 'The settings are saved. Restart the service to apply them.' : 'The settings are saved and applied');
+            notice('ok', waits ? t('od.set.saved-restart') : t('od.set.saved-applied'));
             // The name of the server and the roles are also what the page itself shows
             session.info = await api('GET', '/service/info', { quiet: true }).catch(() => session.info);
             events.userChanged();
