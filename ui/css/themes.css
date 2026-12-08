@@ -10,9 +10,11 @@
    --accent     what is primary: buttons, the selected tab, the avatar
    --focus      the outline of the element that has the keyboard focus
    --series-*   the lines of the graphs, in their fixed order
-   --bridge-*   the blocks of the frame of the Bridge theme and the text on them; its shapes are in bridge.css */
+   --bridge-*   the blocks of the frame of the Bridge theme and the text on them; its shapes are in bridge.css.
+   The shapes of the Norse theme are in norse.css */
 
 @import url("bridge.css");
+@import url("norse.css");
 
 /* ---------------------------------------------------------------- Default */
 
@@ -246,4 +248,66 @@
     --bridge-c: #9999ff;
     --bridge-d: #ffcc99;
     --bridge-ink: #000;
+}
+
+/* ------------------------------------------------------------------ Norse */
+
+:root[data-theme="norse"][data-mode="light"] {
+    color-scheme: light;
+    --bg: #efe6d3;
+    --surface: #fbf6ea;
+    --surface-2: #e7dcc4;
+    --text: #231c14;
+    --muted: #584a38;
+    --border: #8d7650;
+    --accent: #7c241b;
+    --accent-text: #fff8ea;
+    --link: #1c4a60;
+    --focus: #1c4a60;
+    --header-bg: #2b2118;
+    --header-text: #f3e9d2;
+    --header-accent: #d9ac4f;
+    --danger: #9c1f16;
+    --ok: #2c5829;
+    --warn: #704600;
+    --ok-bg: #e0e9cc;
+    --warn-bg: #f6e5b4;
+    --danger-bg: #f5d9ce;
+    --shadow: 0 1px 3px rgb(43 33 24 / 18%);
+    --series-1: #9c3327;
+    --series-2: #1f6385;
+    --series-3: #8a6200;
+    --series-4: #3d6b35;
+    --chart-grid: #e4d8bd;
+    --chart-axis: #b9a67f;
+}
+
+:root[data-theme="norse"][data-mode="dark"] {
+    color-scheme: dark;
+    --bg: #0f1418;
+    --surface: #171e24;
+    --surface-2: #202a31;
+    --text: #e9e1cf;
+    --muted: #aca696;
+    --border: #756c52;
+    --accent: #d9ac4f;
+    --accent-text: #1a1308;
+    --link: #8fc7d6;
+    --focus: #8fd6c0;
+    --header-bg: #0a0d10;
+    --header-text: #e9e1cf;
+    --header-accent: #d9ac4f;
+    --danger: #f29585;
+    --ok: #9ccd8c;
+    --warn: #e8c46a;
+    --ok-bg: #1b2f1f;
+    --warn-bg: #362c10;
+    --danger-bg: #3d1e19;
+    --shadow: none;
+    --series-1: #d9ac4f;
+    --series-2: #6fb3cf;
+    --series-3: #e07a5f;
+    --series-4: #8fbf7a;
+    --chart-grid: #262f36;
+    --chart-axis: #47525b;
 }

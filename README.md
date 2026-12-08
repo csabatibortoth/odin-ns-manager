@@ -77,7 +77,7 @@ never updated one by one on a server.
 | Reporting to a Heimdall Monitoring System, as the plugin `heimdall` | Available |
 | Zone transfers (AXFR) to secondary servers | Planned |
 | User interface in the browser | Available |
-| Themes: Default, Aesir and Bridge, each in a light and a dark mode | Available |
+| Themes: Default, Aesir, Norse and Bridge, each in a light and a dark mode | Available |
 
 A query for a name of one of its own zones is answered by the server itself;
 every other query is forwarded to the upstream DNS servers. The zones, the users
@@ -881,6 +881,7 @@ page, choose the look of the interface: a theme, and a mode.
 | --- | --- |
 | **Default** | The look of the releases before 2.5.0: blue and grey |
 | **Aesir** | Navy `#000099`, orange `#FFA500` and grey `#71797E`, with white and black. Text is black on white, or white on black; navy is the header and the buttons in the light mode, and orange the buttons and links in the dark one, where navy would not show |
+| **Norse** | Old Norse: birch and ox blood, or fjord night and gold; a band of runes, carved double frames, and for every page the emblem of a god (Odin's raven, Thor's hammer, Heimdall's horn, ...). Its runes and emblems are the SVG files in `ui/img/norse`, drawn for Odin |
 | **Bridge** | Inspired by LCARS: swept frames, pill buttons and, from 1000 pixels, the menu in a rail at the side. Dark until a mode is chosen. Its short animations are off when the system asks for reduced motion |
 
 Every theme is made in a light and a dark mode. **Like the system** follows the
@@ -897,7 +898,7 @@ chosen.
 A theme is a block of colors in `ui/css/themes.css` for each mode, and an entry
 in `THEMES` of `ui/js/theme.js`; nothing in the stylesheet `ui/css/theme.css`
 has a color of its own. The shapes of the Bridge theme are in
-`ui/css/bridge.css`. The text and the background of the Aesir theme are
+`ui/css/bridge.css`, those of the Norse theme in `ui/css/norse.css`. The text and the background of the Aesir theme are
 checked against the contrast of WCAG AA (4.5 for text, 3 for lines and markers).
 
 | Page | Who | What it does |

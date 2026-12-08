@@ -1,0 +1,146 @@
+/* The Norse theme: carved frames, a band of runes and the old gods. Colors are in themes.css; every rule starts with the theme, so the
+   other themes are not touched. No fonts or pictures from elsewhere: the runes and emblems are the SVG files in ../img/norse (drawn for
+   Odin; the runes spell AESIR, ODIN, BRAGI, FREJA, NJORD in Elder Futhark). Symbols that extremist groups use are left out on purpose. */
+
+html[data-theme="norse"] {
+    --radius: 4px;
+    --athena-radius: 4px;
+    --athena-radius-control: 3px;
+    --norse-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, "TeX Gyre Pagella", Georgia, serif;
+}
+
+html[data-theme="norse"] :is(.page-head:not(.breadcrumbs ~ *) h2, h3, dialog.dialog h2),
+html[data-theme="norse"] #header_title_text {
+    font-family: var(--norse-serif);
+    font-variant-caps: small-caps;
+    letter-spacing: 0.04em;
+}
+
+/* (The title of a page below a breadcrumb is a name that was typed, such as a zone: it is shown as it is.) */
+
+/* The runes, carved into the beam under the header and above the footer */
+html[data-theme="norse"] .header-container {
+    padding-bottom: 20px;
+    background: url("../img/norse/runes.svg") left bottom / auto 18px repeat-x var(--header-bg);
+    border-bottom: 2px solid var(--header-accent);
+}
+
+html[data-theme="norse"] #footer {
+    border-top: 3px double var(--border);
+}
+
+/* A carved double line around what holds something */
+html[data-theme="norse"] :is(.card, .athena-card, dialog.dialog) {
+    border: 4px double var(--border);
+}
+
+html[data-theme="norse"] .page > .page-head:has(> h2) {
+    padding-bottom: 10px;
+    border-bottom: 3px double var(--border);
+}
+
+/* The emblem of the god of the page, and a line about it. Both are decoration: screen readers skip them */
+html[data-theme="norse"] .page > .page-head:has(> h2)::before {
+    content: "";
+    flex: none;
+    width: 44px;
+    height: 44px;
+    background: var(--accent);
+    -webkit-mask: var(--norse-emblem, url("../img/norse/tree.svg")) center / contain no-repeat;
+    mask: var(--norse-emblem, url("../img/norse/tree.svg")) center / contain no-repeat;
+}
+
+html[data-theme="norse"] .page-head h2 {
+    min-width: 0;
+}
+
+html[data-theme="norse"] .page-head h2::after {
+    display: block;
+    color: var(--muted);
+    font-family: var(--norse-serif);
+    font-size: 0.875rem;
+    font-style: italic;
+    font-variant-caps: normal;
+    font-weight: 400;
+    letter-spacing: normal;
+}
+
+/* Signed out: the world tree above the form */
+html[data-theme="norse"] #loginForm::before {
+    content: "";
+    display: block;
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 12px;
+    background: var(--accent);
+    -webkit-mask: url("../img/norse/tree.svg") center / contain no-repeat;
+    mask: url("../img/norse/tree.svg") center / contain no-repeat;
+}
+
+@media (max-width: 640px) {
+    html[data-theme="norse"] .page > .page-head:has(> h2)::before {
+        width: 32px;
+        height: 32px;
+    }
+
+    /* the title stays beside its emblem; the buttons go below */
+    html[data-theme="norse"] .page > .page-head > h2 {
+        flex: 1 1 calc(100% - 56px);
+    }
+}
+
+@media (forced-colors: active) {
+    html[data-theme="norse"] :is(.page > .page-head, #loginForm)::before {
+        background: CanvasText;
+    }
+}
+
+/* ---------------------------------------- The god of each page (app.js puts the page on <html>) */
+
+html[data-theme="norse"][data-page="dashboard"] { --norse-emblem: url("../img/norse/raven.svg"); }
+html[data-theme="norse"][data-page="dashboard"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Odin sends Huginn and Muninn over the world"; content: "Odin sends Huginn and Muninn over the world" / ""; }
+
+html[data-theme="norse"][data-page="zones"] { --norse-emblem: url("../img/norse/tree.svg"); }
+html[data-theme="norse"][data-page="zones"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Yggdrasil holds every realm in its branches"; content: "Yggdrasil holds every realm in its branches" / ""; }
+
+html[data-theme="norse"][data-page="records"] { --norse-emblem: url("../img/norse/harp.svg"); }
+html[data-theme="norse"][data-page="records"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Bragi keeps every name and verse"; content: "Bragi keeps every name and verse" / ""; }
+
+html[data-theme="norse"][data-page="blocking"] { --norse-emblem: url("../img/norse/hammer.svg"); }
+html[data-theme="norse"][data-page="blocking"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Thor wards the gates of Asgard"; content: "Thor wards the gates of Asgard" / ""; }
+
+html[data-theme="norse"][data-page="lookup"] { --norse-emblem: url("../img/norse/eye.svg"); }
+html[data-theme="norse"][data-page="lookup"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Odin gave an eye for what the well knows"; content: "Odin gave an eye for what the well knows" / ""; }
+
+html[data-theme="norse"][data-page="queries"] { --norse-emblem: url("../img/norse/horn.svg"); }
+html[data-theme="norse"][data-page="queries"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Heimdall hears the grass grow"; content: "Heimdall hears the grass grow" / ""; }
+
+html[data-theme="norse"][data-page="clients"] { --norse-emblem: url("../img/norse/horn.svg"); }
+html[data-theme="norse"][data-page="clients"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Heimdall knows who crosses the bridge"; content: "Heimdall knows who crosses the bridge" / ""; }
+
+html[data-theme="norse"][data-page="users"] { --norse-emblem: url("../img/norse/raven.svg"); }
+html[data-theme="norse"][data-page="users"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Those who sit in Odin’s hall"; content: "Those who sit in Odin’s hall" / ""; }
+
+html[data-theme="norse"][data-page="logs"] { --norse-emblem: url("../img/norse/eye.svg"); }
+html[data-theme="norse"][data-page="logs"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Mimir remembers"; content: "Mimir remembers" / ""; }
+
+html[data-theme="norse"][data-page="audit"] { --norse-emblem: url("../img/norse/eye.svg"); }
+html[data-theme="norse"][data-page="audit"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Mimir remembers"; content: "Mimir remembers" / ""; }
+
+html[data-theme="norse"][data-page="backup"] { --norse-emblem: url("../img/norse/apple.svg"); }
+html[data-theme="norse"][data-page="backup"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Idunn keeps the apples that renew the gods"; content: "Idunn keeps the apples that renew the gods" / ""; }
+
+html[data-theme="norse"][data-page="certificate"] { --norse-emblem: url("../img/norse/sword.svg"); }
+html[data-theme="norse"][data-page="certificate"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Tyr stands for the sworn oath"; content: "Tyr stands for the sworn oath" / ""; }
+
+html[data-theme="norse"][data-page="sync"] { --norse-emblem: url("../img/norse/ship.svg"); }
+html[data-theme="norse"][data-page="sync"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Njörd gives the ships a fair wind"; content: "Njörd gives the ships a fair wind" / ""; }
+
+html[data-theme="norse"][data-page="plugins"] { --norse-emblem: url("../img/norse/hammer.svg"); }
+html[data-theme="norse"][data-page="plugins"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Forged by the dwarves for the gods"; content: "Forged by the dwarves for the gods" / ""; }
+
+html[data-theme="norse"][data-page="settings"] { --norse-emblem: url("../img/norse/raven.svg"); }
+html[data-theme="norse"][data-page="settings"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "The high seat of Odin"; content: "The high seat of Odin" / ""; }
+
+html[data-theme="norse"][data-page="account"] { --norse-emblem: url("../img/norse/harp.svg"); }
+html[data-theme="norse"][data-page="account"] .page-head:not(.breadcrumbs ~ *) h2::after { content: "Freyja’s folk, each by name"; content: "Freyja’s folk, each by name" / ""; }
