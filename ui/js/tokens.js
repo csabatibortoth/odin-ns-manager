@@ -3,7 +3,7 @@
 
 import { showDialog, generateSecretRow } from '../vendor/athena-ui/athena-ui.js';
 import { api, isAdmin, canReadGlobal, canWriteDns, canMonitor } from './api.js';
-import { el, button, table, badge, notice, showError, formDialog, confirmDialog, formatDate, options } from './ui.js';
+import { el, button, table, badge, notice, showError, formDialog, confirmDialog, formatDate, options, append, fill } from './ui.js';
 
 const SCOPES = [
     { scope: 'zones:read', text: 'Read the zones and their records', may: () => true },
@@ -66,14 +66,14 @@ async function zoneList() {
 
 // The new token, once: a dialog with the value and a copy button
 function showOnce(made) {
-    const holder = el('div')[0];
+    const holder = el('div');
     generateSecretRow({ parent: holder, label: 'Token', value: made.token });
     showDialog({
         title: `API token ${made.name}`,
         content: [
-            el('p', { text: 'Copy it now: it is shown only this once. The server keeps only a hash of it, so it can not be shown again. Send it as "Authorization: Bearer <token>".' })[0],
+            el('p', { text: 'Copy it now: it is shown only this once. The server keeps only a hash of it, so it can not be shown again. Send it as "Authorization: Bearer <token>".' }),
             holder,
-            el('p', { class: 'muted', text: `It ends on ${formatDate(made.expiresAt)}. Keep it like a password; revoke it here when it is no longer needed.` })[0],
+            el('p', { class: 'muted', text: `It ends on ${formatDate(made.expiresAt)}. Keep it like a password; revoke it here when it is no longer needed.` }),
         ],
         buttons: [{ text: 'Done', value: true, variant: 'primary', autofocus: true }],
     });
@@ -135,12 +135,12 @@ async function makeToken(done) {
 
 // The API tokens card of the Account page
 export function tokensSection({ onSignOutEverywhere }) {
-    const $list = el('div');
-    const $section = el('section', { class: 'card' });
+    const listEl = el('div');
+    const sectionEl = el('section', { class: 'card' });
     const load = async () => {
         const [{ items }, zones] = await Promise.all([api('GET', '/tokens'), zoneList()]);
         const zoneNames = new Map(zones.map((zone) => [zone.id, zone.name]));
-        $list.empty().append(tokenTable(items, {
+        fill(listEl, tokenTable(items, {
             zoneNames,
             onRevoke: (token) => confirmDialog({
                 title: `Revoke the token ${token.name}?`,
@@ -154,10 +154,10 @@ export function tokensSection({ onSignOutEverywhere }) {
             }),
         }));
     };
-    $section.append(
+    append(sectionEl, 
         el('h3', { text: 'API tokens' }),
         el('p', { class: 'hint', text: 'For scripts and secondary servers. A token works until it ends or is revoked, also after you sign out here; changing your password, or being deactivated, ends every one of them.' }),
-        $list,
+        listEl,
         el('div', { class: 'actions' },
             button('New token', () => makeToken(load).catch(showError), 'primary'),
             button('Sign out everywhere', () => confirmDialog({
@@ -171,17 +171,17 @@ export function tokensSection({ onSignOutEverywhere }) {
             }), 'danger'))
     );
     load().catch(showError);
-    return $section;
+    return sectionEl;
 }
 
 // The tokens of a user, for an admin (Users page)
 export async function userTokensDialog(user) {
-    const $content = el('div');
+    const contentEl = el('div');
     const zoneNames = new Map((await zoneList()).map((zone) => [zone.id, zone.name]));
     const load = async () => {
         const { items } = await api('GET', `/users/${user.id}/tokens`);
         const active = items.filter((token) => token.state === 'active').length;
-        $content.empty().append(
+        fill(contentEl, 
             el('p', { text: active ? `${active} active token${active === 1 ? '' : 's'}.` : 'No active token.' }),
             tokenTable(items, {
                 zoneNames,
@@ -211,7 +211,7 @@ export async function userTokensDialog(user) {
     await load();
     showDialog({
         title: `API tokens of ${user.username}`,
-        content: [$content[0]],
+        content: [contentEl],
         buttons: [{ text: 'Close', value: true, variant: 'secondary', autofocus: true }],
     });
 }

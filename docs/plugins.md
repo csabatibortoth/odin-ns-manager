@@ -74,16 +74,24 @@ keep nothing secret in them; the data comes from the routes of the plugin.
 
 ```js
 // public/ui.js
-export async function render($page, { api, session, ui }) {
+export async function render(root, { api, session, ui }) {
     const data = await api('GET', '/plugins/my-plugin/hello');
-    $page.append(ui.head('My plugin'), ui.card('Hello', [['User', data.hello]]));
+    ui.append(root, ui.head('My plugin'), ui.card('Hello', [['User', data.hello]]));
 }
 ```
 
-`$page` is a jQuery element. `api(method, path, { query, body })` calls `/api/<path>` with the
+`root` is the element of the page, a plain DOM element. `api(method, path, { query, body })` calls `/api/<path>` with the
 token of the user. `ui` holds the building blocks of the interface: `el`,
-`button`, `table`, `card`, `head`, `badge`, `notice`, `formDialog`, `confirmDialog`,
-`formatDate` and the others exported by `ui/js/ui.js`.
+`append`, `fill` (like `append`, in place of what is there), `attr`, `on`, `button`, `table`, `card`, `head`, `badge`, `notice`, `formDialog`, `confirmDialog`,
+`formatDate` and the others exported by `ui/js/ui.js`. What they return are DOM elements. `ui.append` takes elements, texts and lists and leaves out
+`null` and `false` (the DOM's own `append` would write them as words). `ui.el` refuses `on*` and `style` attributes and unsafe addresses
+(`javascript:`, `data:`, `blob:`).
+
+### Moving a plugin from Odin 2.x
+
+Odin 3.0 has no jQuery. `render` gets an element instead of a jQuery object: `$page.append(...)` becomes `ui.append(root, ...)`,
+`$page.empty().append(...)` becomes `ui.fill(root, ...)`, and the helpers no longer return jQuery objects (`.on()`, `.attr()`, `.val()`
+become `ui.on()`, `ui.attr()`, `.value`).
 
 ## Example
 

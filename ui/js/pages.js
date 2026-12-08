@@ -5,7 +5,7 @@ import { api, session, events, mustSetUpTwoFactor, isAdmin, canWriteDns, canEdit
 import {
     el, control, button, select, table, pager, badge, activeBadge, notice, showError,
     formDialog, inlineForm, confirmDialog, fieldError, formatDate, formatDuration, formatBytes,
-    PAGE_SIZE, link, banner, breadcrumbs, head, options, card, stat, searchBox, filter, activeFilter,
+    PAGE_SIZE, link, banner, breadcrumbs, head, options, card, stat, searchBox, filter, activeFilter, append, fill, attr, on,
 } from './ui.js';
 import { THEMES, MODES, appearance, setTheme, setMode, onAppearanceChange } from './theme.js';
 import { lineChart, formatNumber } from './charts.js';
@@ -38,11 +38,11 @@ export function blockingBadge(blocking) {
 
 const DNSSEC_MODES = { off: 'Off', validate: 'Validated here', 'trust-ad': 'Trusting the upstream' };
 
-export async function dashboard($page) {
+export async function dashboard(pageEl) {
     const state = { range: '1h' };
-    const $tiles = $(generateGrid({ columns: 3, class: 'tiles' }));
-    const $cards = el('div', { class: 'cards state' });
-    const $top = el('div');
+    const tilesEl = generateGrid({ columns: 3, class: 'tiles' });
+    const cardsEl = el('div', { class: 'cards state' });
+    const topEl = el('div');
 
     const charts = {
         queries: lineChart({
@@ -76,7 +76,7 @@ export async function dashboard($page) {
         const time = sum(answered) ? sum(m.ms.map((ms, index) => (ms || 0) * answered[index])) / sum(answered) : null;
         const period = RANGES.find(([value]) => value === m.range)[1].toLowerCase();
 
-        $tiles.empty().append(
+        fill(tilesEl, 
             stat('Queries', formatNumber(total, 0), period),
             stat('Own answers', formatNumber(totals.own, 0), share(totals.own)),
             stat('Forwarded', formatNumber(totals.forwarded, 0), share(totals.forwarded)),
@@ -95,7 +95,7 @@ export async function dashboard($page) {
         else if (zones.failing) zoneState = badge('Database not readable', 'danger');
         else if (!zones.watching) zoneState = badge('Not loaded', 'warn');
 
-        $cards.empty().append(
+        fill(cardsEl, 
             card('Service', [
                 ['Name', s.name],
                 ['Version', s.version],
@@ -185,39 +185,39 @@ export async function dashboard($page) {
         const [s, m] = await Promise.all([api('GET', '/service/status'), api('GET', '/service/metrics', { query: { range: state.range } })]);
         showMetrics(m);
         showStatus(s);
-        if (canMonitor()) topLists($top).catch(() => {});
+        if (canMonitor()) topLists(topEl).catch(() => {});
     }
 
-    const $range = select(options(RANGES), state.range);
-    $range.attr('aria-label', 'Period of the graphs').on('change', () => {
-        state.range = $range.val();
+    const rangeEl = select(options(RANGES), state.range);
+    on(attr(rangeEl, { 'aria-label': 'Period of the graphs' }), 'change', () => {
+        state.range = rangeEl.value;
         load().catch(showError);
     });
 
-    $page.append(
+    append(pageEl, 
         head('Dashboard', button('Refresh', load)),
-        el('div', { class: 'toolbar' }, el('label', {}, 'Period', $range)),
-        $tiles,
-        el('div', { class: 'charts' }, Object.values(charts).map((chart) => chart.$el)),
-        $top,
-        $cards
+        el('div', { class: 'toolbar' }, el('label', {}, 'Period', rangeEl)),
+        tilesEl,
+        el('div', { class: 'charts' }, Object.values(charts).map((chart) => chart.element)),
+        topEl,
+        cardsEl
     );
     await load();
 
     // Kept up to date for as long as the page is shown
     const timer = setInterval(() => {
-        if (!$page[0].isConnected) clearInterval(timer);
+        if (!pageEl.isConnected) clearInterval(timer);
         else if (!document.hidden) load().catch(() => {});
     }, REFRESH_SECONDS * 1000);
 }
 
 ///--- Zones
 
-export async function zones($page, zoneId) {
-    if (zoneId) return zoneRecords($page, zoneId);
+export async function zones(pageEl, zoneId) {
+    if (zoneId) return zoneRecords(pageEl, zoneId);
 
     const state = { page: 1, q: '', active: '' };
-    const $list = el('div');
+    const listEl = el('div');
     const write = canWriteDns();
 
     const load = async () => {
@@ -228,7 +228,7 @@ export async function zones($page, zoneId) {
             state.page = result.pages;
             return load();
         }
-        $list.empty().append(
+        fill(listEl, 
             table(
                 [
                     {
@@ -273,7 +273,7 @@ export async function zones($page, zoneId) {
         load().catch(showError);
     };
 
-    $page.append(
+    append(pageEl, 
         head('Zones', write ? button('Add zone', () => zoneDialog(null, load), 'primary') : null),
         el(
             'div',
@@ -287,7 +287,7 @@ export async function zones($page, zoneId) {
                 reload();
             })
         ),
-        $list
+        listEl
     );
     await load();
 }
@@ -397,14 +397,14 @@ function recordValue(record) {
     }
 }
 
-async function zoneRecords($page, zoneId) {
+async function zoneRecords(pageEl, zoneId) {
     let zone = await api('GET', `/zones/${encodeURIComponent(zoneId)}`);
     const state = { page: 1, q: '', type: '', active: '' };
     // a copy of the zone of another name server is changed only there (AES-28)
     const write = canEditZone(zone.id) && !zone.secondary;
-    const $summary = el('div', { class: 'summary' });
-    const $checks = el('div', { class: 'zone-checks-holder' });
-    const $list = el('div');
+    const summaryEl = el('div', { class: 'summary' });
+    const checksEl = el('div', { class: 'zone-checks-holder' });
+    const listEl = el('div');
     const fact = (term, value) => el('span', {}, el('span', { text: `${term}: ` }), String(value));
 
     const load = async () => {
@@ -416,13 +416,13 @@ async function zoneRecords($page, zoneId) {
             api('GET', `/zones/${zone.id}/checks`, { quiet: true }).catch(() => ({ items: [] })),
         ]);
         zone = current;
-        $checks.empty().append(zoneChecks(zone, checks.items, write, load));
+        fill(checksEl, zoneChecks(zone, checks.items, write, load));
         if (result.page > result.pages && result.pages > 0) {
             state.page = result.pages;
             return load();
         }
 
-        $summary.empty().append(
+        fill(summaryEl, 
             fact('Primary name server', zone.soa.host),
             fact('Mailbox', zone.soa.admin),
             fact('Serial', zone.soa.serial),
@@ -438,7 +438,7 @@ async function zoneRecords($page, zoneId) {
             activeBadge(zone.active),
             zone.secondary ? secondaryBadge(zone) : null
         );
-        $list.empty().append(
+        fill(listEl, 
             table(
                 [
                     { title: 'Name', cell: (record) => el('span', { class: 'mono', title: record.name, text: relativeName(record.name, zone.name) }) },
@@ -476,15 +476,15 @@ async function zoneRecords($page, zoneId) {
         load().catch(showError);
     };
 
-    $page.append(
+    append(pageEl, 
         breadcrumbs({ label: 'Zones', href: '#/zones' }, { label: zone.name }),
         head(
             zone.name,
             write ? button('Edit zone', () => zoneDialog(zone, load)) : null,
             write ? button('Add record', () => recordDialog(zone, null, load), 'primary') : null
         ),
-        $summary,
-        $checks,
+        summaryEl,
+        checksEl,
         el(
             'div',
             { class: 'toolbar' },
@@ -501,7 +501,7 @@ async function zoneRecords($page, zoneId) {
                 reload();
             })
         ),
-        $list,
+        listEl,
         el('p', { class: 'muted', text: '* The TTL of the zone, for the records that do not have their own.' })
     );
     await load();
@@ -693,10 +693,10 @@ function deleteRecord(zone, record, done) {
 
 ///--- Standalone records
 
-export async function records($page) {
+export async function records(pageEl) {
     const state = { page: 1, q: '', type: '', active: '' };
     const write = canWriteDns();
-    const $list = el('div');
+    const listEl = el('div');
 
     const load = async () => {
         const result = await api('GET', '/records', {
@@ -706,7 +706,7 @@ export async function records($page) {
             state.page = result.pages;
             return load();
         }
-        $list.empty().append(
+        fill(listEl, 
             table(
                 [
                     { title: 'Name', cell: (record) => el('span', { class: 'mono', text: record.name }) },
@@ -741,7 +741,7 @@ export async function records($page) {
         load().catch(showError);
     };
 
-    $page.append(
+    append(pageEl, 
         head('Records', write ? button('Add record', () => recordDialog(null, null, load), 'primary') : null),
         el('p', {
             class: 'muted',
@@ -763,7 +763,7 @@ export async function records($page) {
                 reload();
             })
         ),
-        $list
+        listEl
     );
     await load();
 }
@@ -780,29 +780,29 @@ const LOOKUP_ERRORS = {
     ENOTIMP: 'Not implemented',
 };
 
-export function lookup($page) {
-    const $name = control({ inputType: 'text', id: 'lookup_name', class: 'input' }).attr({
+export function lookup(pageEl) {
+    const nameEl = attr(control({ inputType: 'text', id: 'lookup_name', class: 'input' }), {
         placeholder: 'www.example.com', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'none', required: true,
     });
-    const $type = select(LOOKUP_TYPES.map((type) => ({ value: type, text: type })), 'A', { id: 'lookup_type' });
-    const $submit = control({ inputType: 'submit', value: 'Look up', class: 'button primary' });
-    const $result = el('div', { class: 'result', 'aria-live': 'polite' });
+    const typeEl = select(LOOKUP_TYPES.map((type) => ({ value: type, text: type })), 'A', { id: 'lookup_type' });
+    const submitEl = control({ inputType: 'submit', value: 'Look up', class: 'button primary' });
+    const resultEl = el('div', { class: 'result', 'aria-live': 'polite' });
 
-    const $form = el(
+    const formEl = on(el(
         'form',
         { class: 'toolbar' },
-        el('label', { for: 'lookup_name', class: 'grow' }, 'Name', $name),
-        el('label', { for: 'lookup_type' }, 'Type', $type),
-        $submit
-    ).on('submit', async (event) => {
+        el('label', { for: 'lookup_name', class: 'grow' }, 'Name', nameEl),
+        el('label', { for: 'lookup_type' }, 'Type', typeEl),
+        submitEl
+    ), 'submit', async (event) => {
         event.preventDefault();
-        $submit.prop('disabled', true);
+        submitEl.disabled = true;
         try {
-            const r = await api('GET', '/service/lookup', { query: { name: $name.val().trim(), type: $type.val() } });
+            const r = await api('GET', '/service/lookup', { query: { name: nameEl.value.trim(), type: typeEl.value } });
             const outcome = r.error
                 ? badge(LOOKUP_ERRORS[r.error] || r.error, r.error === 'ENOTFOUND' || r.error === 'ENODATA' ? 'warn' : 'danger')
                 : badge(`${r.answers.length} record(s)`, 'ok');
-            $result.empty().append(
+            fill(resultEl, 
                 card(`${r.type} ${r.name}`, [
                     ['Answered from', {
                         zone: `the zone ${r.zone}`, records: 'the standalone records',
@@ -816,27 +816,27 @@ export function lookup($page) {
         } catch (err) {
             showError(err);
         } finally {
-            $submit.prop('disabled', false);
+            submitEl.disabled = false;
         }
     });
 
-    $page.append(
+    append(pageEl, 
         head('Lookup'),
         el('p', {
             class: 'muted',
             text: 'Asks the DNS server of this manager, the way any of its clients does. The names of the own zones and the standalone records are answered from them; all others by the upstream DNS servers.',
         }),
-        $form,
-        $result
+        formEl,
+        resultEl
     );
-    $name.trigger('focus');
+    nameEl.focus();
 }
 
 ///--- Users
 
-export async function users($page) {
+export async function users(pageEl) {
     const state = { page: 1, q: '', role: '', active: '' };
-    const $list = el('div');
+    const listEl = el('div');
 
     const load = async () => {
         const result = await api('GET', '/users', {
@@ -846,7 +846,7 @@ export async function users($page) {
             state.page = result.pages;
             return load();
         }
-        $list.empty().append(
+        fill(listEl, 
             table(
                 [
                     {
@@ -860,7 +860,7 @@ export async function users($page) {
                         cell: (user) => [
                             badge(user.role, user.role === 'admin' ? 'ok' : ''),
                             // an admin change cut short (AES-21): acts as a reader until saved again
-                            user.adminPending ? badge('admin change not finished', 'warn').attr('title', 'Acts as a reader. Edit and save the user to finish it: as admin, or with another role.') : null,
+                            user.adminPending ? attr(badge('admin change not finished', 'warn'), { title: 'Acts as a reader. Edit and save the user to finish it: as admin, or with another role.' }) : null,
                         ],
                     },
                     { title: 'Zones', cell: (user) => zoneAccessText(user) },
@@ -896,7 +896,7 @@ export async function users($page) {
         load().catch(showError);
     };
 
-    $page.append(
+    append(pageEl, 
         head('Users', button('Add user', () => userDialog(null, load), 'primary')),
         el(
             'div',
@@ -914,7 +914,7 @@ export async function users($page) {
                 reload();
             })
         ),
-        $list,
+        listEl,
         el('p', {
             class: 'muted',
             text: `Admins manage the users and the service, and may do everything. The others see the zones they are given, under Zones: in every zone, or in single zones; a new user sees none. Changing needs one of the roles ${(session.info?.dnsWriteRoles || ['admin', 'editor']).join(', ')} besides "edit". The standalone records and the blocking need access to every zone. The query log and the clients may be read by: ${(session.info?.monitoringRoles || ['admin']).join(', ')}.`,
@@ -1029,42 +1029,42 @@ const today = () => {
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
 
-export async function logs($page) {
-    const $target = select(options([['log', 'General'], ['error', 'Errors'], ['security', 'Security']]), 'log', { id: 'log_target' });
-    const $date = control({ inputType: 'date', id: 'log_date', class: 'input', value: today(), max: today() });
-    const $lines = select(options([['100', '100'], ['200', '200'], ['500', '500'], ['1000', '1000']]), '200', { id: 'log_lines' });
-    const $output = el('div');
+export async function logs(pageEl) {
+    const targetEl = select(options([['log', 'General'], ['error', 'Errors'], ['security', 'Security']]), 'log', { id: 'log_target' });
+    const dateEl = control({ inputType: 'date', id: 'log_date', class: 'input', value: today(), max: today() });
+    const linesEl = select(options([['100', '100'], ['200', '200'], ['500', '500'], ['1000', '1000']]), '200', { id: 'log_lines' });
+    const outputEl = el('div');
 
     const load = async () => {
-        const result = await api('GET', '/service/logs', { query: { target: $target.val(), date: $date.val(), lines: $lines.val() } });
-        $output.empty();
+        const result = await api('GET', '/service/logs', { query: { target: targetEl.value, date: dateEl.value, lines: linesEl.value } });
+        outputEl.replaceChildren();
         if (!result.lines.length) {
-            $output.append(el('p', { class: 'empty', text: 'There are no entries for this day.' }));
+            append(outputEl, el('p', { class: 'empty', text: 'There are no entries for this day.' }));
             return;
         }
-        const $log = el('pre', { class: 'log', tabindex: 0, text: result.lines.join('\n') });
-        $output.append(
+        const logEl = el('pre', { class: 'log', tabindex: 0, text: result.lines.join('\n') });
+        append(outputEl, 
             result.truncated ? el('p', { class: 'muted', text: `The last ${result.lines.length} entries; the newest is at the bottom.` }) : null,
-            $log
+            logEl
         );
-        $log.scrollTop($log.prop('scrollHeight'));
+        logEl.scrollTop = logEl.scrollHeight;
     };
 
     const reload = () => load().catch(showError);
-    $target.on('change', reload);
-    $date.on('change', reload);
-    $lines.on('change', reload);
+    on(targetEl, 'change', reload);
+    on(dateEl, 'change', reload);
+    on(linesEl, 'change', reload);
 
-    $page.append(
+    append(pageEl, 
         head('Logs', button('Refresh', load)),
         el(
             'div',
             { class: 'toolbar' },
-            el('label', { for: 'log_target' }, 'Log', $target),
-            el('label', { for: 'log_date' }, 'Day', $date),
-            el('label', { for: 'log_lines' }, 'Entries', $lines)
+            el('label', { for: 'log_target' }, 'Log', targetEl),
+            el('label', { for: 'log_date' }, 'Day', dateEl),
+            el('label', { for: 'log_lines' }, 'Entries', linesEl)
         ),
-        $output
+        outputEl
     );
     await load();
 }
@@ -1092,32 +1092,32 @@ function appearanceCard() {
         help: 'Light and dark are both made for every theme.',
         onChange: (value) => setMode(value),
     });
-    const $card = el('section', { class: 'card' }, el('h3', { text: 'Appearance' }), el('div', { class: 'athena-form form' }, themes.element, modes.element));
+    const cardEl = el('section', { class: 'card' }, el('h3', { text: 'Appearance' }), el('div', { class: 'athena-form form' }, themes.element, modes.element));
     // Chosen in the menu of the header: show it here as well
     onAppearanceChange(({ theme, mode }) => {
-        if (!$card[0].isConnected) return;
+        if (!cardEl.isConnected) return;
         themes.setValue(theme);
         modes.setValue(mode);
     });
-    return $card;
+    return cardEl;
 }
 
 // The signed-in user changes their own account here
-export async function account($page) {
+export async function account(pageEl) {
     // a limited session (an admin who must set up two-factor sign-in, AES-19): only that, until it is done
     if (mustSetUpTwoFactor()) {
-        $page.append(head('Account'), twoFactorSection({ onSessionChange: () => events.setupDone().then(() => events.userChanged()).catch(showError) }));
+        append(pageEl, head('Account'), twoFactorSection({ onSessionChange: () => events.setupDone().then(() => events.userChanged()).catch(showError) }));
         return;
     }
-    const $profile = el('section', { class: 'card' });
-    const $facts = el('div');
+    const profileEl = el('section', { class: 'card' });
+    const factsEl = el('div');
 
     const load = async () => {
         const me = await api('GET', `/users/${session.user.id}`);
         session.user = me;
         events.userChanged();
 
-        $facts.empty().append(
+        fill(factsEl, 
             card('Your account', [
                 ['Role', badge(me.role, me.role === 'admin' ? 'ok' : '')],
                 ['Last sign-in', formatDate(me.lastLoginAt)],
@@ -1125,7 +1125,7 @@ export async function account($page) {
                 ['Last change', formatDate(me.updatedAt)],
             ])
         );
-        $profile.empty().append(
+        fill(profileEl, 
             el('h3', { text: 'Profile' }),
             inlineForm({
                 fields: [
@@ -1147,7 +1147,7 @@ export async function account($page) {
         );
     };
 
-    const $password = el(
+    const passwordEl = el(
         'section',
         { class: 'card' },
         el('h3', { text: 'Password' }),
@@ -1174,9 +1174,9 @@ export async function account($page) {
         })
     );
 
-    const $tokens = tokensSection({ onSignOutEverywhere: () => setTimeout(() => events.signedOut('You are signed out everywhere, and your API tokens are revoked.')) });
-    const $twoFactor = twoFactorSection();
-    $page.append(head('Account'), el('div', { class: 'cards wide' }, $profile, $password, appearanceCard()), $twoFactor, $tokens, $facts);
+    const tokensEl = tokensSection({ onSignOutEverywhere: () => setTimeout(() => events.signedOut('You are signed out everywhere, and your API tokens are revoked.')) });
+    const twoFactorEl = twoFactorSection();
+    append(pageEl, head('Account'), el('div', { class: 'cards wide' }, profileEl, passwordEl, appearanceCard()), twoFactorEl, tokensEl, factsEl);
     await load();
 }
 
@@ -1241,15 +1241,15 @@ function tcpLimitsText(tcp) {
 }
 
 // The server configuration, for the admins
-export async function settings($page) {
-    const $notice = el('div');
-    const $groups = el('div');
+export async function settings(pageEl) {
+    const noticeEl = el('div');
+    const groupsEl = el('div');
     let activeGroup = 0; // the tab stays where it is when the settings are shown again
 
     const show = (result) => {
-        $notice.empty();
+        noticeEl.replaceChildren();
         if (result.restartNeeded) {
-            $notice.append(
+            append(noticeEl, 
                 banner('warn', result.restart?.available
                     ? 'Some of the saved settings wait for a restart: the server still runs with the values it was started with.'
                     : 'Some of the saved settings wait for a restart: the server still runs with the values it was started with. Restart the service to apply them.'),
@@ -1303,23 +1303,23 @@ export async function settings($page) {
             );
         };
 
-        $groups.empty();
+        groupsEl.replaceChildren();
         generateTabs({
-            parent: $groups[0],
+            parent: groupsEl,
             active: activeGroup < result.groups.length ? `group-${activeGroup}` : undefined,
             onChange: (id) => (activeGroup = Number(id.slice(6))),
-            tabs: result.groups.map((group, index) => ({ id: `group-${index}`, label: group.title, content: () => panel(group)[0] })),
+            tabs: result.groups.map((group, index) => ({ id: `group-${index}`, label: group.title, content: () => panel(group) })),
         });
     };
 
-    $page.append(
+    append(pageEl, 
         head('Settings', button('Refresh', async () => show(await api('GET', '/service/config')))),
         el('p', {
             class: 'muted',
             text: 'The configuration of the server. What is saved here is kept in its settings file, and comes after the environment variables: a setting that is fixed by its variable can not be changed here.',
         }),
-        $notice,
-        $groups
+        noticeEl,
+        groupsEl
     );
     show(await api('GET', '/service/config'));
 }

@@ -4,33 +4,46 @@
 // dialogs; the plain controls with its HTMLControlGenerator. What a page asks
 // for is the same as before, so the pages do not know which is which.
 
-/* global $ */
-
 import {
     showToast, showDialog as athenaDialog, showFormDialog, generateForm, generateTable, generateButton, generateBadge, generateAlert, generateCard, generatePagination, generateStat, generateBreadcrumbs,
+    el as athenaElement, setContent,
 } from '../vendor/athena-ui/athena-ui.js';
 import { HTMLControlGenerator } from '../vendor/athena-ui/controls.js';
 
 ///--- Elements
 
-// el('p', { class: 'hint', text: 'Hello' }, child, ...). Texts are never read as HTML.
+// el('p', { class: 'hint', text: 'Hello' }, child, ...). Texts are never read as HTML. The el() of Athena UI does it: it also refuses
+// attributes that run code and unsafe addresses.
 export function el(tag, props = {}, ...children) {
-    const { text, class: className, ...attributes } = props;
-    const $element = $(document.createElement(tag));
-    if (className) $element.addClass(className);
-    if (text !== undefined && text !== null) $element.text(text);
-    for (const [name, value] of Object.entries(attributes)) {
-        if (value !== undefined && value !== null && value !== false) $element.attr(name, value === true ? '' : value);
-    }
-    for (const child of children.flat(Infinity)) {
-        if (child === undefined || child === null || child === false) continue;
-        $element.append(typeof child === 'object' ? child : document.createTextNode(String(child)));
-    }
-    return $element;
+    const { text, class: className, ...attrs } = props;
+    return athenaElement(tag, { class: className, text, attrs }, children);
 }
 
-// The plain controls of Athena UI come back as elements (they were jQuery objects before 2.0): the pages work with jQuery objects
-export const control = (options) => $(HTMLControlGenerator.create(options));
+// Adds to a node: elements and texts, also in lists; undefined, null and false are left out (the DOM's own append would write them as words)
+export const append = (node, ...children) => setContent(node, children);
+
+// The same, in place of what the node holds
+export function fill(node, ...children) {
+    node.replaceChildren();
+    return append(node, ...children);
+}
+
+// Sets attributes (an undefined, null or false value removes one) and gives the node back
+export function attr(node, attributes) {
+    for (const [name, value] of Object.entries(attributes)) {
+        if (value === undefined || value === null || value === false) node.removeAttribute(name);
+        else node.setAttribute(name, value === true ? '' : value);
+    }
+    return node;
+}
+
+export function on(node, event, handler) {
+    node.addEventListener(event, handler);
+    return node;
+}
+
+// The plain controls of Athena UI
+export const control = (options) => HTMLControlGenerator.create(options);
 
 // A button that shows a spinner while its action runs; a failure is shown as a notice.
 // kind: 'primary', 'danger', 'small', or two of them.
@@ -51,32 +64,32 @@ export function button(label, action, kind = '') {
             }
         },
     });
-    return $(generated.element);
+    return generated.element;
 }
 
 export function select(items, value, attributes = {}) {
-    return control({
+    return attr(control({
         inputType: 'select',
         class: 'input',
         items: items.map((item) => ({ ...item, selected: String(item.value) === String(value) })),
-    }).attr(attributes);
+    }), attributes);
 }
 
 // kind: 'ok', 'warn' or 'danger'; without one the badge is neutral
 const BADGE_VARIANTS = { ok: 'success', warn: 'warning', danger: 'error' };
-export const badge = (text, kind = '') => $(generateBadge({ text, variant: BADGE_VARIANTS[kind] || 'neutral' }));
+export const badge = (text, kind = '') => generateBadge({ text, variant: BADGE_VARIANTS[kind] || 'neutral' });
 export const activeBadge = (active) => (active ? badge('Active', 'ok') : badge('Inactive', 'warn'));
 
 // A figure of the dashboard: the stat of Athena UI, with a note below it
 export function stat(label, value, note) {
-    return $(generateStat({ label, value, note }).element);
+    return generateStat({ label, value, note }).element;
 }
 
 // A box in a page: kind 'warn' or 'info'. The alert of Athena UI (it needs a holder, or it would be put at the end of the body)
 export function banner(kind, text) {
     const holder = document.createElement('div');
     generateAlert({ parent: holder, type: kind === 'warn' ? 'warning' : 'info', message: text });
-    return $(holder.firstElementChild);
+    return holder.firstElementChild;
 }
 
 ///--- Texts
@@ -116,7 +129,7 @@ export function notice(kind, text) {
     if (kind === 'error') errorToast = toast;
 }
 
-export const clearNotices = () => $('.toast-container').empty();
+export const clearNotices = () => document.querySelectorAll('.toast-container').forEach((box) => box.replaceChildren());
 
 // An expired session is reported once, by the handler of the session
 export function showError(err) {
@@ -130,30 +143,30 @@ export function showError(err) {
 // in data-label: on a narrow screen (a table under 640 px, or under stackAt) every row is shown as a block, with the titles next to the values: the option stack
 export function table(columns, rows, empty = 'Nothing to show.', { stackAt = 640 } = {}) {
     if (!rows.length) return el('p', { class: 'empty', text: empty });
-    const $holder = el('div', { class: 'table-scroll' });
+    const holder = el('div', { class: 'table-scroll' });
     generateTable({
-        parent: $holder[0],
+        parent: holder,
         class: 'grid',
         stack: stackAt,
         sortable: false,
         columns: columns.map((column, index) => ({
             key: `column${index}`,
             label: column.title,
-            render: (row) => el('div', { class: 'cell' }, column.cell(row))[0],
+            render: (row) => el('div', { class: 'cell' }, column.cell(row)),
         })),
         cellClass: (row, column) => columns[Number(column.key.slice('column'.length))].class,
         rows,
     });
     // The classes of the columns (num, actions, value) are the ones of the head as well
-    $holder.find('thead th').each((index, head) => {
+    holder.querySelectorAll('thead th').forEach((head, index) => {
         if (columns[index]?.class) head.classList.add(columns[index].class);
     });
-    return $holder;
+    return holder;
 }
 
 // result is the list envelope of the API: { page, pages, total }
 export function pager(result, go) {
-    const $pager = el('div', { class: 'pager' }, el('span', { text: `${result.total} in total` }));
+    const bar = el('div', { class: 'pager' }, el('span', { text: `${result.total} in total` }));
     if (result.pages > 1) {
         const pagination = generatePagination({
             total: result.total,
@@ -163,9 +176,9 @@ export function pager(result, go) {
             label: 'Pages',
             onChange: (page) => Promise.resolve(go(page)).catch(showError),
         });
-        $pager.append(pagination.element);
+        append(bar, pagination.element);
     }
-    return $pager;
+    return bar;
 }
 
 // Calls action a moment after the last change, for search fields
@@ -240,8 +253,8 @@ export function inlineForm({ intro, fields, submitLabel = 'Save', onSubmit, clea
         },
     });
     form.element.classList.add('form', 'inline');
-    if (intro) form.element.prepend(el('p', { class: 'hint', text: intro })[0]);
-    return $(form.element);
+    if (intro) form.element.prepend(el('p', { class: 'hint', text: intro }));
+    return form.element;
 }
 
 // A form in a dialog of Athena UI, with its own Save and Cancel; the dialog closes when it succeeds
@@ -261,10 +274,10 @@ export function formDialog({ title, intro, fields, submitLabel = 'Save', onSubmi
 // Asks before something that can not be undone. The dialog stays open, with
 // the failure in it, while onConfirm fails.
 export function confirmDialog({ title, message, confirmLabel = 'Delete', onConfirm }) {
-    const $error = el('p', { class: 'form-error', role: 'alert' }).hide();
+    const error = attr(el('p', { class: 'form-error', role: 'alert' }), { hidden: true });
     return athenaDialog({
         title,
-        content: [el('p', { text: message })[0], $error[0]],
+        content: [el('p', { text: message }), error],
         buttons: [
             // Cancel has the first focus: Enter on a just opened dialog must not delete anything
             { text: 'Cancel', value: false, variant: 'secondary', autofocus: true },
@@ -272,13 +285,14 @@ export function confirmDialog({ title, message, confirmLabel = 'Delete', onConfi
         ],
         beforeClose: async (value) => {
             if (value !== true) return true;
-            $error.hide();
+            error.hidden = true;
             try {
                 await onConfirm();
                 return true;
             } catch (err) {
                 if (err?.status === 401) return true;
-                $error.text(errorText(err)).show();
+                error.textContent = errorText(err);
+                error.hidden = false;
                 return false;
             }
         },
@@ -298,7 +312,7 @@ export const link = (href, text) => el('a', { href, text });
 export function breadcrumbs(...items) {
     const holder = document.createElement('div');
     generateBreadcrumbs({ parent: holder, items });
-    return $(holder.firstElementChild);
+    return holder.firstElementChild;
 }
 export const head = (title, ...actions) => el('div', { class: 'toolbar page-head' }, el('h2', { text: title }), el('span', { class: 'spacer' }), actions);
 export const options = (pairs) => pairs.map(([value, text]) => ({ value, text }));
@@ -306,35 +320,34 @@ export const fact = (term, value) => el('span', {}, el('span', { text: `${term}:
 
 // A card with a list of facts, and actions (buttons, links) in its footer
 export function card(title, rows, ...actions) {
-    const $facts = el('dl', {}, rows.filter(Boolean).map(([term, value]) => [el('dt', { text: term }), el('dd', {}, value)]));
-    const footer = actions.filter(Boolean).flatMap((action) => (action.jquery ? action.get() : [action]));
-    return $(generateCard({ title, content: $facts[0], footer: footer.length ? footer : undefined }).element);
+    const facts = el('dl', {}, rows.filter(Boolean).map(([term, value]) => [el('dt', { text: term }), el('dd', {}, value)]));
+    const footer = actions.flat().filter(Boolean);
+    return generateCard({ title, content: facts, footer: footer.length ? footer : undefined }).element;
 }
 
 export function searchBox(placeholder, onSearch, value = '') {
-    const $search = control({ inputType: 'search', class: 'input grow', value: value || undefined }).attr({ placeholder, 'aria-label': placeholder });
-    $search.on('input', debounce(() => onSearch($search.val().trim())));
-    return $search;
+    const search = attr(control({ inputType: 'search', class: 'input grow', value: value || undefined }), { placeholder, 'aria-label': placeholder });
+    return on(search, 'input', debounce(() => onSearch(search.value.trim())));
 }
 
 export function filter(label, items, onChange, value = '') {
-    const $select = select(items, value);
-    $select.on('change', () => onChange($select.val()));
-    return el('label', {}, label, $select);
+    const choice = select(items, value);
+    on(choice, 'change', () => onChange(choice.value));
+    return el('label', {}, label, choice);
 }
 
 export const activeFilter = (onChange) => filter('State', options([['', 'All'], ['true', 'Active'], ['false', 'Inactive']]), onChange);
 
-// Loads a page of a list of the API into $list: a table and its pager.
+// Loads a page of a list of the API into listEl: a table and its pager.
 // state: { page, ... }; fetch(state) resolves to the list envelope; columns and empty as for table()
-export function listLoader($list, state, fetch, columns, empty) {
+export function listLoader(listEl, state, fetch, columns, empty) {
     const load = async () => {
         const result = await fetch(state);
         if (result.page > result.pages && result.pages > 0) {
             state.page = result.pages;
             return load();
         }
-        $list.empty().append(
+        fill(listEl,
             table(typeof columns === 'function' ? columns() : columns, result.items, typeof empty === 'function' ? empty() : empty),
             pager(result, (page) => {
                 state.page = page;

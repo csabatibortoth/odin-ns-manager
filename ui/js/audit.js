@@ -2,7 +2,7 @@
 // "Roles that may read the audit trail" (admins by default). Nothing here changes it: events go when their time is up.
 
 import { api } from './api.js';
-import { el, button, badge, showError, formatDate, PAGE_SIZE, head, options, searchBox, filter, listLoader } from './ui.js';
+import { el, button, badge, showError, formatDate, PAGE_SIZE, head, options, searchBox, filter, listLoader, append } from './ui.js';
 
 const ACTIONS = [
     ['', 'Everything'],
@@ -73,12 +73,12 @@ function detailsOf(event) {
     return parts.length ? el('span', { class: 'small', text: parts.join(' · ') }) : muted('–');
 }
 
-export async function audit($page) {
+export async function audit(pageEl) {
     const state = { page: 1, actor: '', action: '', outcome: '' };
-    const $list = el('div');
+    const listEl = el('div');
 
     const load = listLoader(
-        $list,
+        listEl,
         state,
         () => api('GET', '/audit', { query: { page: state.page, limit: PAGE_SIZE, actor: state.actor, action: state.action, outcome: state.outcome } }),
         [
@@ -97,7 +97,7 @@ export async function audit($page) {
         load().catch(showError);
     };
 
-    $page.append(
+    append(pageEl, 
         head('Audit', button('Refresh', load)),
         el('p', {
             class: 'muted',
@@ -121,7 +121,7 @@ export async function audit($page) {
                 reload();
             })
         ),
-        $list
+        listEl
     );
     await load();
 }

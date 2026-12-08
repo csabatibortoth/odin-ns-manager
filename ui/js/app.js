@@ -7,13 +7,11 @@
 // header with a dropdown for every group, and on a tablet or a phone a bar of
 // tabs at the bottom of the screen, where a group opens as a sheet. See "Menu" in theme.css.
 
-/* global $ */
-
 import {
     init, clearWrapper, clearHeaderMenu, generateHeaderMenu, generateLoginForm, generateDropdown, createRouter,
 } from '../vendor/athena-ui/athena-ui.js';
 import { api, session, events, onSessionEnd, mustSetUpTwoFactor, isAdmin, canMonitor, canAudit, canReadGlobal } from './api.js';
-import { el, notice, clearNotices, closeDialog, errorText, showError } from './ui.js';
+import { el, notice, clearNotices, closeDialog, errorText, showError, append, fill, attr } from './ui.js';
 import { showSecondFactor } from './twofactor.js';
 import * as pages from './pages.js';
 import { blocking } from './blocking.js';
@@ -63,11 +61,11 @@ async function loadPlugins() {
     }
 }
 
-// The page of a plugin is a module of its own: export async function render($page, ui)
-async function pluginPage($page, name) {
+// The page of a plugin is a module of its own: export async function render(pageEl, ui)
+async function pluginPage(pageEl, name) {
     const item = pluginItems.find((candidate) => candidate.arg === name);
     const module = await import(`/plugins/${encodeURIComponent(name)}/${item.script}`);
-    await module.render($page, { api, session, ui });
+    await module.render(pageEl, { api, session, ui });
 }
 
 const GROUP_ICONS = { DNS: 'dns', Monitoring: 'monitoring', Service: 'service', You: 'user' };
@@ -146,12 +144,12 @@ function buildMenu() {
 ///--- Look: the theme and the mode, chosen in the menu at the right of the header
 
 function addAppearanceMenu() {
-    const $tools = el('div', { id: 'header_tools' });
-    $('#header').append($tools);
+    const toolsEl = el('div', { id: 'header_tools' });
+    document.querySelector('#header').append(toolsEl);
 
     const choose = (items, set) => items.map((item) => ({ label: item.name, onclick: () => set(item.id) }));
     const dropdown = generateDropdown({
-        parent: $tools[0],
+        parent: toolsEl,
         align: 'right',
         label: '',
         items: [...choose(THEMES, setTheme), { divider: true }, ...choose(MODES, setMode)],
@@ -165,7 +163,7 @@ function addAppearanceMenu() {
 
     const menu = dropdown.element.querySelector('.dropdown-menu');
     const entries = [...menu.querySelectorAll('.dropdown-item')];
-    const heading = (text) => el('div', { class: 'dropdown-heading', role: 'presentation', text })[0];
+    const heading = (text) => el('div', { class: 'dropdown-heading', role: 'presentation', text });
     entries[0].before(heading('Theme'));
     menu.querySelector('.dropdown-divider').replaceWith(heading('Mode'));
     entries.forEach((entry, index) => {
@@ -192,9 +190,10 @@ function footerText() {
 
 function showFooter() {
     const build = session.info?.build;
-    $('#copyright_text')
-        .text(footerText())
-        .attr('title', build?.date ? `Built from the commit of ${new Date(build.date).toLocaleString()}` : null);
+    const note = document.querySelector('#copyright_text');
+    if (!note) return;
+    note.textContent = footerText();
+    attr(note, { title: build?.date ? `Built from the commit of ${new Date(build.date).toLocaleString()}` : null });
 }
 
 ///--- Pages
@@ -212,7 +211,7 @@ let renders = 0;
 function guard({ params }) {
     closeDialog();
     // Errors stay until they are dismissed; the other notices belong to the page that is left
-    $('.toast:not(.alert-error)').remove();
+    document.querySelectorAll('.toast:not(.alert-error)').forEach((toast) => toast.remove());
     const { page, id } = params;
 
     if (!session.user) {
@@ -233,13 +232,13 @@ async function showPage({ params }) {
     document.title = `${item.label} · ${session.info?.name || 'Odin NS Manager'}`;
 
     const render = ++renders;
-    const $page = el('div', { class: 'page' });
-    $('#wrapper').append($page);
+    const pageEl = el('div', { class: 'page' });
+    document.querySelector('#wrapper').append(pageEl);
     try {
-        await item.render($page, params.id || '');
+        await item.render(pageEl, params.id || '');
     } catch (err) {
         // A page that was left in the meantime does not report its failure
-        if (render === renders && err?.status !== 401) $page.append(el('p', { class: 'empty', text: errorText(err) }));
+        if (render === renders && err?.status !== 401) append(pageEl, el('p', { class: 'empty', text: errorText(err) }));
     }
 }
 
@@ -255,42 +254,42 @@ function showLogin() {
     clearWrapper();
     generateLoginForm();
 
-    const $form = $('#loginForm');
-    $form.wrap(el('div', { class: 'login-page' }));
-    $form.before(
+    const formEl = document.querySelector('#loginForm');
+    const box = el('div', { class: 'login-page' });
+    formEl.replaceWith(box);
+    box.append(formEl);
+    formEl.before(
         el('h2', { text: 'Sign in' }),
         el('p', { class: 'muted', text: `to ${session.info?.name || 'Odin NS Manager'}` })
     );
-    $('#loginForm-password-control').attr({ autocomplete: 'current-password', 'aria-label': 'Password' });
-    $('#loginForm-username-control')
-        .attr({ autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Username or e-mail' })
-        .trigger('focus');
-    $form.on('keydown', 'input', (event) => {
-        if (event.key === 'Enter') $('#loginForm-submit-login').trigger('click');
+    attr(document.querySelector('#loginForm-password-control'), { autocomplete: 'current-password', 'aria-label': 'Password' });
+    attr(document.querySelector('#loginForm-username-control'), { autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', 'aria-label': 'Username or e-mail' }).focus();
+    formEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && event.target.matches('input')) document.querySelector('#loginForm-submit-login').click();
     });
-    if (session.info?.passwordReset) $form.after(el('p', { class: 'muted' }, ui.link('#/forgot', 'Forgot your password?')));
+    if (session.info?.passwordReset) formEl.after(el('p', { class: 'muted' }, ui.link('#/forgot', 'Forgot your password?')));
 }
 
 // A page of the lost password mails: it stands where the login form does
 function showAccountPage(title, text, ...body) {
     clearWrapper();
-    $('#wrapper').append(
+    document.querySelector('#wrapper').append(
         el('div', { class: 'login-page' }, el('h2', { text: title }), text ? el('p', { class: 'muted', text }) : null, body, el('p', { class: 'muted' }, ui.link('#/login', 'Back to sign in')))
     );
 }
 
 function showForgot() {
-    const $done = el('div', { 'aria-live': 'polite' });
-    const $form = ui.inlineForm({
+    const doneEl = el('div', { 'aria-live': 'polite' });
+    const formEl = ui.inlineForm({
         fields: [{ name: 'email', label: 'E-mail address of your account', type: 'email', required: true, autocomplete: 'email' }],
         submitLabel: 'Send the link',
         onSubmit: async (values) => {
             await api('POST', '/service/password-reset/request', { body: values, quiet: true });
-            $done.empty().append(ui.banner('info', 'If there is an account with this address, a mail with a link is on its way. The link works for 30 minutes.'));
+            fill(doneEl, ui.banner('info', 'If there is an account with this address, a mail with a link is on its way. The link works for 30 minutes.'));
         },
     });
-    showAccountPage('Lost password', 'A link to choose a new one is mailed to the address of your account.', $form, $done);
-    $form.find('input').first().trigger('focus');
+    showAccountPage('Lost password', 'A link to choose a new one is mailed to the address of your account.', formEl, doneEl);
+    formEl.querySelector('input').focus();
 }
 
 async function showReset(token) {
@@ -304,7 +303,7 @@ async function showReset(token) {
         showAccountPage('Choose a new password', 'This link is not valid any more. Ask for a new one.', el('p', {}, ui.link('#/forgot', 'Lost password')));
         return;
     }
-    const $form = ui.inlineForm({
+    const formEl = ui.inlineForm({
         fields: [
             { name: 'password', label: 'New password', type: 'password', required: true, autocomplete: 'new-password', hint: '8 to 128 characters.' },
             { name: 'repeat', label: 'New password again', type: 'password', required: true, autocomplete: 'new-password', send: false },
@@ -318,18 +317,18 @@ async function showReset(token) {
             ui.notice('ok', 'Your password is changed. Sign in with it.');
         },
     });
-    showAccountPage('Choose a new password', null, $form);
-    $form.find('input').first().trigger('focus');
+    showAccountPage('Choose a new password', null, formEl);
+    formEl.querySelector('input').focus();
 }
 
 // Called by Athena UI with what is typed in its login form
 async function login({ username, password }) {
-    const $submit = $('#loginForm-submit-login');
+    const submitEl = document.querySelector('#loginForm-submit-login');
     if (!username?.trim() || !password) {
         notice('error', 'Enter your username and password');
         return;
     }
-    $submit.prop('disabled', true);
+    submitEl.disabled = true;
     try {
         // session "cookie": the server sets an HttpOnly cookie and sends no token (AES-17)
         const result = await api('POST', '/auth/login', { body: { username: username.trim(), password, session: 'cookie' }, quiet: true });
@@ -337,7 +336,7 @@ async function login({ username, password }) {
             // the password was right; the second factor decides (AES-19)
             clearNotices();
             clearWrapper();
-            showSecondFactor($('#wrapper'), result.challenge, {
+            showSecondFactor(document.querySelector('#wrapper'), result.challenge, {
                 recoveryOnly: result.recoveryOnly,
                 onDone: (done) => finishSignIn(done).catch(showError),
                 onBack: (message) => {
@@ -350,9 +349,11 @@ async function login({ username, password }) {
         await finishSignIn(result);
     } catch (err) {
         notice('error', err.status === 401 ? 'Wrong username or password' : errorText(err));
-        $('#loginForm-password-control').val('').trigger('focus');
+        const password = document.querySelector('#loginForm-password-control');
+        password.value = '';
+        password.focus();
     } finally {
-        $submit.prop('disabled', false);
+        submitEl.disabled = false;
     }
 }
 
@@ -427,7 +428,7 @@ async function start() {
         login,
     });
 
-    $('#wrapper').before(el('div', { id: 'notices', 'aria-live': 'polite' }));
+    document.querySelector('#wrapper').before(el('div', { id: 'notices', 'aria-live': 'polite' }));
     addAppearanceMenu();
     onAppearanceChange(({ theme }) => menu?.update({ orientation: orientationOf(theme) }));
     refreshTheme(); // the stylesheet is loaded now: the bar of the browser takes its color

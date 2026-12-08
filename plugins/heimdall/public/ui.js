@@ -7,12 +7,12 @@ const STATES = {
     failing: ['Failing', 'danger'],
 };
 
-export async function render($page, { api, ui }) {
+export async function render(root, { api, ui }) {
     const base = '/plugins/heimdall';
 
     async function draw() {
         const status = await api('GET', `${base}/status`);
-        $page.empty().append(...page(status));
+        ui.fill(root, page(status));
     }
 
     const run = (action) => async () => {

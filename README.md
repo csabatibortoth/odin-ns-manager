@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **2.21.1** - see the [release notes](#release-notes).
+Current version: **3.0.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.0.0 | 2.14.0 | 2.6.0 | 2.1.0 | 2.16.0 |
 | 2.21.1 | 2.14.0 | 2.6.0 | 2.1.0 | 2.14.0 |
 | 2.21.0 | 2.14.0 | 2.6.0 | 2.1.0 | 2.14.0 |
 | 2.20.0 | 2.13.0 | 2.5.0 | 2.1.0 | 2.14.0 |
@@ -843,9 +844,8 @@ for the details.
 
 The user interface is served by the HTTP(S) server of the management API, at
 `http://localhost:45451` by default, and works with the same accounts. It is
-built on [Athena UI](https://github.com/csabatibortoth/athena-ui) (2.6) and jQuery,
-which are served from their packages: the page loads nothing from other servers.
-Athena UI itself has no jQuery since 2.0; the manager's own pages and the plugin API (`$page`) still use it.
+built on [Athena UI](https://github.com/csabatibortoth/athena-ui) (2.16),
+which is served from its package: the page loads nothing from other servers.
 The pages are made of the components of Athena UI: its menu with submenus,
 tabs, cards, stats, badges, buttons, pagination, breadcrumbs, the fields of the
 forms, toasts and dialogs, and its router.
@@ -1174,6 +1174,17 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.0.0
+
+#### Breaking change: plugins
+
+- **jQuery is gone** (ATH-17). The page of a plugin gets a plain DOM element, and the building blocks in `ui` return DOM elements. A plugin written for 2.x has to be changed: see [Moving a plugin from Odin 2.x](docs/plugins.md#moving-a-plugin-from-odin-2x). The bundled `heimdall` and `example` plugins are changed.
+
+#### Changed
+
+- Athena UI 2.16.0: on touch screens every control is at least 44 x 44 px.
+- The elements of the pages are made with Athena's `el()`, which refuses unsafe addresses.
 
 ### 2.21.1
 

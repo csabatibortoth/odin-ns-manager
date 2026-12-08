@@ -1233,6 +1233,11 @@ dialog.dialog {
     font-size: 0.9rem;
 }
 
+/* display above would show a hidden one */
+.form-error[hidden] {
+    display: none;
+}
+
 .form .form-message:empty {
     display: none;
 }

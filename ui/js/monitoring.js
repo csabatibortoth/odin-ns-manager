@@ -4,7 +4,7 @@
 import { api, canWriteDns } from './api.js';
 import {
     el, control, button, table, badge, notice, showError, debounce, formDialog, confirmDialog, formatDate,
-    PAGE_SIZE, link, head, options, searchBox, filter, listLoader,
+    PAGE_SIZE, link, head, options, searchBox, filter, listLoader, append, fill, attr, on,
 } from './ui.js';
 import { formatNumber } from './charts.js';
 import { ruleDialog } from './blocking.js';
@@ -22,13 +22,13 @@ const time = (value) => {
 ///--- Query log
 
 // client: the address of a client, to show its queries only
-export async function queries($page, client) {
+export async function queries(pageEl, client) {
     const state = { page: 1, q: '', client: client || '', type: '', status: '', blocked: '' };
     const write = canWriteDns();
-    const $list = el('div');
+    const listEl = el('div');
 
     const load = listLoader(
-        $list,
+        listEl,
         state,
         () => api('GET', '/monitoring/queries', {
             query: { page: state.page, limit: PAGE_SIZE, q: state.q, client: state.client, type: state.type, status: state.status, blocked: state.blocked },
@@ -61,13 +61,13 @@ export async function queries($page, client) {
         load().catch(showError);
     };
 
-    const $client = control({ inputType: 'text', class: 'input', value: state.client || undefined }).attr({ placeholder: 'Any', size: 16, spellcheck: 'false' });
-    $client.on('input', debounce(() => {
-        state.client = $client.val().trim();
+    const clientEl = attr(control({ inputType: 'text', class: 'input', value: state.client || undefined }), { placeholder: 'Any', size: 16, spellcheck: 'false' });
+    on(clientEl, 'input', debounce(() => {
+        state.client = clientEl.value.trim();
         reload();
     }));
 
-    $page.append(
+    append(pageEl, 
         head(
             'Queries',
             button('Refresh', load),
@@ -90,7 +90,7 @@ export async function queries($page, client) {
                 state.q = q;
                 reload();
             }),
-            el('label', {}, 'Client', $client),
+            el('label', {}, 'Client', clientEl),
             filter('Type', options([['', 'All'], ...QUERY_TYPES.map((type) => [type, type])]), (type) => {
                 state.type = type;
                 reload();
@@ -104,19 +104,19 @@ export async function queries($page, client) {
                 reload();
             })
         ),
-        $list
+        listEl
     );
     await load();
 }
 
 ///--- Clients
 
-export async function clients($page) {
+export async function clients(pageEl) {
     const state = { page: 1, q: '', sort: '-lastSeenAt' };
-    const $list = el('div');
+    const listEl = el('div');
 
     const load = listLoader(
-        $list,
+        listEl,
         state,
         () => api('GET', '/monitoring/clients', { query: { page: state.page, limit: PAGE_SIZE, q: state.q, sort: state.sort } }),
         [
@@ -159,7 +159,7 @@ export async function clients($page) {
         load().catch(showError);
     };
 
-    $page.append(
+    append(pageEl, 
         head('Clients', button('Refresh', load)),
         el('p', { class: 'muted', text: 'The addresses that sent a query to the DNS server. A name makes them easier to tell apart.' }),
         el(
@@ -174,7 +174,7 @@ export async function clients($page) {
                 reload();
             }, state.sort)
         ),
-        $list
+        listEl
     );
     await load();
 }
@@ -185,13 +185,13 @@ function topTable(title, columns, rows, empty) {
     return el('section', { class: 'card top' }, el('h3', {}, title, el('span', { class: 'muted', text: ' last 24 hours' })), table(columns, rows, empty));
 }
 
-export async function topLists($el) {
+export async function topLists(holderEl) {
     const [top, metrics] = await Promise.all([api('GET', '/monitoring/top', { query: { limit: 8 } }), api('GET', '/monitoring/metrics')]);
     const count = { title: 'Queries', class: 'num', cell: (row) => formatNumber(row.count, 0) };
     const name = { title: 'Name', class: 'value', cell: (row) => row.name };
     const totals = metrics.totals;
 
-    $el.empty().append(
+    fill(holderEl, 
         el(
             'div',
             { class: 'summary' },

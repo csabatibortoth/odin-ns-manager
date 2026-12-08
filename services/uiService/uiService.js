@@ -6,7 +6,6 @@ const express = require('express');
 
 const UI_FOLDER = path.resolve(__dirname, '../../ui');
 const ATHENA_FOLDER = path.join(path.dirname(require.resolve('athena-ui-js/package.json')), 'src');
-const JQUERY_FOLDER = path.dirname(require.resolve('jquery'));
 
 // The interface needs nothing but its own files, so nothing else is allowed
 const CONTENT_SECURITY_POLICY = [
@@ -37,7 +36,6 @@ function createUi() {
     });
 
     router.use('/vendor/athena-ui', express.static(ATHENA_FOLDER, { index: false }));
-    router.use('/vendor/jquery', express.static(JQUERY_FOLDER, { index: false }));
     router.use(express.static(UI_FOLDER));
 
     return router;

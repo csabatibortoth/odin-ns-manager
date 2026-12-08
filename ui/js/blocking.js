@@ -4,7 +4,7 @@
 import { api, canWriteDns, isAdmin } from './api.js';
 import {
     el, control, button, select, badge, activeBadge, notice, showError, formDialog, confirmDialog, formatDate,
-    PAGE_SIZE, link, breadcrumbs, head, options, fact, card, searchBox, filter, activeFilter, listLoader,
+    PAGE_SIZE, link, breadcrumbs, head, options, fact, card, searchBox, filter, activeFilter, listLoader, append, fill, attr, on,
 } from './ui.js';
 import { formatNumber } from './charts.js';
 
@@ -22,32 +22,33 @@ function listState(list) {
     return badge('Active', 'ok');
 }
 
-export async function blocking($page, listId) {
-    if (listId) return listEntries($page, listId);
+export async function blocking(pageEl, listId) {
+    if (listId) return listEntries(pageEl, listId);
 
     const write = canWriteDns();
-    const $state = el('div', { class: 'summary' });
-    const $lists = el('div');
-    const $rules = el('div');
+    const stateEl = el('div', { class: 'summary' });
+    const listsEl = el('div');
+    const rulesEl = el('div');
     const lists = { page: 1, q: '' };
     const rules = { page: 1, q: '', action: '', active: '' };
     let polling = null;
 
     const loadSettings = async () => {
         const settings = await api('GET', '/blocking/settings');
-        const $mode = select(options(MODES), settings.mode).attr('aria-label', 'Answer for a blocked name').prop('disabled', !write);
-        $mode.on('change', async () => {
+        const modeEl = select(options(MODES), settings.mode, { 'aria-label': 'Answer for a blocked name' });
+        modeEl.disabled = !write;
+        on(modeEl, 'change', async () => {
             try {
-                await api('PATCH', '/blocking/settings', { body: { mode: $mode.val() } });
+                await api('PATCH', '/blocking/settings', { body: { mode: modeEl.value } });
                 notice('ok', 'The answer for a blocked name is changed');
             } catch (err) {
                 showError(err);
             }
             loadSettings().catch(showError);
         });
-        $state.empty().append(
+        fill(stateEl, 
             fact('Blocking', settings.enabled ? badge('On', 'ok') : badge('Off', 'warn')),
-            el('label', { class: 'inline-field' }, 'Answer for a blocked name', $mode),
+            el('label', { class: 'inline-field' }, 'Answer for a blocked name', modeEl),
             el('span', { class: 'spacer' }),
             write
                 ? button(settings.enabled ? 'Switch off' : 'Switch on', async () => {
@@ -60,7 +61,7 @@ export async function blocking($page, listId) {
     };
 
     const loadLists = listLoader(
-        $lists,
+        listsEl,
         lists,
         (state) => api('GET', '/blocking/lists', { query: { page: state.page, limit: PAGE_SIZE, q: state.q, sort: 'name' } }),
         [
@@ -102,13 +103,13 @@ export async function blocking($page, listId) {
         clearTimeout(polling);
         if (result?.items.some(busy)) {
             polling = setTimeout(() => {
-                if ($page[0].isConnected) reloadLists().catch(() => {});
+                if (pageEl.isConnected) reloadLists().catch(() => {});
             }, POLL_SECONDS * 1000);
         }
     }
 
     const loadRules = listLoader(
-        $rules,
+        rulesEl,
         rules,
         (state) => api('GET', '/blocking/rules', { query: { page: state.page, limit: PAGE_SIZE, q: state.q, action: state.action, active: state.active, sort: 'domain' } }),
         [
@@ -135,7 +136,7 @@ export async function blocking($page, listId) {
         load().catch(showError);
     };
 
-    $page.append(
+    append(pageEl, 
         head(
             'Blocking',
             write ? button('Update all lists', async () => {
@@ -149,7 +150,7 @@ export async function blocking($page, listId) {
             class: 'muted',
             text: 'Names the server does not look up: advertising, trackers, malware. They come from the block lists, which are downloaded from an address, and from the rules that are set by hand. The own zones and the standalone records come before the blocking.',
         }),
-        $state,
+        stateEl,
         checkForm(),
         el('div', { class: 'toolbar page-head section-head' }, el('h3', { text: 'Block lists' })),
         el('div', { class: 'toolbar' }, searchBox('Search block lists', (q) => {
@@ -157,7 +158,7 @@ export async function blocking($page, listId) {
             lists.page = 1;
             reloadLists().catch(showError);
         })),
-        $lists,
+        listsEl,
         el('p', { class: 'muted small', text: `A list is matched by the exact name, and downloaded again regularly${isAdmin() ? ': see the settings' : ''}.` }),
         el(
             'div',
@@ -183,41 +184,41 @@ export async function blocking($page, listId) {
                 refilter(rules, loadRules);
             })
         ),
-        $rules
+        rulesEl
     );
     await Promise.all([loadSettings(), reloadLists(), loadRules()]);
 }
 
 // Tells whether a domain is blocked, and why
 function checkForm() {
-    const $domain = control({ inputType: 'text', id: 'check_domain', class: 'input' }).attr({
+    const domainEl = attr(control({ inputType: 'text', id: 'check_domain', class: 'input' }), {
         placeholder: 'ads.example.com', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'none', required: true,
     });
-    const $submit = control({ inputType: 'submit', value: 'Check', class: 'button' });
-    const $result = el('div', { class: 'result', 'aria-live': 'polite' });
+    const submitEl = control({ inputType: 'submit', value: 'Check', class: 'button' });
+    const resultEl = el('div', { class: 'result', 'aria-live': 'polite' });
 
-    const $form = el('form', { class: 'toolbar' }, el('label', { for: 'check_domain', class: 'grow' }, 'Is a domain blocked?', $domain), $submit).on('submit', async (event) => {
+    const formEl = on(el('form', { class: 'toolbar' }, el('label', { for: 'check_domain', class: 'grow' }, 'Is a domain blocked?', domainEl), submitEl), 'submit', async (event) => {
         event.preventDefault();
-        $submit.prop('disabled', true);
+        submitEl.disabled = true;
         try {
-            const r = await api('GET', '/blocking/check', { query: { domain: $domain.val().trim() } });
+            const r = await api('GET', '/blocking/check', { query: { domain: domainEl.value.trim() } });
             let why = 'No rule and no list holds it';
             if (r.rule) why = `The rule of ${r.rule.domain}${r.rule.includeSubdomains && r.rule.domain !== r.domain ? ', which includes the names below it' : ''}: ${r.rule.action === 'block' ? 'blocked' : 'allowed'}`;
             else if (r.lists.length) why = `On the list(s): ${r.lists.map((list) => list.name).join(', ')}`;
-            $result.empty().append(
+            fill(resultEl, 
                 card(r.domain, [
                     ['Result', r.blocked ? badge('Blocked', 'danger') : badge('Not blocked', 'ok')],
                     ['Because', r.enabled ? why : `The blocking is switched off. ${why}`],
                 ])
             );
         } catch (err) {
-            if (err.details?.domain) $result.empty().append(el('p', { class: 'form-error', text: err.details.domain }));
+            if (err.details?.domain) fill(resultEl, el('p', { class: 'form-error', text: err.details.domain }));
             else showError(err);
         } finally {
-            $submit.prop('disabled', false);
+            submitEl.disabled = false;
         }
     });
-    return el('div', { class: 'check' }, $form, $result);
+    return el('div', { class: 'check' }, formEl, resultEl);
 }
 
 function listDialog(list, done) {
@@ -289,20 +290,20 @@ function deleteRule(rule, done) {
 
 ///--- The names of a list
 
-async function listEntries($page, listId) {
+async function listEntries(pageEl, listId) {
     const list = await api('GET', `/blocking/lists/${encodeURIComponent(listId)}`);
     const state = { page: 1, q: '' };
-    const $list = el('div');
+    const listEl = el('div');
 
     const load = listLoader(
-        $list,
+        listEl,
         state,
         () => api('GET', `/blocking/lists/${list.id}/entries`, { query: { page: state.page, limit: 50, q: state.q } }),
         [{ title: 'Domain', cell: (domain) => el('span', { class: 'mono break', text: domain }) }],
         () => (state.q ? 'No name of the list matches the search.' : 'The list has no names: it is not downloaded yet.')
     );
 
-    $page.append(
+    append(pageEl, 
         breadcrumbs({ label: 'Blocking', href: '#/blocking' }, { label: list.name }),
         head(list.name),
         el(
@@ -318,7 +319,7 @@ async function listEntries($page, listId) {
             state.page = 1;
             load().catch(showError);
         })),
-        $list
+        listEl
     );
     await load();
 }
