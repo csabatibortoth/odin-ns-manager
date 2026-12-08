@@ -1,5 +1,5 @@
 // The page: choose the backup, preview, apply. Applying is the import of the API, with the rights of who is signed in.
-const COUNTED = [['zones', 'Zones'], ['records', 'Records'], ['blockLists', 'Block lists'], ['blockRules', 'Block rules']];
+const COUNTED = [['zones', 'Zones'], ['records', 'Records']];
 
 export async function render(root, { api, ui }) {
     const { el, append, fill, button, card, head, notice, select } = ui;
@@ -46,7 +46,7 @@ export async function render(root, { api, ui }) {
     append(
         root,
         head('Import from Pi-hole'),
-        el('p', { class: 'muted', text: 'Takes over a backup of Pi-hole (Settings, Teleporter, Backup). Nothing is changed before you press Import, and nothing is ever deleted.' }),
+        el('p', { class: 'muted', text: 'Takes over the local DNS records of a Pi-hole backup (Settings, Teleporter, Backup). Nothing is changed before you press Import, and nothing is ever deleted.' }),
         el(
             'section',
             { class: 'card' },

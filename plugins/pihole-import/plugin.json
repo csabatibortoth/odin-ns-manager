@@ -1,7 +1,7 @@
 {
     "name": "pihole-import",
     "version": "0.1.0",
-    "description": "Takes over the records and lists of a Pi-hole backup (Teleporter). In development: it recognizes the file, and converts nothing yet.",
+    "description": "Takes over the local DNS records of a Pi-hole backup (Teleporter). In development: it recognizes the file, and converts nothing yet.",
     "main": "index.js",
     "roles": ["admin"],
     "ui": { "label": "Import from Pi-hole", "script": "ui.js", "group": "Plugins" }

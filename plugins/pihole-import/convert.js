@@ -1,3 +1,4 @@
+// Only the DNS records of Pi-hole are taken over (local A / AAAA records and CNAMEs); nothing else of it.
 // A CONVERTER, not a second importer: a Pi-hole Teleporter backup becomes a document of the import of the API
 // (POST /api/backup/import), which checks every item as it checks a hand-made one. Nothing is written here, and
 // nothing of the file is logged (names of a person's devices are personal data).
