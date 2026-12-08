@@ -119,6 +119,7 @@ function udpLimit(raw) {
 function truncate(query) {
     query._answers = [];
     query._authority = [];
+    query._additional = [];
     query._anCount = 0;
     query._flags.tc = true;
     query._flags.rcode = 0;
