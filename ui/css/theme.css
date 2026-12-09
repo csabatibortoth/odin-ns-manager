@@ -293,6 +293,17 @@ body:not(.signed-in) #header_tools {
     text-transform: uppercase;
 }
 
+/* The language, in the menu of the look (AES-99). 16px: a smaller field makes iOS zoom in */
+.dropdown-language {
+    padding: 4px 8px 8px;
+}
+
+.dropdown-language select {
+    width: 100%;
+    min-height: 44px;
+    font-size: 1rem;
+}
+
 .dropdown-item {
     border-radius: 6px;
 }

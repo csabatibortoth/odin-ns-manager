@@ -5,6 +5,8 @@
 // server refuses a change that comes with the cookie without it (another site can not add such a header).
 
 // a token of an older version, kept in the tab: no longer used
+import { t } from './i18n.js';
+
 try {
     sessionStorage.removeItem('odin.token');
 } catch {
@@ -82,13 +84,13 @@ export async function api(method, path, { query = {}, body, quiet = false } = {}
             credentials: 'same-origin',
         });
     } catch {
-        throw new ApiError(0, 'The server can not be reached');
+        throw new ApiError(0, t('od.shell.unreachable'));
     }
 
     if (response.status === 204) return null;
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-        const error = new ApiError(response.status, data?.error || `Request failed (${response.status})`, data?.details);
+        const error = new ApiError(response.status, data?.error || t('od.api.failed', { status: response.status }), data?.details);
         if (response.status === 401 && !quiet) sessionEnded(error);
         throw error;
     }

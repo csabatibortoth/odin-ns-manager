@@ -9,6 +9,7 @@ import {
     el as athenaElement, setContent,
 } from '../vendor/athena-ui/athena-ui.js';
 import { HTMLControlGenerator } from '../vendor/athena-ui/controls.js';
+import { t, language } from './i18n.js';
 
 ///--- Elements
 
@@ -78,7 +79,7 @@ export function select(items, value, attributes = {}) {
 // kind: 'ok', 'warn' or 'danger'; without one the badge is neutral
 const BADGE_VARIANTS = { ok: 'success', warn: 'warning', danger: 'error' };
 export const badge = (text, kind = '') => generateBadge({ text, variant: BADGE_VARIANTS[kind] || 'neutral' });
-export const activeBadge = (active) => (active ? badge('Active', 'ok') : badge('Inactive', 'warn'));
+export const activeBadge = (active) => (active ? badge(t('od.ui.active'), 'ok') : badge(t('od.ui.inactive'), 'warn'));
 
 // A figure of the dashboard: the stat of Athena UI, with a note below it
 export function stat(label, value, note) {
@@ -97,7 +98,7 @@ export function banner(kind, text) {
 export function formatDate(value) {
     if (!value) return '–';
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? '–' : date.toLocaleString();
+    return Number.isNaN(date.getTime()) ? '–' : date.toLocaleString(language());
 }
 
 export function formatDuration(seconds) {
@@ -113,7 +114,7 @@ export const formatBytes = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 export function errorText(err) {
     const details = err?.details && typeof err.details === 'object' ? Object.values(err.details) : [];
-    return details.length ? `${err.message}: ${details.join('; ')}` : err?.message || 'Something went wrong';
+    return details.length ? `${err.message}: ${details.join('; ')}` : err?.message || t('od.ui.error');
 }
 
 ///--- Notices
@@ -141,8 +142,8 @@ export function showError(err) {
 // columns: [{ title, cell: (row) => text or element(s), class }]
 // The table of Athena UI draws it; a cell is a block of its own, so it can hold a badge, a link or buttons. Every cell has the title of its column
 // in data-label: on a narrow screen (a table under 640 px, or under stackAt) every row is shown as a block, with the titles next to the values: the option stack
-export function table(columns, rows, empty = 'Nothing to show.', { stackAt = 640 } = {}) {
-    if (!rows.length) return el('p', { class: 'empty', text: empty });
+export function table(columns, rows, empty = null, { stackAt = 640 } = {}) {
+    if (!rows.length) return el('p', { class: 'empty', text: empty || t('od.ui.nothing') });
     const holder = el('div', { class: 'table-scroll' });
     generateTable({
         parent: holder,
@@ -166,14 +167,14 @@ export function table(columns, rows, empty = 'Nothing to show.', { stackAt = 640
 
 // result is the list envelope of the API: { page, pages, total }
 export function pager(result, go) {
-    const bar = el('div', { class: 'pager' }, el('span', { text: `${result.total} in total` }));
+    const bar = el('div', { class: 'pager' }, el('span', { text: t('od.ui.total', { total: result.total }) }));
     if (result.pages > 1) {
         const pagination = generatePagination({
             total: result.total,
             // The pages of the API are the ones to show
             pageSize: result.limit || Math.ceil(result.total / result.pages),
             page: result.page,
-            label: 'Pages',
+            label: t('od.ui.pages'),
             onChange: (page) => Promise.resolve(go(page)).catch(showError),
         });
         append(bar, pagination.element);
@@ -242,7 +243,7 @@ function saving(onSubmit, { inDialog }) {
 
 // A form on the page. onSubmit(values, raw) saves; when it fails with details: { field: message }, the messages are shown at their fields.
 // With `clear` the form is emptied when it succeeds. intro: a text above the fields.
-export function inlineForm({ intro, fields, submitLabel = 'Save', onSubmit, clear = false }) {
+export function inlineForm({ intro, fields, submitLabel = t('od.ui.save'), onSubmit, clear = false }) {
     const form = generateForm({
         fields: fieldsOf(fields),
         nested: true,
@@ -258,7 +259,7 @@ export function inlineForm({ intro, fields, submitLabel = 'Save', onSubmit, clea
 }
 
 // A form in a dialog of Athena UI, with its own Save and Cancel; the dialog closes when it succeeds
-export function formDialog({ title, intro, fields, submitLabel = 'Save', onSubmit }) {
+export function formDialog({ title, intro, fields, submitLabel = t('od.ui.save'), onSubmit }) {
     showFormDialog({
         title,
         intro,
@@ -273,14 +274,14 @@ export function formDialog({ title, intro, fields, submitLabel = 'Save', onSubmi
 
 // Asks before something that can not be undone. The dialog stays open, with
 // the failure in it, while onConfirm fails.
-export function confirmDialog({ title, message, confirmLabel = 'Delete', onConfirm }) {
+export function confirmDialog({ title, message, confirmLabel = t('od.ui.delete'), onConfirm }) {
     const error = attr(el('p', { class: 'form-error', role: 'alert' }), { hidden: true });
     return athenaDialog({
         title,
         content: [el('p', { text: message }), error],
         buttons: [
             // Cancel has the first focus: Enter on a just opened dialog must not delete anything
-            { text: 'Cancel', value: false, variant: 'secondary', autofocus: true },
+            { text: t('od.ui.cancel'), value: false, variant: 'secondary', autofocus: true },
             { text: confirmLabel, value: true, variant: 'danger' },
         ],
         beforeClose: async (value) => {
@@ -301,7 +302,7 @@ export function confirmDialog({ title, message, confirmLabel = 'Delete', onConfi
 
 // A failure of the form itself, shown at the field: throw fieldError('name', 'message')
 export function fieldError(name, message) {
-    return Object.assign(new Error('Check the marked fields'), { details: { [name]: message } });
+    return Object.assign(new Error(t('od.ui.check-fields')), { details: { [name]: message } });
 }
 
 ///--- Pieces of a page
@@ -336,7 +337,7 @@ export function filter(label, items, onChange, value = '') {
     return el('label', {}, label, choice);
 }
 
-export const activeFilter = (onChange) => filter('State', options([['', 'All'], ['true', 'Active'], ['false', 'Inactive']]), onChange);
+export const activeFilter = (onChange) => filter(t('od.ui.state'), options([['', t('od.ui.all')], ['true', t('od.ui.active')], ['false', t('od.ui.inactive')]]), onChange);
 
 // Loads a page of a list of the API into listEl: a table and its pager.
 // state: { page, ... }; fetch(state) resolves to the list envelope; columns and empty as for table()

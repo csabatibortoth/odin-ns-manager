@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.2.1** - see the [release notes](#release-notes).
+Current version: **3.4.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -15,7 +15,7 @@ It brings four packages together:
 | --- | --- |
 | [njord-ns-server](https://github.com/csabatibortoth/njord-ns-server) | The DNS server: answers queries over UDP and TCP, and looks up unknown names at upstream DNS servers. Its record classes and validators are what the zones are built of |
 | [freya-ns-api](https://github.com/csabatibortoth/freya-ns-api) | The management API: zones and records, standalone records, blocking, monitoring, export and import, the HTTPS certificate, users, authentication, logging and the MongoDB connection |
-| [bragi-ns-client](https://github.com/csabatibortoth/bragi-ns-client) | The DNS client: a cached replacement of `dns.lookup` for outgoing connections, and the DNSSEC validation of the forwarded addresses |
+| [bragi-ns-client](https://github.com/csabatibortoth/bragi-ns-client) | The DNS client: a cached replacement of `dns.lookup` for outgoing connections, and the DNSSEC validation of the forwarded answers |
 | [athena-ui-js](https://github.com/csabatibortoth/athena-ui) | The user interface: page layout, menu, login form and dialogs |
 
 ### Which versions belong together
@@ -27,6 +27,8 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.4.0 | 2.16.0 | 2.9.0 | 2.2.0 | 2.17.1 |
+| 3.3.0 | 2.15.1 | 2.8.0 | 2.1.1 | 2.17.1 |
 | 3.2.1 | 2.15.1 | 2.7.0 | 2.1.1 | 2.17.1 |
 | 3.2.0 | 2.15.1 | 2.7.0 | 2.1.1 | 2.17.1 |
 | 3.1.0 | 2.15.0 | 2.6.1 | 2.1.1 | 2.17.1 |
@@ -68,7 +70,9 @@ never updated one by one on a server.
 | Standalone records: single names without a zone | Available |
 | Blocking: names that are not looked up, from block lists such as hosts files and from rules set by hand | Available |
 | Monitoring: the query log, the clients and the most asked names | Available |
-| DNSSEC validation of the forwarded addresses | Available, off by default |
+| DNSSEC validation of the forwarded answers (addresses and the other record types) | Available, off by default |
+| DNSSEC signing of your own zones, per zone | Available, off by default |
+| Zone files (RFC 1035, as BIND writes them): import with a preview, export of a zone | Available |
 | Export and import of the configuration | Available |
 | HTTPS with a certificate of Let's Encrypt, or one of your own | Available |
 | Swagger UI of the API at `/api/docs` | Available |
@@ -294,7 +298,7 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_NS_CACHE_ENABLED` | `true` | Keep answers in memory |
 | `ODIN_NS_CACHE_MAX_ENTRIES` | `10000` | Size of the cache; the oldest entry is dropped when it is full |
 | `ODIN_NS_NEGATIVE_CACHE_TTL` | `30` | Seconds a "no such name" or "no such record" answer is kept |
-| `ODIN_NS_DNSSEC` | `off` | [DNSSEC](#dnssec) for the forwarded addresses: `off`, `validate` (the signatures are verified here) or `trust-ad` (the validation of the upstream is trusted) |
+| `ODIN_NS_DNSSEC` | `off` | [DNSSEC](#dnssec) for the forwarded answers: `off`, `validate` (the signatures are verified here) or `trust-ad` (the validation of the upstream is trusted) |
 | `ODIN_NS_BLOCKLIST_REFRESH` | `24` | Hours between two downloads of a block list. The switch of the [blocking](#blocking) and its answer are kept in the database, and set on the Blocking page |
 | `ODIN_NS_QUERY_LOG_ENABLED` | `true` | Record the queries for the [monitoring](#monitoring) |
 | `ODIN_QUERY_LOG_RETENTION_DAYS` | `30` | Days a recorded query is kept. `0`: the queries are counted, but not stored |
@@ -425,6 +429,27 @@ Along a CNAME chain inside the zones, the code and the SOA are those of the last
 name. Positive answers carry no authority section (minimal responses, as BIND
 and Knot answer by default): the NS records are answered when they are asked.
 The RA flag is set only for the clients that may use the recursion.
+
+### Zone files
+
+A zone moves from BIND, Knot or a DNS provider, and back, as a **zone file**
+(the text format of RFC 1035). On the Zones page, **Import zone file** reads a
+file and creates the zone; **Preview** first shows what would be created and
+which lines of the file are not taken, each with its line number, and writes
+nothing. On the page of a zone, **Export zone file** saves it as `<zone>.zone`.
+
+- Read: `$ORIGIN` and `$TTL` (also `1h30m`), relative names and `@`, an owner
+  left out, records over several lines in parentheses, comments, A, AAAA, CNAME,
+  NS, PTR, MX, SRV, TXT, CAA, TLSA, SSHFP, NAPTR, SVCB, HTTPS, DNAME, DS, and any
+  type written as `\# <length> <hex>` (RFC 3597).
+- Left out, and listed: `$INCLUDE`, `$GENERATE`, classes other than IN, and the
+  signed data (DNSKEY, RRSIG, NSEC...), which this server makes itself when the
+  zone is signed. A line that is wrong does not stop the import of the others.
+- A zone or record that is here already is kept, or updated from the file
+  (*What is here already*); nothing is deleted. A new zone keeps the serial of
+  the file. A record that is switched off is written as a comment.
+- Checked against BIND 9.18: `named-checkzone` reads the export, and reads back
+  what it writes itself.
 
 ### Zone transfers
 
@@ -634,9 +659,12 @@ switches the recording off; `ODIN_QUERY_LOG_RETENTION_DAYS` and
 
 ### DNSSEC
 
-With `ODIN_NS_DNSSEC` the addresses (A and AAAA) the upstream answers are
-checked with the DNSSEC validation of bragi-ns-client before they are passed
-on. It is off by default.
+#### Checking the answers of the upstream
+
+With `ODIN_NS_DNSSEC` the answers of the upstream are checked with the DNSSEC
+validation of bragi-ns-client before they are passed on: the addresses (A and
+AAAA) and the records of the types NS, PTR, MX, TXT, SRV, CAA, SOA, NAPTR,
+CNAME, DNAME, TLSA, SSHFP, SVCB and HTTPS. It is off by default.
 
 | Mode | Who validates | Cost |
 | --- | --- | --- |
@@ -645,16 +673,54 @@ on. It is off by default.
 
 - A **forged or broken** answer of a signed domain is refused: the client gets
   a server failure, as from any validating resolver.
-- For a **signed** domain nothing but the validated addresses is answered.
+- For a **signed** domain nothing but the validated data is answered: when the
+  upstream's answer is not the one that was validated, the validated data
+  replaces it; where that can not be made into a record, the client gets a
+  server failure.
 - A domain that is **not signed** – most of them – is answered as before.
-- The other record types are not checked, and the answers of this server are
-  not signed themselves.
+- The other types (ANY, DNSKEY, DS...) are not checked.
 
 The dashboard counts the checked lookups, and the Lookup page shows what
 DNSSEC said about a name. The `validate` mode needs a correct system clock,
 and an upstream that hands over the DNSSEC records, which nearly all do.
 
 ![Lookup of a signed name: DNSSEC signed and valid](docs/screenshots/lookup-dnssec.png)
+
+#### Signing your own zones
+
+A zone can be signed, one zone at a time, on the page of the zone (**DNSSEC**
+card) or through the API (`/api/zones/<id>/dnssec`). It is off for every zone
+until you switch it on, and most zones of a home or office network should stay
+like that: a broken signature takes the whole zone down for every resolver that
+checks signatures.
+
+- The key is made by the server (ECDSA P-256, algorithm 13; NSEC for the
+  denial of existence). The page shows the **DS record**: give it to the
+  registrar or to the parent zone. Until the parent has it, nobody checks the
+  signatures. DNSKEY, CDS and CDNSKEY are published at the top of the zone.
+- The card also shows whether the **parent publishes the DS record** (asked of the
+  upstream and validated): *published*, *only some keys*, *not published yet*, or
+  *a different DS record*, which makes validating resolvers refuse the zone.
+  Switching DNSSEC off warns while the parent still has one. Before and after
+  either switch, check by hand: the DS record at the parent (`dig DS <zone>`),
+  and every secondary name server of the zone, which would serve it unsigned.
+  The keys of a zone are one record of the database and every change of them
+  (add, remove, restore) is a single write, so a request that fails or runs at
+  the same time as another never leaves a signed zone without its keys.
+- Signatures are made when a client asks with the DO flag and are kept for a
+  week; the answers of a client without DO are as they were.
+- **Key change:** *Start a key change* adds a second key (both sign). Give the
+  parent the new DS record, wait until the old DS record is out of the caches
+  (its TTL), then remove the old key. *Switch DNSSEC off* only after the DS
+  record at the parent is gone and its TTL has passed.
+- `ODIN_DNSSEC_KEY` (32 random bytes in base64; the installers make one) protects the keys in the database. Keep a
+  copy: without it the keys can not be read, and a signed zone answers SERVFAIL (it is never served unsigned).
+- A **signed zone is not transferred** (AXFR/IXFR are refused): a secondary
+  would serve it unsigned, or with signatures that run out, under the DS
+  record of the parent.
+- An export of the configuration holds the keys only with `include=dnssec`
+  (encrypted with `ODIN_DNSSEC_KEY`, for an admin and not for an API token); the
+  import needs the same key.
 
 ### Who may use the resolver
 
@@ -992,6 +1058,8 @@ send the token with every request as `Authorization: Bearer <token>`.
 | GET, DELETE | `/monitoring/queries` | monitoring roles | The query log |
 | GET | `/monitoring/metrics`, `/monitoring/top` | monitoring roles | The counters of a period, and the most asked names and busiest clients |
 | GET, PATCH, DELETE | `/monitoring/clients`, `/monitoring/clients/:clientId` | monitoring roles | The clients |
+| GET | `/zones/:zoneId/export` | signed in | The zone as a zone file |
+| POST | `/zones/import` | admin | A zone file (text) as a zone; `?dryRun=true` is the preview, `?origin=` names a zone for a file without `$ORIGIN` |
 | GET, POST | `/backup/export`, `/backup/import` | admin | Everything as one JSON document, and reading it back |
 | GET, PUT | `/certificate`; POST `/certificate/renew` | admin | The certificate of HTTPS |
 | GET | `/docs`, `/docs/openapi.json` | anyone | Swagger UI, and the OpenAPI description |
@@ -1189,6 +1257,21 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.4.0
+
+- **DNSSEC signing of your own zones** (AES-34, AES-36), per zone and **off by default**: on the page of a zone, with the DS record for the registrar, the check whether the parent has it, a key change and switching off. ECDSA P-256, NSEC. See [Signing your own zones](#signing-your-own-zones).
+- **DNSSEC validation for every record type** (AES-35): the forwarded answers of MX, TXT, NS, SRV, CAA, SOA, PTR, NAPTR, CNAME, DNAME, TLSA, SSHFP, SVCB and HTTPS are checked like the addresses (with *DNSSEC for forwarded answers* on). AD is set only for what was validated.
+- **Zone files** (AES-37): import (with a preview) and export of a zone in the BIND text format (RFC 1035).
+- Languages (AES-99): the interface is available in 39 languages. The new texts of DNSSEC and zone files are in English until they are translated.
+- Packages: freya-ns-api 2.16.0, njord-ns-server 2.9.0, bragi-ns-client 2.2.0.
+
+Upgrading from 3.3.0:
+
+- Nothing changes for a zone until you switch DNSSEC on for it. The installers (`install.sh`, `install.ps1`) now make `ODIN_DNSSEC_KEY` for a new installation; for an **existing** installation add it yourself (`openssl rand -base64 32`) before you switch signing on, and keep a copy: without it the keys can not be read and the signed zone answers SERVFAIL.
+- A **signed zone is not transferred** (AXFR/IXFR are refused), so secondaries of a zone you sign must be removed first or they serve it unsigned.
+- With DNSSEC validation on, a bogus answer of a signed domain for MX, TXT and the other types is now a server failure, as for addresses.
+- An automatic test deployment (AES-89) that uses `install/` needs the changed `install.sh`: copy `install/` to the servers and run `setup-ci-deploy.sh` again.
 
 ### 3.3.0
 

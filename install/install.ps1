@@ -130,6 +130,13 @@ function KvDel([string]$File, [string]$Key) { if (Test-Path -LiteralPath $File) 
 function StateGet([string]$Key) { KvGet $StateFile $Key }
 function StateSet([string]$Key, [string]$Value) { KvSet $StateFile $Key $Value }
 
+function RandomBase64([int]$Bytes) {
+    $buffer = New-Object byte[] $Bytes
+    $generator = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $generator.GetBytes($buffer) } finally { $generator.Dispose() }
+    return [Convert]::ToBase64String($buffer)
+}
+
 function RandomHex([int]$Bytes) {
     $buffer = New-Object byte[] $Bytes
     $generator = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -372,6 +379,8 @@ function MakeFolders {
 # What the service reads before anything else: what must not be changed in the browser
 function WriteEnvironment {
     if (-not (KvGet $EnvFile 'ODIN_SECRET')) { KvSet $EnvFile 'ODIN_SECRET' (RandomHex 32) }
+    # protects the DNSSEC keys of the zones in the database; never replaced (the keys could not be read any more)
+    if (-not (KvGet $EnvFile 'ODIN_DNSSEC_KEY')) { KvSet $EnvFile 'ODIN_DNSSEC_KEY' (RandomBase64 32) }
     KvSet $EnvFile 'ODIN_SETTINGS_FILE' $SettingsFile
     KvSet $EnvFile 'ODIN_LOG_FOLDER' $LogDir
     KvSet $EnvFile 'ODIN_CONSOLE_LOG' (Join-Path $LogDir 'console.log')

@@ -10,6 +10,7 @@
 const named = require('njord-ns-server');
 const config = require('../../config/config');
 const searchService = require('./searchService');
+const secure = require('./dnssecAnswer');
 // the record types and their data are those of freya-ns-api (no settings are read by this module)
 const dnsData = require('freya-ns-api/services/dnsService/dnsData');
 
@@ -39,7 +40,7 @@ function toRecord(type, data) {
 
 // zone and records are the plain documents of the database. Returns the zone
 // in the form the lookups use; `skipped` lists the records that can not be served.
-function buildZone(zone, records, stamp = '') {
+function buildZone(zone, records, stamp = '', keys = []) {
     const nodes = new Map(); // name -> Map of type -> [{ record, ttl }]
     const names = new Set(); // every name that exists, also the ones without records of their own
     const skipped = [];
@@ -61,7 +62,8 @@ function buildZone(zone, records, stamp = '') {
         }
     }
 
-    return { name: zone.name, stamp, nodes, names, skipped, records: records.length - skipped.length, history: [] };
+    const built = { name: zone.name, stamp, nodes, names, skipped, records: records.length - skipped.length, history: [] };
+    return keys.length ? secure.secure(built, keys) : built;
 }
 
 // The changes of a zone are kept in memory, for IXFR (RFC 1995): the differences between the versions this process has
@@ -174,6 +176,8 @@ function findZone(name) {
 // The records of a name in its zone: null when the name does not exist, and
 // its CNAME record when it is an alias and has no records of the type itself.
 function lookup(zone, name, type) {
+    // the keys of a signed zone make DNSKEY, CDS and CDNSKEY at its top
+    if (name === zone.name && secure.isSigned(zone) && secure.syntheticOf(zone).has(type)) return secure.syntheticOf(zone).get(type);
     let node = zone.nodes.get(name);
     if (!node && !zone.names.has(name)) {
         // A wildcard only stands for the names below the closest name that exists
@@ -236,16 +240,17 @@ function own(name, type) {
 // A negative answer of a zone (NXDOMAIN, or NODATA: the name has no record of the type) carries the SOA record of the
 // zone in the authority section, so a resolver can cache it (RFC 2308 3, 5). Its TTL is the smaller of the SOA
 // record's own TTL and its minimum field: how long the negative answer may be kept.
-function addNegative(query, zone) {
+function addNegative(query, zone, name, kind, signed) {
     const soa = zone.nodes.get(zone.name)?.get('SOA')?.[0];
     if (!soa) return;
     query.addAuthority(zone.name, soa.record, Math.min(soa.ttl, soa.record.ttl));
+    if (signed && secure.isSigned(zone)) secure.deny(query, zone, name, kind);
 }
 
 // Answers a query of the server when its name is in one of our zones, or has
 // standalone records. Returns where the answer is from, 'zones' or 'records';
 // or false when the name is not ours, and the query is left for the upstream lookup.
-async function resolve(query) {
+async function answer(query, signed) {
     const type = query.type();
     let owner = query.name();
     let name = cleanName(owner);
@@ -262,6 +267,11 @@ async function resolve(query) {
 
     for (let hop = 0; hop <= MAX_CNAME_HOPS; hop++) {
         const { found, zone } = held;
+        if (zone?.broken) {
+            // a signed zone whose keys can not be read is not served unsigned: the validators would take that for an attack
+            query.setError('eserver');
+            return source;
+        }
 
         // A name below a DNAME is answered with the DNAME and a CNAME made from it, to the name under its target
         // (RFC 6672 3.1); then the new name is followed like an alias. The CNAME has the TTL of the DNAME.
@@ -274,6 +284,7 @@ async function resolve(query) {
         if (delegation) {
             if (hop === 0) query._flags.aa = false; // after an alias of ours, aa speaks of the alias
             refer(query, zone, delegation);
+            if (signed && secure.isSigned(zone)) secure.refer(query, zone, delegation.owner);
             return source;
         }
         if (dname) {
@@ -302,11 +313,11 @@ async function resolve(query) {
         if (found === null) {
             // the name, or the last alias of a chain inside our zones, does not exist (RFC 6604: the code is of the last name)
             query.setError('enoname');
-            if (zone) addNegative(query, zone);
+            if (zone) addNegative(query, zone, name, 'nxdomain', signed);
             return source;
         }
         // NODATA: the name exists, but has no record of the type
-        if (found.length === 0 && zone) addNegative(query, zone);
+        if (found.length === 0 && zone) addNegative(query, zone, name, 'nodata', signed);
         for (const answer of found) query.addAnswer(owner, answer.record, answer.ttl);
 
         // An alias is followed, so the client gets the records it asked for as well
@@ -328,12 +339,27 @@ async function resolve(query) {
     return source;
 }
 
+// Answers a query of the server when its name is in one of our zones, or has standalone records (see answer). A client that
+// sets the DO flag also gets the signatures and the proofs of the signed zones.
+async function resolve(query) {
+    const signed = query.edns?.()?.do === true;
+    const source = await answer(query, signed);
+    if (source && signed) {
+        query.setDnssecOk();
+        secure.finish(query, (name) => findZone(cleanName(name)));
+    }
+    return source;
+}
+
 // The content of a zone for a transfer (transferService): its SOA, and every other record in the order of its names.
 // null when the name is not the name of one of our zones.
 function transferZone(name) {
     const zone = zones.get(cleanName(name));
     const soa = zone?.nodes.get(zone.name)?.get('SOA')?.[0];
     if (!soa) return null;
+    // The signatures run out after a week and a secondary would not ask again before the serial changes; a copy without
+    // them would be served unsigned under a DS record at the parent. So a signed zone is not transferred.
+    if (secure.isSigned(zone) || zone.broken) return null;
     const records = [];
     for (const [owner, node] of zone.nodes) {
         for (const [type, list] of node) {
@@ -354,6 +380,17 @@ const models = () => {
     return require('freya-ns-api/model/mongoDB/manager');
 };
 
+// The signing keys of a zone, from the database. A zone that has keys that can not be read (the key of the server is
+// missing or wrong) is `broken`: it answers SERVFAIL, it is never served unsigned.
+async function keysOfZone(zone) {
+    try {
+        return { keys: await require('freya-ns-api/services/dnsService/dnssecService').keysOf(zone), broken: false };
+    } catch (err) {
+        logs().addErrorLogErrorEntry(`DNSSEC keys of ${zone.name} can not be used, the zone answers SERVFAIL - `, err.message);
+        return { keys: [], broken: true };
+    }
+}
+
 let running = null;
 let queued = false;
 let timer = null;
@@ -367,11 +404,16 @@ const serialListeners = [];
 async function load() {
     const { Zone, Record } = models();
     const stored = await Zone.find({ active: true }).lean();
+    // The revision of the key set of each zone is part of its stamp: keys are committed before the serial is raised, so a
+    // failure in between (or a change of the keys alone) must not leave the zone served with stale keys or stale
+    // absence of keys (review of AES-34). Zones without keys have no document.
+    const keySets = new Map((await require('freya-ns-api/model/mongoDB/zoneKeyModel').find({}, 'zone updatedAt keys._id').lean())
+        .map((set) => [String(set.zone), `${set.updatedAt?.getTime()}.${set.keys.map((key) => key._id).join('+')}`]));
 
     const next = [];
     const changed = new Map(); // id -> { zone, stamp, records }
     for (const zone of stored) {
-        const stamp = `${zone._id}:${zone.soa.serial}:${zone.updatedAt?.getTime()}`;
+        const stamp = `${zone._id}:${zone.soa.serial}:${zone.updatedAt?.getTime()}:${keySets.get(String(zone._id)) ?? 'nokeys'}`;
         const current = zones.get(zone.name);
         if (current?.stamp === stamp) next.push(current);
         else changed.set(String(zone._id), { zone, stamp, records: [] });
@@ -383,7 +425,9 @@ async function load() {
         for (const record of records) changed.get(String(record.zone)).records.push(record);
 
         for (const { zone, stamp, records: own } of changed.values()) {
-            const built = buildZone(zone, own, stamp);
+            const { keys, broken } = await keysOfZone(zone);
+            const built = buildZone(zone, own, stamp, keys);
+            if (broken) built.broken = true;
             const previous = zones.get(zone.name);
             built.history = historyOf(previous, built);
             if (!previous || serialOf(previous) !== serialOf(built)) newSerials.push(built.name);
