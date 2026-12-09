@@ -29,6 +29,7 @@ const FREYA_ENV = {
     FREYA_SERVER_NAME: config.serverName,
     FREYA_COMPANY_NAME: config.companyName,
     FREYA_SECRET: config.secret,
+    FREYA_DNSSEC_KEY: config.dnssecKey,
     FREYA_TYPE: config.type,
     FREYA_HTTP_ENABLED: config.httpEnabled,
     FREYA_HTTP_PORT: config.httpServerPort,

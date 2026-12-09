@@ -182,6 +182,7 @@ state_get() { kv_get "$STATE_FILE" "$1"; }
 state_set() { kv_set "$STATE_FILE" "$1" "$2"; }
 
 random_hex() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+random_base64() { head -c "$1" /dev/urandom | base64 | tr -d '\n'; }
 mask_uri() { printf '%s' "$1" | sed 's#//[^@/]*@#//***@#'; }
 is_root() { [ "$(id -u)" = 0 ]; }
 own() { if is_root; then chown "$@"; fi; }
@@ -436,6 +437,8 @@ make_user_and_folders() {
 write_environment() {
     [ -f "$ENV_FILE" ] || { : > "$ENV_FILE"; chmod 640 "$ENV_FILE"; }
     [ -n "$(kv_get "$ENV_FILE" ODIN_SECRET)" ] || kv_set "$ENV_FILE" ODIN_SECRET "$(random_hex 32)"
+    # protects the DNSSEC keys of the zones in the database; never replaced (the keys could not be read any more)
+    [ -n "$(kv_get "$ENV_FILE" ODIN_DNSSEC_KEY)" ] || kv_set "$ENV_FILE" ODIN_DNSSEC_KEY "$(random_base64 32)"
     kv_set "$ENV_FILE" ODIN_SETTINGS_FILE "$SETTINGS_FILE"
     kv_set "$ENV_FILE" ODIN_LOG_FOLDER "$LOG_DIR"
     kv_set "$ENV_FILE" ODIN_HTTPS_KEY "$DATA_DIR/sslcert/server.key"

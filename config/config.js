@@ -407,6 +407,11 @@ const SETTINGS = [
     { group: 'HTTPS certificate', key: 'httpsKeyFile', env: 'ODIN_HTTPS_KEY', type: 'string', fallback: 'sslcert/server.key', label: 'Own certificate: private key file', editable: false },
     { group: 'HTTPS certificate', key: 'httpsCertFile', env: 'ODIN_HTTPS_CERT', type: 'string', fallback: 'sslcert/server.crt', label: 'Own certificate: certificate file', editable: false },
     {
+        group: 'DNSSEC', key: 'dnssecKey', env: 'ODIN_DNSSEC_KEY', type: 'string', fallback: '', label: 'Key that protects the DNSSEC keys of the zones',
+        editable: false, secret: true, empty: true,
+        hint: '32 random bytes in base64 (openssl rand -base64 32). The installer makes one. Keep a copy: without it the signing keys of the zones can not be read, and a signed zone answers SERVFAIL.',
+    },
+    {
         group: 'HTTPS certificate', key: 'httpsKeyPassphrase', env: 'ODIN_HTTPS_KEY_PASSPHRASE', type: 'string', fallback: '', label: 'Own certificate: passphrase of the key',
         editable: false, secret: true, empty: true,
     },
