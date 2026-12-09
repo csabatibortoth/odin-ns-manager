@@ -13,8 +13,9 @@ const signing = require('freya-ns-api/services/dnsService/dnssec');
 const dnsData = require('freya-ns-api/services/dnsService/dnsData');
 const config = require('../../config/config');
 const blockService = require('./blockService');
+const forwardRules = require('./forwardRules');
 
-const UPSTREAM_SETTINGS = ['nsUpstreamServers', 'nsUpstreamTimeout', 'nsUpstreamTries', 'nsDnssec'];
+const UPSTREAM_SETTINGS = ['nsUpstreamServers', 'nsUpstreamTimeout', 'nsUpstreamTries', 'nsDnssec', 'nsForwardRules'];
 // The record types DNSSEC is checked for: the ones bragi-ns-client looks up
 const FAMILIES = { A: 4, AAAA: 6 };
 // ... and the other types, validated by the resolver of bragi-ns-client (AES-35)
@@ -31,6 +32,19 @@ const createRecursor = () =>
     });
 
 let recursor = createRecursor();
+
+// Conditional forwarding (AES-44): a recursor of its own for each domain with its own servers
+const createRuleRecursors = () =>
+    new Map([...forwardRules.toMap(config.nsForwardRules)].map(([domain, servers]) => [
+        domain,
+        named.createRecursor({ servers, timeout: config.nsUpstreamTimeout, tries: config.nsUpstreamTries }),
+    ]));
+let ruleRecursors = createRuleRecursors();
+
+// The recursor that asks for a name: that of the most specific rule that holds it, else the default upstream
+const recursorFor = (name) => ruleRecursors.get(forwardRules.match(ruleRecursors, name)) || recursor;
+// Names under a rule are not checked with DNSSEC: the servers of a rule are trusted, and an internal domain has no chain to the root
+const forwarded = (name) => ruleRecursors.size > 0 && forwardRules.match(ruleRecursors, name) !== undefined;
 
 // A lookup of bragi-ns-client that validates what the same upstream answers;
 // null when DNSSEC is off. It keeps the keys of the zones it has seen.
@@ -182,7 +196,7 @@ async function aliasesOf(name) {
     const seen = new Set([name.toLowerCase()]);
     let current = name;
     while (chain.length < MAX_ALIASES) {
-        const answers = await recursor.lookup(current, 'CNAME').catch((error) => {
+        const answers = await recursorFor(current).lookup(current, 'CNAME').catch((error) => {
             if (NO_ALIAS.has(error?.code)) return [];
             throw Object.assign(new Error(`the CNAME of ${current} is not known: ${error?.code || error?.message}`), { code: 'ECHAINUNKNOWN' });
         });
@@ -199,8 +213,8 @@ function fetch(key, name, type) {
     let task = pending.get(key);
     if (task) return task;
 
-    const asked = recursor.lookup(name, type).then((answers) => ({ answers }), (error) => ({ error }));
-    const verdict = secureLookup && FAMILIES[type] ? validate(name, type) : secureResolver && TYPES_CHECKED.has(type) ? validateRecords(name, type) : null;
+    const asked = recursorFor(name).lookup(name, type).then((answers) => ({ answers }), (error) => ({ error }));
+    const verdict = forwarded(name) ? null : secureLookup && FAMILIES[type] ? validate(name, type) : secureResolver && TYPES_CHECKED.has(type) ? validateRecords(name, type) : null;
     // Asked next to the lookup itself, so it adds no wait unless the chain is long; only when something can block.
     // null: not asked (see chainOf), [] asked and the name is no alias
     // A chain that could not be learned stays null (unknown): chainOf asks again, and fails the answer if it still can not
@@ -307,6 +321,7 @@ function clearCache() {
 config.onChange((keys) => {
     if (keys.some((key) => UPSTREAM_SETTINGS.includes(key))) {
         recursor = createRecursor();
+        ruleRecursors = createRuleRecursors();
         secureLookup = createSecureLookup();
         secureResolver = createSecureResolver();
         clearCache(); // what another upstream answered is not ours to keep
@@ -321,6 +336,8 @@ module.exports = {
     clearCache,
     cacheSize: () => cache.size,
     upstreamServers: () => recursor.servers(),
+    // The rules of conditional forwarding: [{ domain, servers }], the most specific first
+    forwardRules: () => [...ruleRecursors].map(([domain, rule]) => ({ domain, servers: rule.servers() })).sort((a, b) => b.domain.length - a.domain.length),
     // What DNSSEC said about a name that was looked up: true (signed and valid),
     // false (not signed), or undefined when it was not checked or is not cached
     secureOf: (name, type) => cache.get(`${type}:${name.toLowerCase()}`)?.secure,

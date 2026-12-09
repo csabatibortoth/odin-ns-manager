@@ -1,0 +1,133 @@
+// Conditional forwarding (AES-44): a domain is asked of its own servers, the rest of the default upstream. Two small DNS
+// servers on local ports play the default upstream and the servers of a rule; no network, no database.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { after, before, test } = require('node:test');
+
+for (const name of Object.keys(process.env)) if (name.startsWith('ODIN_')) delete process.env[name];
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'odin-forward-'));
+fs.writeFileSync(path.join(folder, 'settings.json'), '{}');
+const DEFAULT = 53561;
+const CORP = 53562;
+const CORP2 = 53563;
+process.env.ODIN_SETTINGS_FILE = path.join(folder, 'settings.json');
+process.env.ODIN_NS_UPSTREAM = `127.0.0.1:${DEFAULT}`;
+process.env.ODIN_NS_UPSTREAM_TIMEOUT = '500';
+process.env.ODIN_NS_UPSTREAM_TRIES = '1';
+
+const named = require('njord-ns-server');
+const config = require('../config/config');
+const forwardRules = require('../services/serverService/forwardRules');
+const searchService = require('../services/serverService/searchService');
+
+const asked = { default: [], corp: [], corp2: [] };
+// every server answers an A question with its own address, so the answer says who was asked
+const fake = (label, address) => {
+    const server = named.createServer();
+    server.on('query', (q) => {
+        asked[label].push(`${q.type()} ${q.name().toLowerCase()}`);
+        if (q.type() === 'A') q.addAnswer(q.name(), new named.ARecord(address), 60);
+        else if (q.type() === 'PTR') q.addAnswer(q.name(), new named.PTRRecord(`${label}.example`), 60);
+        server.send(q);
+    });
+    return server;
+};
+const servers = [[fake('default', '192.0.2.1'), DEFAULT], [fake('corp', '10.0.0.53'), CORP], [fake('corp2', '10.0.0.54'), CORP2]];
+
+function query(name, type = 'A') {
+    const labels = name.split('.').flatMap((label) => [Buffer.from([label.length]), Buffer.from(label)]);
+    const code = { A: 1, PTR: 12 }[type];
+    const buf = Buffer.concat([Buffer.from([0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]), ...labels, Buffer.from([0, 0, code, 0, 1])]);
+    return named.Query.createQuery(named.Query.parse({ buf }, { address: '127.0.0.1', port: 1 }));
+}
+const answer = async (name, type = 'A') => {
+    const q = query(name, type);
+    await searchService.resolve(q);
+    return q._answers.map((a) => a.rdata.target);
+};
+const rules = (...entries) => config.update({ nsForwardRules: entries });
+
+before(async () => {
+    for (const [server, port] of servers) await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+});
+after(async () => {
+    for (const [server] of servers) await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(folder, { recursive: true, force: true });
+});
+
+test('a rule: its domain parses, a server may have a port or be IPv6, several servers are separated by ;', () => {
+    assert.deepEqual(forwardRules.parse('Corp.Example.=10.0.0.53'), { domain: 'corp.example', servers: ['10.0.0.53'] });
+    assert.deepEqual(forwardRules.parse('10.in-addr.arpa = 192.168.1.1:5353 ; [2001:db8::53]:53'), { domain: '10.in-addr.arpa', servers: ['192.168.1.1:5353', '[2001:db8::53]:53'] });
+    assert.deepEqual(forwardRules.parse('lan=10.0.0.1').domain, 'lan');
+    for (const bad of ['corp.example', 'corp.example=', '=10.0.0.1', 'corp.example=not-an-address', 'corp.example=10.0.0.1;nope', 'bad domain.example=10.0.0.1', '.=10.0.0.1', `${'a'.repeat(64)}.example=10.0.0.1`]) {
+        assert.ok(forwardRules.parse(bad).error, bad);
+    }
+});
+
+test('the setting refuses a duplicate domain, too many servers and too many rules, and says why', () => {
+    assert.equal(forwardRules.check(['a.example=10.0.0.1', 'b.example=10.0.0.2']), true);
+    assert.match(forwardRules.check(['a.example=10.0.0.1', 'A.example=10.0.0.2']), /two rules/);
+    assert.match(forwardRules.check(['a.example=' + Array.from({ length: 9 }, (_, i) => `10.0.0.${i + 1}`).join(';')]), /more than 8 servers/);
+    assert.match(forwardRules.check(Array.from({ length: 101 }, (_, i) => `d${i}.example=10.0.0.1`)), /at most 100/);
+    assert.throws(() => config.update({ nsForwardRules: ['corp.example'] }), (err) => /domain=server/.test(err.details.nsForwardRules));
+});
+
+test('the most specific domain holds a name, at a label border', () => {
+    const map = forwardRules.toMap(['corp.example=10.0.0.1', 'dev.corp.example=10.0.0.2', '10.in-addr.arpa=10.0.0.3']);
+    assert.equal(forwardRules.match(map, 'corp.example'), 'corp.example');
+    assert.equal(forwardRules.match(map, 'HR.Corp.Example.'), 'corp.example');
+    assert.equal(forwardRules.match(map, 'a.b.dev.corp.example'), 'dev.corp.example');
+    assert.equal(forwardRules.match(map, 'notcorp.example'), undefined);
+    assert.equal(forwardRules.match(map, 'example'), undefined);
+    assert.equal(forwardRules.match(map, '5.3.2.10.in-addr.arpa'), '10.in-addr.arpa');
+    assert.equal(forwardRules.match(map, '5.3.2.11.in-addr.arpa'), undefined);
+});
+
+test('a name under a rule goes to the servers of the rule, every other name to the default upstream', async () => {
+    rules('corp.example=127.0.0.1:' + CORP);
+    searchService.clearCache();
+    assert.deepEqual(await answer('hr.corp.example'), ['10.0.0.53']);
+    assert.deepEqual(await answer('corp.example'), ['10.0.0.53']);
+    assert.deepEqual(await answer('notcorp.example'), ['192.0.2.1'], 'not below corp.example');
+    assert.deepEqual(await answer('www.example.org'), ['192.0.2.1']);
+    assert.ok(!asked.default.some((entry) => entry.includes('corp.example') && !entry.includes('notcorp')), 'the default upstream never saw corp.example');
+    assert.deepEqual(searchService.forwardRules(), [{ domain: 'corp.example', servers: ['127.0.0.1:' + CORP] }]);
+});
+
+test('a reverse zone can be forwarded; the most specific rule wins', async () => {
+    rules('10.in-addr.arpa=127.0.0.1:' + CORP, '20.10.in-addr.arpa=127.0.0.1:' + CORP2, 'corp.example=127.0.0.1:' + CORP);
+    searchService.clearCache();
+    assert.deepEqual(await answer('5.4.3.10.in-addr.arpa', 'PTR'), ['corp.example']);
+    assert.deepEqual(await answer('5.4.20.10.in-addr.arpa', 'PTR'), ['corp2.example']);
+    assert.deepEqual(await answer('5.4.3.11.in-addr.arpa', 'PTR'), ['default.example']);
+    assert.deepEqual(searchService.forwardRules().map((rule) => rule.domain), ['20.10.in-addr.arpa', '10.in-addr.arpa', 'corp.example']);
+});
+
+test('the servers of a rule are tried in turn: the first one is down, the second answers', async () => {
+    rules('failover.example=127.0.0.1:9;127.0.0.1:' + CORP2);
+    searchService.clearCache();
+    assert.deepEqual(await answer('a.failover.example'), ['10.0.0.54']);
+});
+
+test('a rule that is changed or removed counts at once, also for the answers in the cache', async () => {
+    rules('swap.example=127.0.0.1:' + CORP);
+    searchService.clearCache();
+    assert.deepEqual(await answer('x.swap.example'), ['10.0.0.53']);
+    rules('swap.example=127.0.0.1:' + CORP2);
+    assert.deepEqual(await answer('x.swap.example'), ['10.0.0.54'], 'the new servers, not the cached answer');
+    rules();
+    assert.deepEqual(await answer('x.swap.example'), ['192.0.2.1'], 'no rule: the default upstream');
+    assert.deepEqual(searchService.forwardRules(), []);
+});
+
+test('a rule whose servers do not answer fails the name; it does not fall back to the default upstream', async () => {
+    rules('dead.example=127.0.0.1:9');
+    searchService.clearCache();
+    const q = query('a.dead.example');
+    await searchService.resolve(q);
+    assert.deepEqual(q._answers, []);
+    assert.equal(q._flags.rcode, 2, 'SERVFAIL, not an empty answer');
+    assert.ok(!asked.default.some((entry) => entry.includes('dead.example')), 'a private name is not sent to the outside');
+});

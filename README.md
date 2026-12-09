@@ -64,6 +64,7 @@ never updated one by one on a server.
 | --- | --- |
 | DNS server over UDP and TCP | Available |
 | Forwarding of unknown names to upstream DNS servers | Available |
+| Conditional forwarding: a domain to its own servers | Available |
 | In-memory cache of answers | Available |
 | Management API: users and authentication | Available |
 | Zones and records stored in MongoDB, answered from memory | Available |
@@ -286,6 +287,7 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_NS_ZONES_ENABLED` | `true` | Answer the zones and records of the database. Set to `false` to forward every query |
 | `ODIN_NS_ZONE_REFRESH` | `10` | Seconds between two checks of the database for changed zones |
 | `ODIN_NS_UPSTREAM` | `1.1.1.1,1.0.0.1` | Comma separated DNS servers that are asked for unknown names. Empty means the DNS servers of the system |
+| `ODIN_NS_FORWARD` | empty | Comma separated rules `domain=server;server`: the domain and every name below it are asked of those servers instead of the upstream above, e.g. `corp.example=10.0.0.53;10.0.0.54,10.in-addr.arpa=192.168.1.1`. See [Conditional forwarding](#conditional-forwarding) |
 | `ODIN_NS_TRANSFER_ALLOWED` | empty | Comma separated addresses and CIDR ranges of the secondary name servers that may copy the zones. Empty: no zone transfer for anybody. See [Zone transfers](#zone-transfers) |
 | `ODIN_NS_NOTIFY` | empty | Comma separated addresses (with `:port` when it is not 53, `[2001:db8::53]:5353` for IPv6) of the secondaries that are told when a zone changes (NOTIFY). See [Zone transfers](#zone-transfers) |
 | `ODIN_NS_TRANSFER_KEY_NAME` / `ODIN_NS_TRANSFER_KEY_ALGORITHM` / `ODIN_NS_TRANSFER_KEY_SECRET` | empty / `hmac-sha256` / empty | The TSIG key the secondaries must sign with (name and secret both set): `hmac-sha256`, `-384` or `-512`, the secret in base64 |
@@ -791,6 +793,30 @@ up; a query for another type is answered with "not implemented".
 
 The cache lives in the memory of the process and is empty after a restart. It
 is only for the answers of the upstream; the own zones are not in it.
+
+### Conditional forwarding
+
+A network with an Active Directory, or behind a VPN, has names that only its own DNS servers know (`corp.example`, or the
+reverse zone `10.in-addr.arpa`). A **rule** sends such a domain, and every name below it, to servers of its own; all other
+names go to the upstream servers as before. Rules are the setting *Domains with their own upstream servers*
+(`ODIN_NS_FORWARD`), changed at once, one rule per entry:
+
+```
+corp.example=10.0.0.53;10.0.0.54
+10.in-addr.arpa=192.168.1.1:5353
+```
+
+- The servers of a rule are separated by `;` and tried in turn, like the upstream servers; a server may have a `:port`
+  (`[2001:db8::53]:53` for IPv6).
+- The **most specific** domain wins: with rules for `corp.example` and `dev.corp.example`, `a.dev.corp.example` goes to the
+  second. A domain holds itself and the names below it at a label border: `corp.example` does not hold `notcorp.example`.
+- The **zones of this server come first**: a name in an own zone is answered here and never forwarded.
+- When the servers of a rule do not answer, the name fails (SERVFAIL). It is **never sent to the default upstream**: a
+  private name is not leaked to the outside.
+- Answers of a forwarded domain are **not checked with DNSSEC**, whatever *DNSSEC for forwarded answers* says: the servers
+  you name are trusted, and an internal domain has no chain to the root. They are never marked as authenticated (AD).
+- At most 100 rules and 8 servers a rule; a domain can have one rule only (put its servers into one entry). The cache works as
+  for the other names; a changed rule empties it.
 
 ## Synchronization
 

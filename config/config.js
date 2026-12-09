@@ -197,6 +197,14 @@ const SETTINGS = [
         live: true, hint: 'Comma separated addresses, with an optional port. Empty: the DNS servers of the system.',
         check: (value) => value.every(isUpstream) || 'must be IP addresses, e.g. 1.1.1.1 or 192.0.2.1:5353',
     },
+    {
+        group: 'Forwarding', key: 'nsForwardRules', env: 'ODIN_NS_FORWARD', type: 'list', fallback: [], label: 'Domains with their own upstream servers',
+        live: true,
+        hint: 'Comma separated rules domain=servers: corp.example=10.0.0.53;10.0.0.54 sends corp.example and every name below it to those servers (tried in turn); ' +
+            '10.in-addr.arpa=192.168.1.1 does the same for a reverse zone. The most specific domain wins; the other names go to the upstream servers above. ' +
+            'Zones of this server are answered here and never forwarded. These answers are not checked with DNSSEC: the servers you name are trusted.',
+        check: (value) => require('../services/serverService/forwardRules').check(value),
+    },
     { group: 'Forwarding', key: 'nsUpstreamTimeout', env: 'ODIN_NS_UPSTREAM_TIMEOUT', type: 'int', fallback: 2000, label: 'Upstream timeout (milliseconds)', live: true, min: 100, max: 60000 },
     { group: 'Forwarding', key: 'nsUpstreamTries', env: 'ODIN_NS_UPSTREAM_TRIES', type: 'int', fallback: 2, label: 'Upstream attempts', live: true, min: 1, max: 10 },
     { group: 'Forwarding', key: 'nsCacheEnabled', env: 'ODIN_NS_CACHE_ENABLED', type: 'bool', fallback: true, label: 'Keep answers in the cache', live: true },
