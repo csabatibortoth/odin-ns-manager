@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.4.0** - see the [release notes](#release-notes).
+Current version: **3.5.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.5.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.4.0 | 2.16.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.3.0 | 2.15.1 | 2.8.0 | 2.1.1 | 2.17.1 |
 | 3.2.1 | 2.15.1 | 2.7.0 | 2.1.1 | 2.17.1 |
@@ -1257,6 +1258,16 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.5.0
+
+- **Reverse zones** (AES-39, freya-ns-api 2.17.0): *New reverse zone* on the Zones page makes the zone from a network (`192.168.1.0/24` becomes `1.168.192.in-addr.arpa`, IPv6 `2001:db8::/32` becomes `8.b.d.0.1.0.0.2.ip6.arpa`).
+- **The PTR record with the address**: the record dialog has *Also create the PTR record* for A and AAAA records. The message says what became of it: created, no reverse zone here (and which one to create), already there, or the address has a PTR of another name (left as it is).
+- **Zone checks**: an A or AAAA record without a PTR, a PTR of another name, and a PTR whose host has no such address are reported (only where both zones are on this server).
+- Languages (AES-99, AES-110): the texts of DNSSEC, zone files, reverse zones and PTR are translated in 38 languages (machine wording, to be read by native speakers).
+- Packages: freya-ns-api 2.17.0, njord-ns-server 2.9.0, bragi-ns-client 2.2.0.
+
+Upgrading from 3.4.0: nothing to do.
 
 ### 3.4.0
 
