@@ -206,8 +206,8 @@ const SETTINGS = [
         live: true, min: 1, max: 86400,
     },
     {
-        group: 'Forwarding', key: 'nsDnssec', env: 'ODIN_NS_DNSSEC', type: 'string', fallback: 'off', label: 'DNSSEC for forwarded addresses', live: true,
-        hint: 'Checks the A and AAAA answers of the upstream with bragi-ns-client. A forged answer of a signed domain is refused; the domains that are not signed work as before.',
+        group: 'Forwarding', key: 'nsDnssec', env: 'ODIN_NS_DNSSEC', type: 'string', fallback: 'off', label: 'DNSSEC for forwarded answers', live: true,
+        hint: 'Checks the answers of the upstream (addresses, MX, TXT, NS, SRV, CAA...) with bragi-ns-client. A forged answer of a signed domain is refused; the domains that are not signed work as before.',
         options: [
             { value: 'off', text: 'Off' },
             { value: 'validate', text: 'Validate the signatures here' },

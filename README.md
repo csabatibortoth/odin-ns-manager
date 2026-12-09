@@ -15,7 +15,7 @@ It brings four packages together:
 | --- | --- |
 | [njord-ns-server](https://github.com/csabatibortoth/njord-ns-server) | The DNS server: answers queries over UDP and TCP, and looks up unknown names at upstream DNS servers. Its record classes and validators are what the zones are built of |
 | [freya-ns-api](https://github.com/csabatibortoth/freya-ns-api) | The management API: zones and records, standalone records, blocking, monitoring, export and import, the HTTPS certificate, users, authentication, logging and the MongoDB connection |
-| [bragi-ns-client](https://github.com/csabatibortoth/bragi-ns-client) | The DNS client: a cached replacement of `dns.lookup` for outgoing connections, and the DNSSEC validation of the forwarded addresses |
+| [bragi-ns-client](https://github.com/csabatibortoth/bragi-ns-client) | The DNS client: a cached replacement of `dns.lookup` for outgoing connections, and the DNSSEC validation of the forwarded answers |
 | [athena-ui-js](https://github.com/csabatibortoth/athena-ui) | The user interface: page layout, menu, login form and dialogs |
 
 ### Which versions belong together
@@ -68,7 +68,8 @@ never updated one by one on a server.
 | Standalone records: single names without a zone | Available |
 | Blocking: names that are not looked up, from block lists such as hosts files and from rules set by hand | Available |
 | Monitoring: the query log, the clients and the most asked names | Available |
-| DNSSEC validation of the forwarded addresses | Available, off by default |
+| DNSSEC validation of the forwarded answers (addresses and the other record types) | Available, off by default |
+| DNSSEC signing of your own zones, per zone | Available, off by default |
 | Export and import of the configuration | Available |
 | HTTPS with a certificate of Let's Encrypt, or one of your own | Available |
 | Swagger UI of the API at `/api/docs` | Available |
@@ -294,7 +295,7 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_NS_CACHE_ENABLED` | `true` | Keep answers in memory |
 | `ODIN_NS_CACHE_MAX_ENTRIES` | `10000` | Size of the cache; the oldest entry is dropped when it is full |
 | `ODIN_NS_NEGATIVE_CACHE_TTL` | `30` | Seconds a "no such name" or "no such record" answer is kept |
-| `ODIN_NS_DNSSEC` | `off` | [DNSSEC](#dnssec) for the forwarded addresses: `off`, `validate` (the signatures are verified here) or `trust-ad` (the validation of the upstream is trusted) |
+| `ODIN_NS_DNSSEC` | `off` | [DNSSEC](#dnssec) for the forwarded answers: `off`, `validate` (the signatures are verified here) or `trust-ad` (the validation of the upstream is trusted) |
 | `ODIN_NS_BLOCKLIST_REFRESH` | `24` | Hours between two downloads of a block list. The switch of the [blocking](#blocking) and its answer are kept in the database, and set on the Blocking page |
 | `ODIN_NS_QUERY_LOG_ENABLED` | `true` | Record the queries for the [monitoring](#monitoring) |
 | `ODIN_QUERY_LOG_RETENTION_DAYS` | `30` | Days a recorded query is kept. `0`: the queries are counted, but not stored |
@@ -634,9 +635,12 @@ switches the recording off; `ODIN_QUERY_LOG_RETENTION_DAYS` and
 
 ### DNSSEC
 
-With `ODIN_NS_DNSSEC` the addresses (A and AAAA) the upstream answers are
-checked with the DNSSEC validation of bragi-ns-client before they are passed
-on. It is off by default.
+#### Checking the answers of the upstream
+
+With `ODIN_NS_DNSSEC` the answers of the upstream are checked with the DNSSEC
+validation of bragi-ns-client before they are passed on: the addresses (A and
+AAAA) and the records of the types NS, PTR, MX, TXT, SRV, CAA, SOA, NAPTR,
+CNAME, DNAME, TLSA, SSHFP, SVCB and HTTPS. It is off by default.
 
 | Mode | Who validates | Cost |
 | --- | --- | --- |
@@ -645,16 +649,45 @@ on. It is off by default.
 
 - A **forged or broken** answer of a signed domain is refused: the client gets
   a server failure, as from any validating resolver.
-- For a **signed** domain nothing but the validated addresses is answered.
+- For a **signed** domain nothing but the validated data is answered: when the
+  upstream's answer is not the one that was validated, the validated data
+  replaces it; where that can not be made into a record, the client gets a
+  server failure.
 - A domain that is **not signed** – most of them – is answered as before.
-- The other record types are not checked, and the answers of this server are
-  not signed themselves.
+- The other types (ANY, DNSKEY, DS...) are not checked.
 
 The dashboard counts the checked lookups, and the Lookup page shows what
 DNSSEC said about a name. The `validate` mode needs a correct system clock,
 and an upstream that hands over the DNSSEC records, which nearly all do.
 
 ![Lookup of a signed name: DNSSEC signed and valid](docs/screenshots/lookup-dnssec.png)
+
+#### Signing your own zones
+
+A zone can be signed, one zone at a time, on the page of the zone (**DNSSEC**
+card) or through the API (`/api/zones/<id>/dnssec`). It is off for every zone
+until you switch it on, and most zones of a home or office network should stay
+like that: a broken signature takes the whole zone down for every resolver that
+checks signatures.
+
+- The key is made by the server (ECDSA P-256, algorithm 13; NSEC for the
+  denial of existence). The page shows the **DS record**: give it to the
+  registrar or to the parent zone. Until the parent has it, nobody checks the
+  signatures. DNSKEY, CDS and CDNSKEY are published at the top of the zone.
+- Signatures are made when a client asks with the DO flag and are kept for a
+  week; the answers of a client without DO are as they were.
+- **Key change:** *Start a key change* adds a second key (both sign). Give the
+  parent the new DS record, wait until the old DS record is out of the caches
+  (its TTL), then remove the old key. *Switch DNSSEC off* only after the DS
+  record at the parent is gone and its TTL has passed.
+- `ODIN_DNSSEC_KEY` (32 random bytes in base64; the installers make one) protects the keys in the database. Keep a
+  copy: without it the keys can not be read, and a signed zone answers SERVFAIL (it is never served unsigned).
+- A **signed zone is not transferred** (AXFR/IXFR are refused): a secondary
+  would serve it unsigned, or with signatures that run out, under the DS
+  record of the parent.
+- An export of the configuration holds the keys only with `include=dnssec`
+  (encrypted with `ODIN_DNSSEC_KEY`, for an admin and not for an API token); the
+  import needs the same key.
 
 ### Who may use the resolver
 

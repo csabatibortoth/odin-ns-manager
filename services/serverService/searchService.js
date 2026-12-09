@@ -5,16 +5,20 @@
 // - Answers are cached until their TTL runs out, failed lookups for a short time.
 // - Queries for the same name and type that arrive while a lookup is in flight
 //   wait for that lookup instead of sending their own.
-// - With the nsDnssec setting, the addresses (A and AAAA) are checked with the
-//   DNSSEC validation of bragi-ns-client before they are answered.
+// - With the nsDnssec setting, the answers are checked with the DNSSEC validation of bragi-ns-client before they
+//   are answered: the addresses (A and AAAA) and the other types it can read (see TYPES_CHECKED).
 const named = require('njord-ns-server');
-const { lookup, createLookup, DNSSEC_BOGUS } = require('bragi-ns-client');
+const { lookup, createLookup, createResolver, DNSSEC_BOGUS } = require('bragi-ns-client');
+const signing = require('freya-ns-api/services/dnsService/dnssec');
+const dnsData = require('freya-ns-api/services/dnsService/dnsData');
 const config = require('../../config/config');
 const blockService = require('./blockService');
 
 const UPSTREAM_SETTINGS = ['nsUpstreamServers', 'nsUpstreamTimeout', 'nsUpstreamTries', 'nsDnssec'];
 // The record types DNSSEC is checked for: the ones bragi-ns-client looks up
 const FAMILIES = { A: 4, AAAA: 6 };
+// ... and the other types, validated by the resolver of bragi-ns-client (AES-35)
+const TYPES_CHECKED = new Set(['CNAME', 'DNAME', 'NS', 'PTR', 'MX', 'TXT', 'SRV', 'NAPTR', 'CAA', 'SOA', 'TLSA', 'SSHFP', 'SVCB', 'HTTPS']);
 
 // The longest CNAME chain that is followed for the blocking (AES-49); resolvers stop at about as many
 const MAX_ALIASES = 8;
@@ -36,6 +40,14 @@ const createSecureLookup = () =>
         : createLookup({ dnssec: config.nsDnssec, servers: recursor.servers(), timeout: config.nsUpstreamTimeout, tries: config.nsUpstreamTries }));
 
 let secureLookup = createSecureLookup();
+
+// The same for the other types; null when DNSSEC is off
+const createSecureResolver = () =>
+    (config.nsDnssec === 'off'
+        ? null
+        : createResolver({ dnssec: config.nsDnssec, servers: recursor.servers(), timeout: config.nsUpstreamTimeout, tries: config.nsUpstreamTries }));
+
+let secureResolver = createSecureResolver();
 const dnssec = { secure: 0, insecure: 0, bogus: 0 }; // the checked lookups since the start
 
 // What DNSSEC says about the addresses of a name: { secure, addresses }, or
@@ -50,10 +62,68 @@ function validate(name, type) {
     });
 }
 
+// What DNSSEC says about the records of a type that is not an address: { secure, records, ttl }, or null when it can not
+// tell. Rejects when the answer is bogus.
+function validateRecords(name, type) {
+    return secureResolver.resolve(name, type).then(
+        ({ secure, records, ttl }) => ({ secure, records, ttl }),
+        (error) => {
+            if (error.code === DNSSEC_BOGUS) throw error;
+            return null;
+        }
+    );
+}
+
+// A record of njord-ns-server made from what the validator read of validated data (the data model of freya-ns-api); null
+// for the types it has no model for
+function recordFrom(type, { rdata, data }) {
+    try {
+        switch (type) {
+            case 'CNAME': case 'DNAME': case 'NS': case 'PTR': return dnsData.toRecord(type, { target: data.target });
+            case 'MX': return dnsData.toRecord(type, { exchange: data.exchange, priority: data.priority });
+            case 'SRV': return dnsData.toRecord(type, { priority: data.priority, weight: data.weight, port: data.port, target: data.target });
+            case 'TXT': return dnsData.toRecord(type, { target: data.strings.join('') });
+            case 'CAA': return dnsData.toRecord(type, { flags: data.flags, tag: data.tag, value: data.value });
+            case 'NAPTR': return dnsData.toRecord(type, data);
+            case 'SOA': return new named.SOARecord(data.host, { admin: data.admin, serial: data.serial, refresh: data.refresh, retry: data.retry, expire: data.expire, ttl: data.minimum });
+            default: return data === undefined ? dnsData.toRecord(type, { rdata: rdata.toString('hex') }) : null;
+        }
+    } catch {
+        return null;
+    }
+}
+
+const sameData = (records, validated) => {
+    const wanted = validated.map(({ rdata }) => rdata.toString('hex')).sort();
+    const found = records.map((record) => signing.rdataOf(record).toString('hex')).sort();
+    return wanted.length === found.length && wanted.every((hex, i) => hex === found[i]);
+};
+
+// The answers for a type that is not an address, after the check. What the upstream said is kept when it is what was
+// validated; otherwise (a set that changed between the two questions) the validated data replaces it, and where that
+// can not be made into a record the answer is refused: an unchecked answer must not pass for a signed name.
+function checkedRecords(type, result, verdict) {
+    dnssec[verdict.secure ? 'secure' : 'insecure']++;
+    if (!verdict.secure) return { ...result, secure: false };
+
+    const answers = result.answers ?? [];
+    const own = answers.filter((answer) => answer.record._type === type);
+    if (own.length && sameData(own.map((answer) => answer.record), verdict.records)) return { ...result, secure: true };
+
+    const ttl = own.reduce((min, answer) => Math.min(min, answer.ttl), verdict.ttl || 60);
+    const made = verdict.records.map((validated) => recordFrom(type, validated));
+    if (made.some((record) => record === null)) {
+        throw Object.assign(new Error(`the ${type} answer of the upstream is not the one that was validated`), { code: DNSSEC_BOGUS });
+    }
+    const rest = answers.filter((answer) => answer.record._type !== type);
+    return { answers: [...rest, ...made.map((record) => ({ record, ttl }))], secure: true };
+}
+
 // The answers of the upstream, after the check: a bogus answer is a failure,
 // and for a signed name nothing but the validated addresses is passed on.
 function checked(name, type, result, verdict) {
     if (!verdict) return result;
+    if (verdict.records) return checkedRecords(type, result, verdict);
     dnssec[verdict.secure ? 'secure' : 'insecure']++;
     if (!verdict.secure) return { ...result, secure: false };
 
@@ -119,7 +189,7 @@ function fetch(key, name, type) {
     if (task) return task;
 
     const asked = recursor.lookup(name, type).then((answers) => ({ answers }), (error) => ({ error }));
-    const verdict = secureLookup && FAMILIES[type] ? validate(name, type) : null;
+    const verdict = secureLookup && FAMILIES[type] ? validate(name, type) : secureResolver && TYPES_CHECKED.has(type) ? validateRecords(name, type) : null;
     // Asked next to the lookup itself, so it adds no wait unless the chain is long; only when something can block.
     // null: not asked (see chainOf), [] asked and the name is no alias
     // A chain that could not be learned stays null (unknown): chainOf asks again, and fails the answer if it still can not
@@ -208,8 +278,8 @@ async function resolve(query) {
             query.addAnswer(name, answer.record, answer.ttl);
         }
         // AD, "the data is authentic" (RFC 4035 3.2.3, RFC 6840 5.8): only when DNSSEC validated every address of the
-        // answer, and only for a client that asked for it (AD or DO). Never for the own zones, which are not signed,
-        // nor for blocked answers, nor for the record types that are not validated (AES-92).
+        // answer, and only for a client that asked for it (AD or DO). Never for the own zones, nor for blocked
+        // answers, nor for the record types that are not validated (AES-92, AES-35).
         if (secure && answers.length > 0 && query.adRequested()) query._flags.ad = true;
     } catch (error) {
         query.setError(RESPONSE_CODES[error.code] || 'eserver');
@@ -227,6 +297,7 @@ config.onChange((keys) => {
     if (keys.some((key) => UPSTREAM_SETTINGS.includes(key))) {
         recursor = createRecursor();
         secureLookup = createSecureLookup();
+        secureResolver = createSecureResolver();
         clearCache(); // what another upstream answered is not ours to keep
     }
     if (!config.nsCacheEnabled) clearCache();
