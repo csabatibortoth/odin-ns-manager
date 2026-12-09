@@ -84,14 +84,16 @@ export async function audit(pageEl) {
         () => api('GET', '/audit', { query: { page: state.page, limit: PAGE_SIZE, actor: state.actor, action: state.action, outcome: state.outcome } }),
         [
             { title: t('od.look.time'), cell: (event) => formatDate(event.at) },
-            { title: t('od.audit.who'), cell: actorOf },
+            { title: t('od.audit.who'), class: 'wrap-any', cell: actorOf },
             { title: t('od.audit.action'), cell: (event) => el('span', { class: 'mono', text: event.action }) },
-            { title: t('od.audit.target'), cell: targetOf },
+            { title: t('od.audit.target'), class: 'wrap-any', cell: targetOf },
             { title: t('od.audit.outcome'), cell: outcomeOf },
             { title: t('od.set.from'), cell: (event) => (event.ip ? el('span', { class: 'mono', text: event.ip }) : muted('–')) },
-            { title: t('od.audit.sent'), cell: detailsOf },
+            { title: t('od.audit.sent'), class: 'wrap-any', cell: detailsOf },
         ],
-        () => (state.actor || state.action || state.outcome ? t('od.audit.no-match') : t('od.audit.empty'))
+        () => (state.actor || state.action || state.outcome ? t('od.audit.no-match') : t('od.audit.empty')),
+        // seven columns: stacked as cards up to 900 px, so a tablet in portrait shows every column (AES-114)
+        { stackAt: 900 }
     );
     const reload = () => {
         state.page = 1;

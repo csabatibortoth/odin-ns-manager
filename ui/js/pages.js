@@ -1051,10 +1051,11 @@ export async function users(pageEl) {
                 [
                     {
                         title: t('od.user.username'),
+                        class: 'wrap-any',
                         cell: (user) => [user.username, user.id === session.user.id ? el('span', { class: 'muted', text: t('od.user.you') }) : null],
                     },
-                    { title: t('od.dash.name'), cell: (user) => user.displayName || '–' },
-                    { title: t('od.user.email'), cell: (user) => user.email },
+                    { title: t('od.dash.name'), class: 'wrap-any', cell: (user) => user.displayName || '–' },
+                    { title: t('od.user.email'), class: 'wrap-any', cell: (user) => user.email },
                     {
                         title: t('od.user.role'),
                         cell: (user) => [
@@ -1082,7 +1083,9 @@ export async function users(pageEl) {
                     },
                 ],
                 result.items,
-                t('od.user.no-match')
+                t('od.user.no-match'),
+                // eight columns and up to five buttons a row: stacked as cards up to 900 px (AES-114)
+                { stackAt: 900 }
             ),
             pager(result, (page) => {
                 state.page = page;

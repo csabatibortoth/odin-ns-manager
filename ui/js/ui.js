@@ -340,8 +340,8 @@ export function filter(label, items, onChange, value = '') {
 export const activeFilter = (onChange) => filter(t('od.ui.state'), options([['', t('od.ui.all')], ['true', t('od.ui.active')], ['false', t('od.ui.inactive')]]), onChange);
 
 // Loads a page of a list of the API into listEl: a table and its pager.
-// state: { page, ... }; fetch(state) resolves to the list envelope; columns and empty as for table()
-export function listLoader(listEl, state, fetch, columns, empty) {
+// state: { page, ... }; fetch(state) resolves to the list envelope; columns, empty and tableOptions ({ stackAt }) as for table()
+export function listLoader(listEl, state, fetch, columns, empty, tableOptions) {
     const load = async () => {
         const result = await fetch(state);
         if (result.page > result.pages && result.pages > 0) {
@@ -349,7 +349,7 @@ export function listLoader(listEl, state, fetch, columns, empty) {
             return load();
         }
         fill(listEl,
-            table(typeof columns === 'function' ? columns() : columns, result.items, typeof empty === 'function' ? empty() : empty),
+            table(typeof columns === 'function' ? columns() : columns, result.items, typeof empty === 'function' ? empty() : empty, tableOptions),
             pager(result, (page) => {
                 state.page = page;
                 return load();
