@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.2.1** - see the [release notes](#release-notes).
+Current version: **3.4.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -1255,6 +1255,21 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.4.0
+
+- **DNSSEC signing of your own zones** (AES-34, AES-36), per zone and **off by default**: on the page of a zone, with the DS record for the registrar, the check whether the parent has it, a key change and switching off. ECDSA P-256, NSEC. See [Signing your own zones](#signing-your-own-zones).
+- **DNSSEC validation for every record type** (AES-35): the forwarded answers of MX, TXT, NS, SRV, CAA, SOA, PTR, NAPTR, CNAME, DNAME, TLSA, SSHFP, SVCB and HTTPS are checked like the addresses (with *DNSSEC for forwarded answers* on). AD is set only for what was validated.
+- **Zone files** (AES-37): import (with a preview) and export of a zone in the BIND text format (RFC 1035).
+- Languages (AES-99): the interface is available in 39 languages. The new texts of DNSSEC and zone files are in English until they are translated.
+- Packages: freya-ns-api 2.16.0, njord-ns-server 2.9.0, bragi-ns-client 2.2.0.
+
+Upgrading from 3.3.0:
+
+- Nothing changes for a zone until you switch DNSSEC on for it. The installers (`install.sh`, `install.ps1`) now make `ODIN_DNSSEC_KEY` for a new installation; for an **existing** installation add it yourself (`openssl rand -base64 32`) before you switch signing on, and keep a copy: without it the keys can not be read and the signed zone answers SERVFAIL.
+- A **signed zone is not transferred** (AXFR/IXFR are refused), so secondaries of a zone you sign must be removed first or they serve it unsigned.
+- With DNSSEC validation on, a bogus answer of a signed domain for MX, TXT and the other types is now a server failure, as for addresses.
+- An automatic test deployment (AES-89) that uses `install/` needs the changed `install.sh`: copy `install/` to the servers and run `setup-ci-deploy.sh` again.
 
 ### 3.3.0
 
