@@ -3,10 +3,12 @@
 // A rule is one entry of the setting nsForwardRules: `corp.example=10.0.0.53;10.0.0.54` (the servers are tried in turn,
 // as the default upstream is) or `10.in-addr.arpa=192.168.1.1`. The rule of the most specific domain that holds the
 // name decides; the zones of this server itself come first and are never forwarded.
+const net = require('net');
 const { Resolver } = require('dns');
 
 const MAX_RULES = 100;
 const MAX_SERVERS = 8;
+const MAX_CLAIMED = 4; // names a wrong entry may hold
 const LABEL = '[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?';
 const DOMAIN = new RegExp(`^(?=.{1,253}$)${LABEL}(?:\\.${LABEL})*$`, 'i');
 
@@ -50,7 +52,7 @@ function check(entries) {
 // the settings file are not checked when they are read (only a change through the API is), so this fails CLOSED (AES-44 review):
 // an entry whose domain can be read still claims it, with the servers that are valid and none when no server is, and a name under it
 // then fails instead of going to the default upstream, where a private name must never go. Only an entry whose domain can not be
-// read at all (it starts with no name) is left out; problems says so, and what to fix.
+// read at all (it has no name in it) is left out; problems says so, and what to fix.
 function toMap(entries) {
     const rules = new Map();
     const problems = [];
@@ -62,17 +64,18 @@ function toMap(entries) {
             continue;
         }
         const at = String(entry).indexOf('=');
-        // The domain of a wrong entry: before the =, else the name it starts with, so that a mistyped separator ("corp.example 10.0.0.53",
-        // "corp.example:10.0.0.53") still holds the suffix. Only an entry that starts with no name at all can not hold anything.
-        const lead = (at < 0 ? String(entry) : String(entry).slice(0, at)).trim();
-        const domain = (DOMAIN.test(lead.replace(/\.$/, '')) ? lead : (lead.match(/^[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?/i)?.[0] || '')).toLowerCase().replace(/\.$/, '');
-        if (!DOMAIN.test(domain)) {
-            problems.push(`${parsed.error}: left out (it starts with no domain name)`);
+        // The domains of a wrong entry: every name in the part before the = (all of the entry when there is none), so that quotes, a
+        // scheme or a mistyped separator ("\"corp.example\"=...", "corp.example 10.0.0.53", "corp.example:10.0.0.53") still hold the
+        // suffix. Addresses are not names. An entry with no name in it can not hold anything and is left out.
+        const lead = at < 0 ? String(entry) : String(entry).slice(0, at);
+        const names = [...new Set((lead.match(/[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?/gi) || []).map((name) => name.toLowerCase()).filter((name) => DOMAIN.test(name) && !net.isIP(name)))].slice(0, MAX_CLAIMED);
+        if (!names.length) {
+            problems.push(`${parsed.error}: left out (it has no domain name)`);
             continue;
         }
         const valid = at < 0 ? [] : String(entry).slice(at + 1).split(';').map((server) => server.trim()).filter(isServer).slice(0, MAX_SERVERS);
         problems.push(`${parsed.error}: ${valid.length ? 'only its valid servers are used' : 'the names below it fail until it is fixed'}`);
-        if (!rules.has(domain)) rules.set(domain, valid);
+        for (const domain of names) if (!rules.has(domain)) rules.set(domain, valid);
     }
     return { rules, problems };
 }

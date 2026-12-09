@@ -816,7 +816,7 @@ corp.example=10.0.0.53;10.0.0.54
 - Answers of a forwarded domain are **not checked with DNSSEC**, whatever *DNSSEC for forwarded answers* says: the servers
   you name are trusted, and an internal domain has no chain to the root. They are never marked as authenticated (AD).
 - A wrong rule in the settings file or the environment is not dropped: a rule whose domain can be read still holds it, with the servers that are valid, and
-  with none the names below it fail (SERVFAIL) until it is fixed; the log says which rule. A mistyped separator (`corp.example 10.0.0.53`, `corp.example:10.0.0.53`) still holds the suffix; only an entry that starts with no name is left out (with a warning). Only a change through the settings page or the API is refused.
+  with none the names below it fail (SERVFAIL) until it is fixed; the log says which rule. A mistyped separator, quotes or a scheme (`corp.example 10.0.0.53`, `"corp.example"=10.0.0.53`, `https://corp.example/=...`) still hold the suffix: every name before the `=` is held (up to 4). Only an entry with no name in it is left out (with a warning). Only a change through the settings page or the API is refused.
 - At most 100 rules and 8 servers a rule; a domain can have one rule only (put its servers into one entry). The cache works as
   for the other names; a changed rule empties it.
 
