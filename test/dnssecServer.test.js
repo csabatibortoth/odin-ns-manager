@@ -123,7 +123,7 @@ withDb('switched on over the API: signatures for DO, none without, the key is ne
     assert.equal(status.enabled, true);
     assert.match(status.keys[0].ds, /^example\.test\. IN DS \d+ 13 2 [0-9A-F]{64}$/);
     assert.ok(!JSON.stringify(status).includes('PRIVATE'));
-    const stored = await mongoose.connection.collection('zonekeys').findOne({});
+    const stored = (await mongoose.connection.collection('zonekeys').findOne({})).keys[0];
     assert.ok(!String(stored.secret).includes('PRIVATE') && stored.secret.startsWith('v1.'), 'encrypted');
     await settle(2500); // the zone is read again (refresh 1 s)
 

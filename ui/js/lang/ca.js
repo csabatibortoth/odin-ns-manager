@@ -850,4 +850,12 @@ export default {
   "od.zf.problems": "{count} things need attention",
   "od.zf.line": "Line {line}",
   "od.zf.left-out": "left out",
+  "od.zf.refused": "The file was not imported: it has a fault as a whole, and nothing was written.",
+  "od.dnssec.parent": "DS record at the parent:",
+  "od.dnssec.parent-ok": "published",
+  "od.dnssec.parent-partial": "only some keys",
+  "od.dnssec.parent-missing": "not published yet: the signatures are not checked",
+  "od.dnssec.parent-other": "a different DS record: validating resolvers refuse this zone",
+  "od.dnssec.parent-unknown": "could not be asked",
+  "od.dnssec.off-parent": "The parent still publishes a DS record for this zone: if you switch DNSSEC off now, validating resolvers refuse the zone until it is removed there.",
 };

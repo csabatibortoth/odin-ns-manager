@@ -696,6 +696,15 @@ checks signatures.
   denial of existence). The page shows the **DS record**: give it to the
   registrar or to the parent zone. Until the parent has it, nobody checks the
   signatures. DNSKEY, CDS and CDNSKEY are published at the top of the zone.
+- The card also shows whether the **parent publishes the DS record** (asked of the
+  upstream and validated): *published*, *only some keys*, *not published yet*, or
+  *a different DS record*, which makes validating resolvers refuse the zone.
+  Switching DNSSEC off warns while the parent still has one. Before and after
+  either switch, check by hand: the DS record at the parent (`dig DS <zone>`),
+  and every secondary name server of the zone, which would serve it unsigned.
+  The keys of a zone are one record of the database and every change of them
+  (add, remove, restore) is a single write, so a request that fails or runs at
+  the same time as another never leaves a signed zone without its keys.
 - Signatures are made when a client asks with the DO flag and are kept for a
   week; the answers of a client without DO are as they were.
 - **Key change:** *Start a key change* adds a second key (both sign). Give the

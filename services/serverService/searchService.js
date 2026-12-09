@@ -69,6 +69,8 @@ function validateRecords(name, type) {
         ({ secure, records, ttl }) => ({ secure, records, ttl }),
         (error) => {
             if (error.code === DNSSEC_BOGUS) throw error;
+            // a denial that signatures prove (the name or the type is not there) is a verdict of its own, not a failure
+            if (error.secure === true && (error.code === 'ENODATA' || error.code === 'ENOTFOUND')) return { denied: true };
             return null;
         }
     );
@@ -99,31 +101,40 @@ const sameData = (records, validated) => {
     return wanted.length === found.length && wanted.every((hex, i) => hex === found[i]);
 };
 
-// The answers for a type that is not an address, after the check. What the upstream said is kept when it is what was
-// validated; otherwise (a set that changed between the two questions) the validated data replaces it, and where that
-// can not be made into a record the answer is refused: an unchecked answer must not pass for a signed name.
+// The answers for a type that is not an address, after the check. A signed (secure) answer has the validated records of
+// the type and nothing else: what the upstream said is kept only when it is exactly the validated set, otherwise the
+// validated data replaces it, and where that can not be made into a record the answer is refused. Nothing that was not
+// validated is passed on next to it, so AD never covers an unchecked record (RFC 4035 3.2.3; review of AES-35). A
+// denial that signatures prove is against any record the upstream gives for the name: that is a forgery or a stale
+// answer, and is refused too. Where both agree on the denial, the answer is the upstream's, without AD.
 function checkedRecords(type, result, verdict) {
+    const answers = result.answers ?? [];
+    if (verdict.denied) {
+        dnssec.secure++;
+        if (answers.length) throw Object.assign(new Error(`the upstream gives ${type} records for a name that DNSSEC proves has none`), { code: DNSSEC_BOGUS });
+        return result;
+    }
     dnssec[verdict.secure ? 'secure' : 'insecure']++;
     if (!verdict.secure) return { ...result, secure: false };
 
-    const answers = result.answers ?? [];
     const own = answers.filter((answer) => answer.record._type === type);
-    if (own.length && sameData(own.map((answer) => answer.record), verdict.records)) return { ...result, secure: true };
+    if (own.length === answers.length && own.length && sameData(own.map((answer) => answer.record), verdict.records)) {
+        return { answers: own, secure: true };
+    }
 
     const ttl = own.reduce((min, answer) => Math.min(min, answer.ttl), verdict.ttl || 60);
     const made = verdict.records.map((validated) => recordFrom(type, validated));
     if (made.some((record) => record === null)) {
         throw Object.assign(new Error(`the ${type} answer of the upstream is not the one that was validated`), { code: DNSSEC_BOGUS });
     }
-    const rest = answers.filter((answer) => answer.record._type !== type);
-    return { answers: [...rest, ...made.map((record) => ({ record, ttl }))], secure: true };
+    return { answers: made.map((record) => ({ record, ttl })), secure: true };
 }
 
 // The answers of the upstream, after the check: a bogus answer is a failure,
 // and for a signed name nothing but the validated addresses is passed on.
 function checked(name, type, result, verdict) {
     if (!verdict) return result;
-    if (verdict.records) return checkedRecords(type, result, verdict);
+    if (verdict.records || verdict.denied) return checkedRecords(type, result, verdict);
     dnssec[verdict.secure ? 'secure' : 'insecure']++;
     if (!verdict.secure) return { ...result, secure: false };
 

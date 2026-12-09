@@ -397,7 +397,8 @@ function zoneFileReport(result, preview) {
     return el(
         'div',
         { class: 'result', 'aria-live': 'polite' },
-        el('p', { text: t(preview ? 'od.zf.preview-of' : 'od.zf.done', { zone: result.zone ?? '-' }) }),
+        // a fault of the whole file (no SOA record, a SOA that is not at the top of the zone): nothing is written
+        el('p', { text: t(problems.some((problem) => problem.fatal) ? 'od.zf.refused' : preview ? 'od.zf.preview-of' : 'od.zf.done', { zone: result.zone ?? '-' }) }),
         el('dl', {}, [
             [t('od.zf.read'), String(result.readRecords ?? 0)],
             [t('od.zone.title'), counted('zones')],
@@ -431,7 +432,7 @@ function importZoneFileDialog(done) {
             body: new Blob([text], { type: 'text/plain' }),
         });
         fill(resultEl, zoneFileReport(result, dryRun));
-        if (!dryRun) await done();
+        if (!dryRun && !result.problems?.some((problem) => problem.fatal)) await done();
     };
 
     showDialog({
@@ -521,7 +522,13 @@ async function zoneRecords(pageEl, zoneId) {
         ]);
         zone = current;
         fill(checksEl, zoneChecks(zone, checks.items, write, load));
+        // the DS record at the parent is asked after the page is there: it is a lookup of the upstream
         fill(dnssecEl, dnssec ? zoneDnssec(zone, dnssec, write, load) : null);
+        if (dnssec?.enabled) {
+            api('GET', '/service/dnssec-parent', { query: { zoneId: zone.id }, quiet: true })
+                .then((parent) => fill(dnssecEl, zoneDnssec(zone, dnssec, write, load, parent)))
+                .catch(() => {});
+        }
         if (result.page > result.pages && result.pages > 0) {
             state.page = result.pages;
             return load();
@@ -643,7 +650,7 @@ const TARGET_PLACEHOLDERS = {
 // The problems the checks of the zone found (AES-32), each with its repair: the record to add as it is (an NS record), or
 // the record dialog filled in with the name and the type, when an address has to be typed
 // DNSSEC of a zone (AES-34, AES-36): off until it is switched on; then the keys, the DS record for the parent, the key change
-function zoneDnssec(zone, status, write, reload) {
+function zoneDnssec(zone, status, write, reload, parent = null) {
     const act = (method, path, message) => async () => {
         await api(method, `/zones/${zone.id}/dnssec${path}`);
         notice('ok', message);
@@ -665,6 +672,8 @@ function zoneDnssec(zone, status, write, reload) {
         el('h4', { text: t('od.dnssec.ds') }),
         el('p', { class: 'muted', text: t('od.dnssec.ds-about') }),
         ...keys.map((key) => el('p', {}, el('code', { class: 'break', text: key.ds }))),
+        // what the parent publishes (asked of the upstream, validated): nobody checks the signatures until it has the DS record
+        parent ? el('p', {}, t('od.dnssec.parent'), ' ', badge(t(`od.dnssec.parent-${parent.state}`), { ok: 'ok', missing: 'warn', partial: 'warn', other: 'danger', unknown: undefined }[parent.state])) : null,
         el('h4', { text: t('od.dnssec.keys') }),
         ...keys.map((key) => el('p', {},
             t('od.dnssec.key', { tag: key.keyTag, date: formatDate(key.createdAt) }), ' ',
@@ -678,7 +687,7 @@ function zoneDnssec(zone, status, write, reload) {
                     ? ask(t('od.dnssec.new-key'), t('od.dnssec.new-key-title', { name: zone.name }), t('od.dnssec.new-key-about'), act('POST', '', t('od.dnssec.new-key-done')), 'small')
                     : null,
                 ' ',
-                ask(t('od.dnssec.off-button'), t('od.dnssec.off-title', { name: zone.name }), t('od.dnssec.off-about'), act('DELETE', '', t('od.dnssec.off-done', { name: zone.name })), 'small danger'))
+                ask(t('od.dnssec.off-button'), t('od.dnssec.off-title', { name: zone.name }), [t('od.dnssec.off-about'), parent && ['ok', 'partial', 'other'].includes(parent.state) ? t('od.dnssec.off-parent') : ''].filter(Boolean).join(' '), act('DELETE', '', t('od.dnssec.off-done', { name: zone.name })), 'small danger'))
             : null);
 }
 

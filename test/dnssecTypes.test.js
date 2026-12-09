@@ -83,4 +83,38 @@ test('a lookup the resolver can not judge (it has no answer) is answered as the 
     assert.equal(q._flags.ad, false);
 });
 
+test('records the upstream adds next to the validated ones are not passed on, so AD never covers them (review of AES-35)', async () => {
+    upstream = [
+        { record: new named.MXRecord('mail.signed.test', { priority: 10 }), ttl: 60 },
+        { record: new named.TXTRecord('forged next to it'), ttl: 60 },
+    ];
+    validated = { secure: true, records: [mx(10, 'mail.signed.test')], ttl: 100 };
+    const { q, answers } = await ask('MX', 15);
+    assert.deepEqual(answers, [hex(10, 'mail.signed.test')]);
+    assert.equal(q._flags.ad, true);
+});
+
+test('a denial proven by signatures is against records of the upstream: SERVFAIL; where both agree, no AD', async () => {
+    upstream = [{ record: new named.MXRecord('evil.example.net', { priority: 1 }), ttl: 60 }];
+    validated = Object.assign(new Error('no data'), { code: 'ENODATA', secure: true });
+    let { q } = await ask('MX', 15);
+    assert.equal(q._answers.length, 0);
+    assert.equal(q._flags.rcode, 2);
+
+    // an unproven denial (the zone is not signed) decides nothing: the upstream is believed, without AD
+    validated = Object.assign(new Error('no data'), { code: 'ENODATA', secure: false });
+    ({ q } = await ask('MX', 15));
+    assert.equal(q._answers.length, 1);
+    assert.equal(q._flags.ad, false);
+
+    // both say there is none: NODATA, no AD
+    upstream = [];
+    named.createRecursor = () => ({ servers: () => ['192.0.2.53'], lookup: async () => { throw Object.assign(new Error('none'), { code: 'ENODATA' }); } });
+    validated = Object.assign(new Error('no data'), { code: 'ENODATA', secure: true });
+    ({ q } = await ask('MX', 15));
+    assert.equal(q._answers.length, 0);
+    assert.equal(q._flags.rcode, 0);
+    assert.equal(q._flags.ad, false);
+});
+
 test.after(() => fs.rmSync(folder, { recursive: true, force: true }));

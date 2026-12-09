@@ -280,6 +280,15 @@ function createRouter() {
         res.json(await lookup(req.query));
     });
 
+    // The DS record of a signed zone at its parent (AES-34/36): what the registrar has, against the keys of the zone
+    router.get('/dnssec-parent', authenticate, signedIn, async (req, res) => {
+        const zones = require('freya-ns-api/services/dnsService/zoneService');
+        const dnssecService = require('freya-ns-api/services/dnsService/dnssecService');
+        const zone = await zones.findZone(String(req.query.zoneId));
+        const ours = (await dnssecService.keysOf(zone).catch(() => [])).map((key) => key.dsText);
+        res.json(await require('../serverService/parentDsService').check(zone.name, ours));
+    });
+
     router.post('/zones/reload', authenticate, audited('dns.zones.reload', { kind: 'dns' }), adminOnly, async (req, res) => {
         await zoneService.refresh();
         logService.addInfoLogBasicInfoEntry('DNS zones reloaded by ', req.user.username);
