@@ -106,3 +106,22 @@ test('the same key twice in the settings file: which one was meant is not known,
     const result = run(file, {}, 'console.log(JSON.stringify([await ask("www.example.org"), asked.length]));');
     assert.equal(result.stdout, '[2,0]', result.stderr.slice(0, 200));
 });
+
+test('both sources are checked: a wrong saved list is not made right by a good environment value (and the other way round)', () => {
+    const good = 'ok.example=127.0.0.1:53591';
+    assert.equal(probe(JSON.stringify({ nsForwardRules: ['wrong entry'] }), { ODIN_NS_FORWARD: good }), 'true');
+    assert.equal(probe(JSON.stringify({ nsForwardRules: [good] }), { ODIN_NS_FORWARD: 'wrong entry' }), 'true');
+    assert.equal(probe(JSON.stringify({ nsForwardRules: [good] }), { ODIN_NS_FORWARD: good }), 'false');
+});
+
+test('a key written twice is found by what it decodes to, also when it is spelled with escapes', () => {
+    const rules = '["a.example=127.0.0.1:53591"]';
+    for (const file of [
+        `{ "nsForwardRules": ${rules}, "nsForward\\u0052ules": [] }`,
+        `{ "nsForward\\u0052ules": ${rules}, "nsForwardRules": [] }`,
+        `{ "\\u006esForwardRules": ${rules}, "\\u006EsForwardRules": ${rules} }`,
+        `{ "other": {"nsForwardRules": 1}, "nsForwardRules": ${rules}, "nsForwardRules": ${rules} }`,
+    ]) assert.equal(probe(file, {}), 'true', file);
+    // the same name deeper inside, or in a string, is not the key of the setting
+    assert.equal(probe(`{ "other": {"nsForwardRules": 1}, "text": "\\"nsForwardRules\\": 2", "nsForwardRules": ${rules} }`, {}), 'false');
+});

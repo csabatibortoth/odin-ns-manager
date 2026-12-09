@@ -815,9 +815,9 @@ corp.example=10.0.0.53;10.0.0.54
   private name is not leaked to the outside.
 - Answers of a forwarded domain are **not checked with DNSSEC**, whatever *DNSSEC for forwarded answers* says: the servers
   you name are trusted, and an internal domain has no chain to the root. They are never marked as authenticated (AD).
-- **A wrong setting is not guessed at.** The whole list is checked, from the settings file and from the environment alike. One wrong
+- **A wrong setting is not guessed at.** The whole list is checked, from the settings file and from the environment alike, **each of them when it is there**: a wrong saved list is not made right by a good environment value, nor the other way round. One wrong
   entry anywhere (a missing `=`, quotes, a bad address, a name that is not a name, text that is not a list, a duplicate domain, the
-  key twice in the file, a settings file that is not a JSON object) makes the **setting unreadable**: nothing of it is used, **every
+  key twice in the file (found by the name it decodes to, so an escaped spelling counts too), a settings file that is not a JSON object) makes the **setting unreadable**: nothing of it is used, **every
   forwarded name fails** (SERVFAIL, the zones of this server still answer) until it is set right, and the log says why. Salvaging
   what could be read of a wrong entry always left a way for a private name to reach the default upstream. A good value in
   `ODIN_NS_FORWARD` does not make a wrong settings file right. The wrong value stays in the file when other settings are saved, and
@@ -825,13 +825,18 @@ corp.example=10.0.0.53;10.0.0.54
   still finds it. International names (`büro.example`) are written as you like and held in their `xn--` form.
 - **Aliases** (CNAME, DNAME) are followed one step at a time, each name at its own route, as soon as there is a rule: a public name that is an alias of a private
   one has the private name asked of its rule's servers only, and a private name that is an alias of a public one has the public name
-  asked of the default upstream only. This costs one more question per name (its CNAME); without rules nothing changes.
+  asked of the default upstream only. This costs one more question per name (its CNAME); without rules nothing changes. A chain that loops or is
+  longer than 8 names was not seen to its end: the name fails (SERVFAIL) and no address is asked for it.
 - **Who may ask**: a client outside the recursion list (*Clients that may use this server as a resolver*) is refused for names that
   are not ours, as before. It also gets an alias of our own zone that leads out of our zones (a CNAME or DNAME to another name) **as it is**, with no lookup at any upstream.
-- The DNSSEC check of the parent of a zone (the DS record on the zone page) is not asked of the default resolver for a zone under a rule,
-  nor for a private name (`.lan`, `.local`, `.internal`, `.home.arpa`, private reverse zones...): it says *unknown* then.
-- Known limit: a server of a rule, or the default upstream, may follow an alias itself into a name of another route (a recursive
-  server does); the part of that chain we can see (CNAME questions) is routed as above, but what such a server asks of its own upstreams is its own business.
+- The DNSSEC card of a zone asks the upstream servers whether the parent has its DS record. That question names the zone, so it is
+  asked **only for the zones listed as public** in the setting *Public zones whose parent may be asked for the DS record*
+  (`ODIN_NS_PARENT_DS_ZONES`, empty by default: nothing is asked; a zone below a listed name counts too). A private zone under a registered
+  domain looks like a public one, so it is never guessed. `*` lists every zone except the private endings (`.lan`, `.local`, `.internal`,
+  `.home.arpa`, private reverse zones...) and the domains of the forwarding rules. Otherwise the card says it could not be asked.
+- Known limit: a recursive server of a rule, or the default upstream, may follow an alias itself into a name of another route; what it asks of
+  its own upstreams is its own business. The routing above is Odin's own, for the chains it can see: the CNAME questions and the final
+  question are separate observations, so the servers you name (and the upstream) have to be trusted to answer the same way twice.
 - At most 100 rules and 8 servers a rule; a domain can have one rule only (put its servers into one entry). The cache works as
   for the other names; a changed rule empties it.
 

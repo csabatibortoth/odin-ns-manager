@@ -18,10 +18,20 @@ const isPrivateName = (name) => {
     return PRIVATE_ENDINGS.some((ending) => lower === ending || lower.endsWith(`.${ending}`));
 };
 
+// The question names the zone, and the upstream servers (and their logs) would learn it. So it is only asked for a zone that is listed as
+// public in the setting nsParentDsZones (a zone below a listed name counts); `*` lists every zone but the private endings above and
+// the domains of the forwarding rules. A private zone under a registered domain looks like a public one: it is never guessed (AES-44 review).
+function eligible(name) {
+    const lower = String(name).toLowerCase().replace(/\.$/, '');
+    if (searchService.isForwarded(lower)) return false;
+    const listed = config.nsParentDsZones;
+    if (listed.some((entry) => entry !== '*' && (lower === entry.toLowerCase() || lower.endsWith(`.${entry.toLowerCase()}`)))) return true;
+    return listed.includes('*') && !isPrivateName(lower);
+}
+
 const lookupDs = (name) => {
-    // a zone under a forwarding rule, or with a private name, has no parent in the public DNS: nothing is asked of the default resolver
-    if (searchService.isForwarded(name) || isPrivateName(name)) {
-        return Promise.reject(Object.assign(new Error('private zone: its parent is not asked of a public resolver'), { code: 'EPRIVATE' }));
+    if (!eligible(name)) {
+        return Promise.reject(Object.assign(new Error('not asked: list the zone as public in the settings (Public zones whose parent may be asked for the DS record)'), { code: 'ENOTPUBLIC' }));
     }
     return createResolver({
         dnssec: 'validate',
@@ -56,4 +66,4 @@ async function check(zone, ours, lookup = lookupDs) {
     return { state, found, extra };
 }
 
-module.exports = { check };
+module.exports = { check, eligible };

@@ -203,8 +203,9 @@ const NO_ALIAS = new Set(['ENODATA', 'ENOTFOUND']);
 // addresses at the end of a chain but not the chain, so it is asked for the CNAME of each name. [] when the name is
 // no alias; a loop or a chain longer than MAX_ALIASES ends the walk. Rejects (code ECHAINUNKNOWN) when a link can not
 // be learned (timeout, SERVFAIL, REFUSED...): that is not "no alias", or an upstream that withholds the CNAME answer
-// would get past the blocking (AES-49 review).
-async function aliasesOf(name) {
+// would get past the blocking (AES-49 review). `strict` (conditional forwarding): a loop, or a chain that is cut at MAX_ALIASES, is
+// an incomplete observation and rejects as well, since the rest of it was not routed (AES-44 review).
+async function aliasesOf(name, strict = false) {
     const chain = [];
     const seen = new Set([name.toLowerCase()]);
     let current = name;
@@ -214,10 +215,17 @@ async function aliasesOf(name) {
             throw Object.assign(new Error(`the CNAME of ${current} is not known: ${error?.code || error?.message}`), { code: 'ECHAINUNKNOWN' });
         });
         const target = answers[0]?.record?.target?.replace(/\.$/, '');
-        if (!target || seen.has(target.toLowerCase())) break;
+        if (!target) break;
+        if (seen.has(target.toLowerCase())) {
+            if (strict) throw Object.assign(new Error(`the aliases of ${name} loop at ${target}`), { code: 'ECHAINUNKNOWN' });
+            break;
+        }
         seen.add(target.toLowerCase());
         chain.push(target);
         current = target;
+    }
+    if (strict && chain.length >= MAX_ALIASES) {
+        throw Object.assign(new Error(`the aliases of ${name} are longer than ${MAX_ALIASES}: the rest was not routed`), { code: 'ECHAINUNKNOWN' });
     }
     return chain;
 }
@@ -241,7 +249,7 @@ function start(name, type) {
             aliases: type !== 'CNAME' && blockService.active() ? aliasesOf(name).catch(() => null) : null,
         };
     }
-    const plan = aliasesOf(name).then(
+    const plan = aliasesOf(name, true).then(
         (chain) => {
             const home = routeOf(name);
             const last = chain.length ? chain[chain.length - 1] : name;

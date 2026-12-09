@@ -22,7 +22,11 @@ const searchService = require('../services/serverService/searchService');
 
 const ADDRESS = { default: '192.0.2.1', corp: '10.0.0.53', dev: '10.0.0.99' };
 const ALIASES = {
-    default: { 'pub.example.org': 'host.corp.example', 'plain.example.org': 'cdn.example.org' },
+    default: {
+        'pub.example.org': 'host.corp.example', 'plain.example.org': 'cdn.example.org',
+        'loop-a.example.org': 'loop-b.example.org', 'loop-b.example.org': 'loop-a.example.org',
+        ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`hop${i}.example.org`, `hop${i + 1}.example.org`])),
+    },
     corp: { 'svc.corp.example': 'cdn.example.org', 'app.corp.example': 'tool.dev.corp.example' },
     dev: {},
 };
@@ -169,4 +173,18 @@ test('a rule that is removed: its names go to the default upstream, as before th
     assert.deepEqual((await ask('hr.corp.example')).targets, [ADDRESS.corp]);
     rules();
     assert.deepEqual((await ask('hr.corp.example')).targets, [ADDRESS.default]);
+});
+
+test('an alias chain that loops or is cut at the hop cap is an incomplete observation: the name fails, no final lookup is made', async () => {
+    rules(`corp.example=127.0.0.1:${PORT.corp}`);
+    reset();
+    for (const name of ['loop-a.example.org', 'hop0.example.org']) {
+        const result = await ask(name);
+        assert.equal(result.rcode, 2, name);
+        assert.deepEqual(result.targets, [], name);
+    }
+    assert.ok(!asked.default.some((entry) => entry.startsWith('A ')), `no address question was sent for an incomplete chain: ${asked.default}`);
+    // a chain that is complete within the cap is fine
+    reset();
+    assert.deepEqual((await ask('hop8.example.org')).targets, [ADDRESS.default]);
 });
