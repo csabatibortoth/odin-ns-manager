@@ -34,7 +34,7 @@ const createRecursor = () =>
 let recursor = createRecursor();
 
 // Conditional forwarding (AES-44): a recursor of its own for each domain with its own servers
-const rulesUnreadable = () => config.unreadableSettings.has('nsForwardRules');
+const rulesUnreadable = () => config.isUnreadable('nsForwardRules');
 // A rule without a server (its entry was wrong, see forwardRules.toMap) fails its names, it does not hand them to the upstream
 const failing = { lookup: () => Promise.reject(Object.assign(new Error('the rule of this domain has no valid server'), { code: 'ESERVFAIL' })), servers: () => [] };
 const createRuleRecursors = () => {

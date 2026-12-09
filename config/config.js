@@ -558,22 +558,30 @@ const unreadable = new Set();
 const unreadableRaw = new Map();
 let fileUnreadable = false;
 
+// All the settings of the file are lost, among them the ones that fail closed: what they guard is refused until they are set again.
+// Remembered whatever the environment says: the environment only wins for as long as it is set (a restart without it finds the file).
+function loseFile(reason) {
+    console.error(`The settings file ${SETTINGS_FILE} can not be read: ${reason}`);
+    fileUnreadable = true;
+    for (const setting of SETTINGS) if (setting.failClosed) unreadable.add(setting.key);
+}
+
 function readStored() {
     let saved;
     try {
         saved = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
     } catch (err) {
-        if (err.code !== 'ENOENT') {
-            console.error(`The settings file ${SETTINGS_FILE} can not be read: ${err.message}`);
-            // all of its settings are lost, among them the ones that fail closed: what they guard is refused until they are set again
-            fileUnreadable = true;
-            for (const setting of SETTINGS) if (setting.failClosed && fromEnv(setting) === undefined) unreadable.add(setting.key);
-        }
+        if (err.code !== 'ENOENT') loseFile(err.message);
+        return {};
+    }
+    // JSON that is not an object ([], null, 5, "text") holds no settings either (AES-44 review)
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+        loseFile('it is not a JSON object');
         return {};
     }
 
     const stored = {};
-    for (const [key, value] of Object.entries(saved && typeof saved === 'object' ? saved : {})) {
+    for (const [key, value] of Object.entries(saved)) {
         if (key in LEGACY) {
             legacy[key] = value;
             continue;
@@ -584,7 +592,7 @@ function readStored() {
             stored[key] = parse(setting, value, true);
         } catch (err) {
             if (setting?.failClosed) {
-                if (fromEnv(setting) === undefined) unreadable.add(key); // the environment wins over the file: a value there is read
+                unreadable.add(key);
                 unreadableRaw.set(key, value);
                 console.error(`Setting "${key}" of ${SETTINGS_FILE} can not be read (${err.message}): what it guards is refused until it is set again`);
             } else {
@@ -727,7 +735,7 @@ function update(changes) {
     // A setting that fails closed and can not be read is repaired by setting it, not by saving something else (AES-44 review)
     for (const key of unreadable) {
         if (fileUnreadable && !(key in changes) && !details[key]) {
-            details[key] = `${BY_KEY.get(key).label}: the settings file could not be read, so it is not known. Set it in this save (an empty list is allowed), or fix the file`;
+            details[key] = `${BY_KEY.get(key).label}: the settings file could not be read, so it is not known. ${fromEnv(BY_KEY.get(key)) === undefined ? 'Set it in this save (an empty list is allowed), or fix the file' : 'Fix the settings file (it holds a wrong value that the environment hides for now)'}`;
         }
     }
     if (Object.keys(details).length) throw invalid(details);
@@ -766,6 +774,8 @@ Object.defineProperties(config, {
     describe: { value: describe },
     update: { value: update },
     unreadableSettings: { value: unreadable },
+    // true when the file holds no usable value of a setting that fails closed and the environment does not set it either
+    isUnreadable: { value: (key) => unreadable.has(key) && fromEnv(BY_KEY.get(key)) === undefined },
     onChange: { value: onChange },
     settingsFile: { value: SETTINGS_FILE },
     // { nsBlockingEnabled?, nsBlockMode? } - what was set before the blocking moved to the database
