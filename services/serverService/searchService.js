@@ -34,11 +34,13 @@ const createRecursor = () =>
 let recursor = createRecursor();
 
 // Conditional forwarding (AES-44): a recursor of its own for each domain with its own servers
+const rulesUnreadable = () => config.unreadableSettings.has('nsForwardRules');
 // A rule without a server (its entry was wrong, see forwardRules.toMap) fails its names, it does not hand them to the upstream
 const failing = { lookup: () => Promise.reject(Object.assign(new Error('the rule of this domain has no valid server'), { code: 'ESERVFAIL' })), servers: () => [] };
 const createRuleRecursors = () => {
     const { rules, problems } = forwardRules.toMap(config.nsForwardRules);
     for (const problem of problems) console.warn('Forwarding rule (ODIN_NS_FORWARD): %s', problem);
+    if (rulesUnreadable()) console.error('Forwarding rules (nsForwardRules) can not be read: every forwarded name fails until they are set again in the settings');
     return new Map([...rules].map(([domain, servers]) => [
         domain,
         servers.length ? named.createRecursor({ servers, timeout: config.nsUpstreamTimeout, tries: config.nsUpstreamTries }) : failing,
@@ -49,9 +51,11 @@ let ruleRecursors = createRuleRecursors();
 let generation = 0;
 
 // The recursor that asks for a name: that of the most specific rule that holds it, else the default upstream
-const recursorFor = (name) => ruleRecursors.get(forwardRules.match(ruleRecursors, name)) || recursor;
+// When the setting of the rules can not be read at all (a wrong shape in the settings file) nobody can tell which names were meant
+// to be private: every name that is not an own zone fails until the setting is set again (AES-44 review, the user's decision)
+const recursorFor = (name) => (rulesUnreadable() ? failing : ruleRecursors.get(forwardRules.match(ruleRecursors, name)) || recursor);
 // Names under a rule are not checked with DNSSEC: the servers of a rule are trusted, and an internal domain has no chain to the root
-const forwarded = (name) => ruleRecursors.size > 0 && forwardRules.match(ruleRecursors, name) !== undefined;
+const forwarded = (name) => rulesUnreadable() || (ruleRecursors.size > 0 && forwardRules.match(ruleRecursors, name) !== undefined);
 
 // A lookup of bragi-ns-client that validates what the same upstream answers;
 // null when DNSSEC is off. It keeps the keys of the zones it has seen.

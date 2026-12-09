@@ -550,6 +550,10 @@ function parse(setting, value, reading) {
 }
 
 // What is saved in the settings file; what is not valid in it is left out
+// Settings that fail closed (failClosed) and whose value in the settings file can not be read at all (a wrong shape): the consumer
+// refuses what the setting guards until it is set again (AES-44 review)
+const unreadable = new Set();
+
 function readStored() {
     let saved;
     try {
@@ -570,7 +574,12 @@ function readStored() {
             if (!setting || setting.editable === false) throw new Error('can not be set here');
             stored[key] = parse(setting, value, true);
         } catch (err) {
-            console.error(`Setting "${key}" of ${SETTINGS_FILE} is ignored: ${err.message}`);
+            if (setting?.failClosed) {
+                unreadable.add(key);
+                console.error(`Setting "${key}" of ${SETTINGS_FILE} can not be read (${err.message}): what it guards is refused until it is set again`);
+            } else {
+                console.error(`Setting "${key}" of ${SETTINGS_FILE} is ignored: ${err.message}`);
+            }
         }
     }
     return stored;
@@ -715,6 +724,7 @@ function update(changes) {
     fs.writeFileSync(temporary, `${JSON.stringify(next, null, 4)}\n`, { mode: 0o600 });
     fs.renameSync(temporary, SETTINGS_FILE);
     stored = next;
+    for (const key of changed) unreadable.delete(key); // set again: it can be read now
 
     const live = changed.filter((key) => BY_KEY.get(key).live);
     for (const key of live) config[key] = wanted(BY_KEY.get(key));
@@ -731,6 +741,7 @@ function onChange(listener) {
 Object.defineProperties(config, {
     describe: { value: describe },
     update: { value: update },
+    unreadableSettings: { value: unreadable },
     onChange: { value: onChange },
     settingsFile: { value: SETTINGS_FILE },
     // { nsBlockingEnabled?, nsBlockMode? } - what was set before the blocking moved to the database
