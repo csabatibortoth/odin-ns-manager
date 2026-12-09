@@ -32,8 +32,8 @@ function run(file, env, body) {
     return out;
 }
 
-test('a JSON root that is not an object loses the settings: every forwarded name fails, nothing reaches the default upstream', () => {
-    for (const file of ['[]', 'null', '5', '"text"', '["corp.example=10.0.0.53"]']) {
+test('a JSON root that is not an object, or a rules list with an item that is not text, loses the rules: every forwarded name fails, nothing reaches the default upstream', () => {
+    for (const file of ['[]', 'null', '5', '"text"', '["corp.example=10.0.0.53"]', '{"nsForwardRules":[{"corp.example":"10.0.0.53"}]}', '{"nsForwardRules":["ok.example=10.0.0.1",null]}', '{"nsForwardRules":[7]}']) {
         const result = run(file, {}, 'console.log(JSON.stringify([await ask("www.example.org"), await ask("hr.corp.example"), asked.length]));');
         assert.equal(result.stdout, '[2,2,0]', `${file}: ${result.stderr.slice(0, 200)}`);
     }

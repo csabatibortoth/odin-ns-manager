@@ -12,7 +12,7 @@ const DEFAULT = 53561;
 const CORP = 53562;
 const CORP2 = 53563;
 // wrong rules in the settings file (they are not checked when read): the names below them must fail, not go to the upstream
-fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ nsForwardRules: ['bad.example=not-an-address', 'half.example=nope;127.0.0.1:' + CORP, 'noserver.example', 'typo.example 127.0.0.1:9', 'colon.example:127.0.0.1:9', 'semi.example;127.0.0.1:9', '"quoted.example"=127.0.0.1:9', "'single.example'=127.0.0.1:9", 'https://url.example/=127.0.0.1:9', '*.wild.example=127.0.0.1:9', 'büro.example=127.0.0.1:9', 'mü.example 127.0.0.1:9', null, 7] }));
+fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ nsForwardRules: ['bad.example=not-an-address', 'half.example=nope;127.0.0.1:' + CORP, 'noserver.example', 'typo.example 127.0.0.1:9', 'colon.example:127.0.0.1:9', 'semi.example;127.0.0.1:9', '"quoted.example"=127.0.0.1:9', "'single.example'=127.0.0.1:9", 'https://url.example/=127.0.0.1:9', '*.wild.example=127.0.0.1:9', 'büro.example=127.0.0.1:9', 'mü.example 127.0.0.1:9'] }));
 process.env.ODIN_SETTINGS_FILE = path.join(folder, 'settings.json');
 process.env.ODIN_NS_UPSTREAM = `127.0.0.1:${DEFAULT}`;
 process.env.ODIN_NS_UPSTREAM_TIMEOUT = '500';
@@ -106,7 +106,7 @@ test('wrong rules from the settings file fail closed: the names below them get S
     assert.deepEqual([...rules], [['bad.example', []], ['noserver.example', []], ['typo.example', []], ['10.in-addr.arpa', []], ['quoted.example', ['10.0.0.53']]]);
     assert.equal(problems.length, 6);
     assert.equal(problems.filter((problem) => problem.includes('no domain name')).length, 1);
-    assert.deepEqual([...forwardRules.toMap(['büro.example=10.0.0.1', null, 'ok.example=10.0.0.2']).rules], [['xn--bro-hoa.example', ['10.0.0.1']], ['ok.example', ['10.0.0.2']]], 'an international name, and an item that is not text does not discard the others');
+    assert.deepEqual([...forwardRules.toMap(['büro.example=10.0.0.1', null, 'ok.example=10.0.0.2']).rules], [['xn--bro-hoa.example', ['10.0.0.1']], ['ok.example', ['10.0.0.2']]], 'an international name; an item that is not text is left out by toMap (the file reader refuses such a list as a whole)');
 });
 
 test('a name under a rule goes to the servers of the rule, every other name to the default upstream', async () => {
