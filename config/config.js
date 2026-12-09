@@ -197,6 +197,22 @@ const SETTINGS = [
         live: true, hint: 'Comma separated addresses, with an optional port. Empty: the DNS servers of the system.',
         check: (value) => value.every(isUpstream) || 'must be IP addresses, e.g. 1.1.1.1 or 192.0.2.1:5353',
     },
+    {
+        group: 'Forwarding', key: 'nsForwardRules', env: 'ODIN_NS_FORWARD', type: 'list', fallback: [], failClosed: true, label: 'Domains with their own upstream servers',
+        live: true,
+        hint: 'Comma separated rules domain=servers: corp.example=10.0.0.53;10.0.0.54 sends corp.example and every name below it to those servers (tried in turn); ' +
+            '10.in-addr.arpa=192.168.1.1 does the same for a reverse zone. The most specific domain wins; the other names go to the upstream servers above. ' +
+            'Zones of this server are answered here and never forwarded. These answers are not checked with DNSSEC: the servers you name are trusted.',
+        check: (value) => require('../services/serverService/forwardRules').check(value),
+    },
+    {
+        group: 'Forwarding', key: 'nsParentDsZones', env: 'ODIN_NS_PARENT_DS_ZONES', type: 'list', fallback: [], label: 'Public zones whose parent may be asked for the DS record',
+        live: true,
+        hint: 'The DNSSEC card of a zone asks the upstream servers whether the parent has its DS record. That question names the zone, so it is only asked for the zones ' +
+            'listed here (a zone below a listed name counts too): a private zone under a registered domain looks like a public one, and is never guessed. ' +
+            '* lists every zone except the private endings (.lan, .local, .internal...) and the domains of the forwarding rules.',
+        check: (value) => value.every((entry) => entry === '*' || HOST_NAME.test(entry)) || 'must be zone names like example.com, or *',
+    },
     { group: 'Forwarding', key: 'nsUpstreamTimeout', env: 'ODIN_NS_UPSTREAM_TIMEOUT', type: 'int', fallback: 2000, label: 'Upstream timeout (milliseconds)', live: true, min: 100, max: 60000 },
     { group: 'Forwarding', key: 'nsUpstreamTries', env: 'ODIN_NS_UPSTREAM_TRIES', type: 'int', fallback: 2, label: 'Upstream attempts', live: true, min: 1, max: 10 },
     { group: 'Forwarding', key: 'nsCacheEnabled', env: 'ODIN_NS_CACHE_ENABLED', type: 'bool', fallback: true, label: 'Keep answers in the cache', live: true },
@@ -508,7 +524,7 @@ function fromEnv(setting) {
 
 // Returns the value in the form it is kept in, or throws an Error with the
 // reason it can not be accepted.
-function parse(setting, value) {
+function parse(setting, value, reading) {
     const fail = (reason) => {
         throw new Error(reason);
     };
@@ -532,23 +548,81 @@ function parse(setting, value) {
     if (setting.options && !setting.options.some((option) => option.value === value)) {
         fail(`must be one of: ${setting.options.map((option) => option.value).join(', ')}`);
     }
-    const checked = setting.check ? setting.check(value) : true;
+    // A setting that fails closed is read as it is written (the consumer keeps a wrong entry as a rule that fails); the check
+    // refuses it when it is changed. Dropping the whole setting here would drop every rule with one wrong one (AES-44 review).
+    const checked = setting.check && !(reading && setting.failClosed) ? setting.check(value) : true;
     if (checked !== true) fail(checked);
     return value;
 }
 
 // What is saved in the settings file; what is not valid in it is left out
+// Settings that fail closed (failClosed) and whose value in the settings file can not be read at all (a wrong shape): the consumer
+// refuses what the setting guards until it is set again (AES-44 review)
+const unreadable = new Set();
+// What the file holds for them (kept when other settings are saved, so a restart still finds it wrong) and whether the whole file
+// could not be read: then nothing is known of them either
+const unreadableRaw = new Map();
+let fileUnreadable = false;
+
+// All the settings of the file are lost, among them the ones that fail closed: what they guard is refused until they are set again.
+// Remembered whatever the environment says: the environment only wins for as long as it is set (a restart without it finds the file).
+// The keys of the root object of a JSON text that JSON.parse accepted, decoded, duplicates included
+function topLevelKeys(text) {
+    const keys = [];
+    let depth = 0;
+    let i = 0;
+    while (i < text.length) {
+        const c = text[i];
+        if (c === '"') {
+            let j = i + 1;
+            while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+            if (depth === 1) {
+                let k = j + 1;
+                while (k < text.length && /\s/.test(text[k])) k++;
+                if (text[k] === ':') keys.push(JSON.parse(text.slice(i, j + 1)));
+            }
+            i = j + 1;
+        } else {
+            if (c === '{' || c === '[') depth++;
+            else if (c === '}' || c === ']') depth--;
+            i++;
+        }
+    }
+    return keys;
+}
+
+function loseFile(reason) {
+    console.error(`The settings file ${SETTINGS_FILE} can not be read: ${reason}`);
+    fileUnreadable = true;
+    for (const setting of SETTINGS) if (setting.failClosed) unreadable.add(setting.key);
+}
+
 function readStored() {
     let saved;
+    let text;
     try {
-        saved = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+        text = fs.readFileSync(SETTINGS_FILE, 'utf8');
+        saved = JSON.parse(text);
     } catch (err) {
-        if (err.code !== 'ENOENT') console.error(`The settings file ${SETTINGS_FILE} can not be read: ${err.message}`);
+        if (err.code !== 'ENOENT') loseFile(err.message);
+        return {};
+    }
+    // JSON.parse keeps the LAST of two equal keys without a word: which of them was meant is not known, for a setting that fails closed.
+    // The keys are compared as the text they decode to ("nsForward\u0052ules" is nsForwardRules)
+    const keys = topLevelKeys(text);
+    const twice = SETTINGS.find((setting) => setting.failClosed && keys.filter((key) => key === setting.key).length > 1);
+    if (twice) {
+        loseFile(`"${twice.key}" is there twice`);
+        return {};
+    }
+    // JSON that is not an object ([], null, 5, "text") holds no settings either (AES-44 review)
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+        loseFile('it is not a JSON object');
         return {};
     }
 
     const stored = {};
-    for (const [key, value] of Object.entries(saved && typeof saved === 'object' ? saved : {})) {
+    for (const [key, value] of Object.entries(saved)) {
         if (key in LEGACY) {
             legacy[key] = value;
             continue;
@@ -556,9 +630,15 @@ function readStored() {
         const setting = BY_KEY.get(key);
         try {
             if (!setting || setting.editable === false) throw new Error('can not be set here');
-            stored[key] = parse(setting, value);
+            stored[key] = parse(setting, value, true);
         } catch (err) {
-            console.error(`Setting "${key}" of ${SETTINGS_FILE} is ignored: ${err.message}`);
+            if (setting?.failClosed) {
+                unreadable.add(key);
+                unreadableRaw.set(key, value);
+                console.error(`Setting "${key}" of ${SETTINGS_FILE} can not be read (${err.message}): what it guards is refused until it is set again`);
+            } else {
+                console.error(`Setting "${key}" of ${SETTINGS_FILE} is ignored: ${err.message}`);
+            }
         }
     }
     return stored;
@@ -581,6 +661,21 @@ function wanted(setting) {
 
 const config = {};
 for (const setting of SETTINGS) config[setting.key] = wanted(setting);
+// A setting that fails closed is checked whole, wherever its value comes from, the environment included (AES-44 review): one wrong
+// entry anywhere makes the setting unreadable, and what it guards is refused until it is set right
+for (const setting of SETTINGS) {
+    // Each source that is there is checked, not only the one that wins: a wrong saved list is not made right by an environment value
+    let checked = true;
+    if (setting.failClosed) {
+        for (const value of [fromEnv(setting), stored[setting.key], config[setting.key]]) {
+            if (value !== undefined && checked === true) checked = setting.check(value);
+        }
+    }
+    if (checked !== true) {
+        unreadable.add(setting.key);
+        console.error(`Setting "${setting.key}" is not valid (${checked}): what it guards is refused until it is set right`);
+    }
+}
 
 // AES-103: login tokens are never signed with a key that anyone can know ("Test" was the default of older versions). Without
 // one of its own a random key for this run: signing in lasts until the server is restarted.
@@ -654,6 +749,7 @@ function update(changes) {
         if (!setting) details[key] = `${key} is not a setting`;
         else if (setting.editable === false) details[key] = `${setting.label} can only be set with ${setting.env}`;
         else if (fromEnv(setting) !== undefined) details[key] = `${setting.label} is set by ${setting.env} in the environment`;
+        else if (value === null && unreadable.has(key)) next[key] = BY_KEY.get(key).fallback; // "back to the default" repairs it
         else if (value === null) delete next[key];
         else {
             try {
@@ -692,6 +788,12 @@ function update(changes) {
             details.acmeDnsProvider = 'The hook needs a program: set ODIN_ACME_HOOK in the environment (it cannot be set here, on purpose)';
         }
     }
+    // A setting that fails closed and can not be read is repaired by setting it, not by saving something else (AES-44 review)
+    for (const key of unreadable) {
+        if (fileUnreadable && !(key in changes) && !details[key]) {
+            details[key] = `${BY_KEY.get(key).label}: the settings file could not be read, so it is not known. ${fromEnv(BY_KEY.get(key)) === undefined ? 'Set it in this save (an empty list is allowed), or fix the file' : 'Fix the settings file (it holds a wrong value, and the environment does not make it right)'}`;
+        }
+    }
     if (Object.keys(details).length) throw invalid(details);
 
     const changed = Object.keys(changes).filter((key) => !same(stored[key], next[key]));
@@ -700,9 +802,17 @@ function update(changes) {
     fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
     const temporary = `${SETTINGS_FILE}.tmp`;
     // Holds passwords and tokens: only the owner reads it
-    fs.writeFileSync(temporary, `${JSON.stringify(next, null, 4)}\n`, { mode: 0o600 });
+    // the wrong value of a setting that can not be read stays in the file, so that a restart still finds it wrong
+    const kept = {};
+    for (const [key, raw] of unreadableRaw) if (unreadable.has(key) && !(key in changes)) kept[key] = raw;
+    fs.writeFileSync(temporary, `${JSON.stringify({ ...next, ...kept }, null, 4)}\n`, { mode: 0o600 });
     fs.renameSync(temporary, SETTINGS_FILE);
     stored = next;
+    for (const key of changed) {
+        unreadable.delete(key); // set again: it can be read now
+        unreadableRaw.delete(key);
+    }
+    if (!unreadable.size) fileUnreadable = false;
 
     const live = changed.filter((key) => BY_KEY.get(key).live);
     for (const key of live) config[key] = wanted(BY_KEY.get(key));
@@ -719,6 +829,9 @@ function onChange(listener) {
 Object.defineProperties(config, {
     describe: { value: describe },
     update: { value: update },
+    unreadableSettings: { value: unreadable },
+    // true when a setting that fails closed has no usable value: the file or the environment is wrong, or the file can not be read at all
+    isUnreadable: { value: (key) => unreadable.has(key) },
     onChange: { value: onChange },
     settingsFile: { value: SETTINGS_FILE },
     // { nsBlockingEnabled?, nsBlockMode? } - what was set before the blocking moved to the database

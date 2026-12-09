@@ -250,7 +250,7 @@ function addNegative(query, zone, name, kind, signed) {
 // Answers a query of the server when its name is in one of our zones, or has
 // standalone records. Returns where the answer is from, 'zones' or 'records';
 // or false when the name is not ours, and the query is left for the upstream lookup.
-async function answer(query, signed) {
+async function answer(query, signed, external = true) {
     const type = query.type();
     let owner = query.name();
     let name = cleanName(owner);
@@ -300,10 +300,13 @@ async function answer(query, signed) {
             name = target;
             held = own(name, type);
             if (!held) {
-                try {
-                    for (const answer of await searchService.search(name, type)) query.addAnswer(owner, answer.record, answer.ttl);
-                } catch {
-                    // the DNAME and the CNAME are still a valid answer
+                // A client that may not use the recursion gets the alias, and no work of the upstream is done for it (AES-44 review)
+                if (external) {
+                    try {
+                        for (const answer of await searchService.search(name, type)) query.addAnswer(owner, answer.record, answer.ttl);
+                    } catch {
+                        // the DNAME and the CNAME are still a valid answer
+                    }
                 }
                 return source;
             }
@@ -328,10 +331,12 @@ async function answer(query, signed) {
         name = cleanName(alias);
         held = own(name, type);
         if (!held) {
-            try {
-                for (const answer of await searchService.search(name, type)) query.addAnswer(owner, answer.record, answer.ttl);
-            } catch {
-                // The alias itself is still a valid answer
+            if (external) {
+                try {
+                    for (const answer of await searchService.search(name, type)) query.addAnswer(owner, answer.record, answer.ttl);
+                } catch {
+                    // The alias itself is still a valid answer
+                }
             }
             return source;
         }
@@ -341,9 +346,11 @@ async function answer(query, signed) {
 
 // Answers a query of the server when its name is in one of our zones, or has standalone records (see answer). A client that
 // sets the DO flag also gets the signatures and the proofs of the signed zones.
-async function resolve(query) {
+// `external` is false for a client that may not use the recursion: an alias of ours that leads out of our zones is then answered as
+// it is, without a lookup at the upstream (AES-44 review).
+async function resolve(query, external = true) {
     const signed = query.edns?.()?.do === true;
-    const source = await answer(query, signed);
+    const source = await answer(query, signed, external);
     if (source && signed) {
         query.setDnssecOk();
         secure.finish(query, (name) => findZone(cleanName(name)));

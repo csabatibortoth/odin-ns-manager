@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.5.0** - see the [release notes](#release-notes).
+Current version: **3.6.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.6.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.5.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.4.0 | 2.16.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.3.0 | 2.15.1 | 2.8.0 | 2.1.1 | 2.17.1 |
@@ -64,6 +65,7 @@ never updated one by one on a server.
 | --- | --- |
 | DNS server over UDP and TCP | Available |
 | Forwarding of unknown names to upstream DNS servers | Available |
+| Conditional forwarding: a domain to its own servers | Available |
 | In-memory cache of answers | Available |
 | Management API: users and authentication | Available |
 | Zones and records stored in MongoDB, answered from memory | Available |
@@ -286,6 +288,7 @@ environment variable, what was saved in the browser, its default.
 | `ODIN_NS_ZONES_ENABLED` | `true` | Answer the zones and records of the database. Set to `false` to forward every query |
 | `ODIN_NS_ZONE_REFRESH` | `10` | Seconds between two checks of the database for changed zones |
 | `ODIN_NS_UPSTREAM` | `1.1.1.1,1.0.0.1` | Comma separated DNS servers that are asked for unknown names. Empty means the DNS servers of the system |
+| `ODIN_NS_FORWARD` | empty | Comma separated rules `domain=server;server`: the domain and every name below it are asked of those servers instead of the upstream above, e.g. `corp.example=10.0.0.53;10.0.0.54,10.in-addr.arpa=192.168.1.1`. See [Conditional forwarding](#conditional-forwarding) |
 | `ODIN_NS_TRANSFER_ALLOWED` | empty | Comma separated addresses and CIDR ranges of the secondary name servers that may copy the zones. Empty: no zone transfer for anybody. See [Zone transfers](#zone-transfers) |
 | `ODIN_NS_NOTIFY` | empty | Comma separated addresses (with `:port` when it is not 53, `[2001:db8::53]:5353` for IPv6) of the secondaries that are told when a zone changes (NOTIFY). See [Zone transfers](#zone-transfers) |
 | `ODIN_NS_TRANSFER_KEY_NAME` / `ODIN_NS_TRANSFER_KEY_ALGORITHM` / `ODIN_NS_TRANSFER_KEY_SECRET` | empty / `hmac-sha256` / empty | The TSIG key the secondaries must sign with (name and secret both set): `hmac-sha256`, `-384` or `-512`, the secret in base64 |
@@ -792,6 +795,52 @@ up; a query for another type is answered with "not implemented".
 The cache lives in the memory of the process and is empty after a restart. It
 is only for the answers of the upstream; the own zones are not in it.
 
+### Conditional forwarding
+
+A network with an Active Directory, or behind a VPN, has names that only its own DNS servers know (`corp.example`, or the
+reverse zone `10.in-addr.arpa`). A **rule** sends such a domain, and every name below it, to servers of its own; all other
+names go to the upstream servers as before. Rules are the setting *Domains with their own upstream servers*
+(`ODIN_NS_FORWARD`), changed at once, one rule per entry:
+
+```
+corp.example=10.0.0.53;10.0.0.54
+10.in-addr.arpa=192.168.1.1:5353
+```
+
+- The servers of a rule are separated by `;` and tried in turn, like the upstream servers; a server may have a `:port`
+  (`[2001:db8::53]:53` for IPv6).
+- The **most specific** domain wins: with rules for `corp.example` and `dev.corp.example`, `a.dev.corp.example` goes to the
+  second. A domain holds itself and the names below it at a label border: `corp.example` does not hold `notcorp.example`.
+- The **zones of this server come first**: a name in an own zone is answered here and never forwarded.
+- When the servers of a rule do not answer, the name fails (SERVFAIL). It is **never sent to the default upstream**: a
+  private name is not leaked to the outside.
+- Answers of a forwarded domain are **not checked with DNSSEC**, whatever *DNSSEC for forwarded answers* says: the servers
+  you name are trusted, and an internal domain has no chain to the root. They are never marked as authenticated (AD).
+- **A wrong setting is not guessed at.** The whole list is checked, from the settings file and from the environment alike, **each of them when it is there**: a wrong saved list is not made right by a good environment value, nor the other way round. One wrong
+  entry anywhere (a missing `=`, quotes, a bad address, a name that is not a name, text that is not a list, a duplicate domain, the
+  key twice in the file (found by the name it decodes to, so an escaped spelling counts too), a settings file that is not a JSON object) makes the **setting unreadable**: nothing of it is used, **every
+  forwarded name fails** (SERVFAIL, the zones of this server still answer) until it is set right, and the log says why. Salvaging
+  what could be read of a wrong entry always left a way for a private name to reach the default upstream. A good value in
+  `ODIN_NS_FORWARD` does not make a wrong settings file right. The wrong value stays in the file when other settings are saved, and
+  while the whole file is unreadable a save of other settings is refused (an empty list for this setting is allowed), so a restart
+  still finds it. International names (`büro.example`) are written as you like and held in their `xn--` form.
+- **Aliases** (CNAME, DNAME) are followed one step at a time, each name at its own route, as soon as there is a rule: a public name that is an alias of a private
+  one has the private name asked of its rule's servers only, and a private name that is an alias of a public one has the public name
+  asked of the default upstream only. This costs one more question per name (its CNAME); without rules nothing changes. A chain that loops or is
+  of 8 or more names was not seen to its end: the name fails (SERVFAIL) and no address is asked for it.
+- **Who may ask**: a client outside the recursion list (*Clients that may use this server as a resolver*) is refused for names that
+  are not ours, as before. It also gets an alias of our own zone that leads out of our zones (a CNAME or DNAME to another name) **as it is**, with no lookup at any upstream.
+- The DNSSEC card of a zone asks the upstream servers whether the parent has its DS record. That question names the zone, so it is
+  asked **only for the zones listed as public** in the setting *Public zones whose parent may be asked for the DS record*
+  (`ODIN_NS_PARENT_DS_ZONES`, empty by default: nothing is asked; a zone below a listed name counts too). A private zone under a registered
+  domain looks like a public one, so it is never guessed. `*` lists every zone except the private endings (`.lan`, `.local`, `.internal`,
+  `.home.arpa`, private reverse zones...) and the domains of the forwarding rules. Otherwise the card says it could not be asked.
+- Known limit: a recursive server of a rule, or the default upstream, may follow an alias itself into a name of another route; what it asks of
+  its own upstreams is its own business. The routing above is Odin's own, for the chains it can see: the CNAME questions and the final
+  question are separate observations, so the servers you name (and the upstream) have to be trusted to answer the same way twice.
+- At most 100 rules and 8 servers a rule; a domain can have one rule only (put its servers into one entry). The cache works as
+  for the other names; a changed rule empties it.
+
 ## Synchronization
 
 Several installed servers can hold the same zones, records and blocking. One of
@@ -1258,6 +1307,20 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.6.0
+
+- **Conditional forwarding** (AES-44): the setting *Domains with their own upstream servers* (`ODIN_NS_FORWARD`, e.g. `corp.example=10.0.0.53;10.0.0.54,10.in-addr.arpa=192.168.1.1`) sends a domain, and the names below it, to servers of its own; the rest goes to the upstream servers as before. The most specific domain wins, the zones of this server come first, and a name whose servers do not answer fails: it is never sent to the default upstream. These answers are not checked with DNSSEC. See [Conditional forwarding](#conditional-forwarding).
+- **A wrong rule setting is never guessed at**: one wrong entry, a duplicate, or a settings file that cannot be read makes every forwarded name fail until it is set right, and the log says why.
+- **Aliases follow the rules**: with rules set, a CNAME or DNAME is followed hop by hop, each name at its own route; a loop, or a chain of 8 names or more, fails the name.
+- **Clients outside the recursion list** no longer cause a lookup at the upstream when an alias of one of your zones leads out of your zones: they get the alias as it is.
+- **DNSSEC card: the DS question is opt-in** (`ODIN_NS_PARENT_DS_ZONES`, *Public zones whose parent may be asked for the DS record*): the question names the zone, so it is only asked for the zones you list (`*` lists all except private endings and forwarded domains).
+- Packages: freya-ns-api 2.17.0, njord-ns-server 2.9.0, bragi-ns-client 2.2.0.
+
+Upgrading from 3.5.0:
+
+- The DNSSEC card of a signed zone shows *could not be asked* for the parent DS record until you list the zone (or `*`) in *Public zones whose parent may be asked for the DS record*. Nothing else changes for a zone.
+- Nothing changes for forwarding until you set rules. Once you do, every query costs one more question to the upstream (the CNAME of the name) when it is not in the cache.
 
 ### 3.5.0
 
