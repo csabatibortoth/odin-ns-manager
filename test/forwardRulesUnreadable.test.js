@@ -55,6 +55,16 @@ test('an unreadable rules setting makes every forwarded name fail, and nothing r
     assert.deepEqual(asked, []);
 });
 
+test('saving another setting does not erase the wrong value: a restart still finds it wrong (AES-44 review)', async () => {
+    config.update({ nsCacheMaxEntries: 5000 });
+    assert.ok(config.unreadableSettings.has('nsForwardRules'), 'still unreadable');
+    const saved = JSON.parse(fs.readFileSync(process.env.ODIN_SETTINGS_FILE, 'utf8'));
+    assert.deepEqual(saved.nsForwardRules, { 'corp.example': '10.0.0.53' }, 'the file still holds the wrong value');
+    assert.equal(saved.nsCacheMaxEntries, 5000);
+    assert.equal((await ask('www.example.org'))._flags.rcode, 2);
+    assert.deepEqual(asked, []);
+});
+
 test('setting the rules again repairs it: the default upstream answers the other names', async () => {
     config.update({ nsForwardRules: [] });
     assert.equal(config.unreadableSettings.has('nsForwardRules'), false);
@@ -62,4 +72,5 @@ test('setting the rules again repairs it: the default upstream answers the other
     const q = await ask('www.example.org');
     assert.equal(q._flags.rcode, 0);
     assert.deepEqual(q._answers.map((a) => a.rdata.target), ['192.0.2.1']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(process.env.ODIN_SETTINGS_FILE, 'utf8')).nsForwardRules, [], 'the file holds the rules now');
 });

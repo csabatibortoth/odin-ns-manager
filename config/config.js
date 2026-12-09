@@ -553,13 +553,22 @@ function parse(setting, value, reading) {
 // Settings that fail closed (failClosed) and whose value in the settings file can not be read at all (a wrong shape): the consumer
 // refuses what the setting guards until it is set again (AES-44 review)
 const unreadable = new Set();
+// What the file holds for them (kept when other settings are saved, so a restart still finds it wrong) and whether the whole file
+// could not be read: then nothing is known of them either
+const unreadableRaw = new Map();
+let fileUnreadable = false;
 
 function readStored() {
     let saved;
     try {
         saved = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
     } catch (err) {
-        if (err.code !== 'ENOENT') console.error(`The settings file ${SETTINGS_FILE} can not be read: ${err.message}`);
+        if (err.code !== 'ENOENT') {
+            console.error(`The settings file ${SETTINGS_FILE} can not be read: ${err.message}`);
+            // all of its settings are lost, among them the ones that fail closed: what they guard is refused until they are set again
+            fileUnreadable = true;
+            for (const setting of SETTINGS) if (setting.failClosed && fromEnv(setting) === undefined) unreadable.add(setting.key);
+        }
         return {};
     }
 
@@ -575,7 +584,8 @@ function readStored() {
             stored[key] = parse(setting, value, true);
         } catch (err) {
             if (setting?.failClosed) {
-                unreadable.add(key);
+                if (fromEnv(setting) === undefined) unreadable.add(key); // the environment wins over the file: a value there is read
+                unreadableRaw.set(key, value);
                 console.error(`Setting "${key}" of ${SETTINGS_FILE} can not be read (${err.message}): what it guards is refused until it is set again`);
             } else {
                 console.error(`Setting "${key}" of ${SETTINGS_FILE} is ignored: ${err.message}`);
@@ -675,6 +685,7 @@ function update(changes) {
         if (!setting) details[key] = `${key} is not a setting`;
         else if (setting.editable === false) details[key] = `${setting.label} can only be set with ${setting.env}`;
         else if (fromEnv(setting) !== undefined) details[key] = `${setting.label} is set by ${setting.env} in the environment`;
+        else if (value === null && unreadable.has(key)) next[key] = BY_KEY.get(key).fallback; // "back to the default" repairs it
         else if (value === null) delete next[key];
         else {
             try {
@@ -713,6 +724,12 @@ function update(changes) {
             details.acmeDnsProvider = 'The hook needs a program: set ODIN_ACME_HOOK in the environment (it cannot be set here, on purpose)';
         }
     }
+    // A setting that fails closed and can not be read is repaired by setting it, not by saving something else (AES-44 review)
+    for (const key of unreadable) {
+        if (fileUnreadable && !(key in changes) && !details[key]) {
+            details[key] = `${BY_KEY.get(key).label}: the settings file could not be read, so it is not known. Set it in this save (an empty list is allowed), or fix the file`;
+        }
+    }
     if (Object.keys(details).length) throw invalid(details);
 
     const changed = Object.keys(changes).filter((key) => !same(stored[key], next[key]));
@@ -721,10 +738,17 @@ function update(changes) {
     fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
     const temporary = `${SETTINGS_FILE}.tmp`;
     // Holds passwords and tokens: only the owner reads it
-    fs.writeFileSync(temporary, `${JSON.stringify(next, null, 4)}\n`, { mode: 0o600 });
+    // the wrong value of a setting that can not be read stays in the file, so that a restart still finds it wrong
+    const kept = {};
+    for (const [key, raw] of unreadableRaw) if (unreadable.has(key) && !(key in changes)) kept[key] = raw;
+    fs.writeFileSync(temporary, `${JSON.stringify({ ...next, ...kept }, null, 4)}\n`, { mode: 0o600 });
     fs.renameSync(temporary, SETTINGS_FILE);
     stored = next;
-    for (const key of changed) unreadable.delete(key); // set again: it can be read now
+    for (const key of changed) {
+        unreadable.delete(key); // set again: it can be read now
+        unreadableRaw.delete(key);
+    }
+    if (!unreadable.size) fileUnreadable = false;
 
     const live = changed.filter((key) => BY_KEY.get(key).live);
     for (const key of live) config[key] = wanted(BY_KEY.get(key));
