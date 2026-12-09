@@ -815,6 +815,8 @@ corp.example=10.0.0.53;10.0.0.54
   private name is not leaked to the outside.
 - Answers of a forwarded domain are **not checked with DNSSEC**, whatever *DNSSEC for forwarded answers* says: the servers
   you name are trusted, and an internal domain has no chain to the root. They are never marked as authenticated (AD).
+- A wrong rule in the settings file or the environment is not dropped: a rule whose domain can be read still holds it, with the servers that are valid, and
+  with none the names below it fail (SERVFAIL) until it is fixed; the log says which rule. Only a change through the settings page or the API is refused.
 - At most 100 rules and 8 servers a rule; a domain can have one rule only (put its servers into one entry). The cache works as
   for the other names; a changed rule empties it.
 

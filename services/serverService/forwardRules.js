@@ -46,14 +46,32 @@ function check(entries) {
     return true;
 }
 
-// The rules of a list of entries as a Map domain -> servers (an entry that does not parse is left out: check() refuses it)
+// The rules of a list of entries as { rules, problems }: rules is a Map domain -> servers. Values that come from the environment or
+// the settings file are not checked when they are read (only a change through the API is), so this fails CLOSED (AES-44 review):
+// an entry whose domain can be read still claims it, with the servers that are valid and none when no server is, and a name under it
+// then fails instead of going to the default upstream, where a private name must never go. Only an entry whose domain can not be
+// read at all is left out (problems says so, and what to fix).
 function toMap(entries) {
     const rules = new Map();
+    const problems = [];
     for (const entry of entries) {
-        const rule = parse(entry);
-        if (!rule.error && !rules.has(rule.domain)) rules.set(rule.domain, rule.servers);
+        const parsed = parse(entry);
+        if (!parsed.error) {
+            if (rules.has(parsed.domain)) problems.push(`${parsed.domain} has two rules: the first is used`);
+            else rules.set(parsed.domain, parsed.servers);
+            continue;
+        }
+        const at = String(entry).indexOf('=');
+        const domain = (at < 0 ? String(entry) : String(entry).slice(0, at)).trim().toLowerCase().replace(/\.$/, '');
+        if (!DOMAIN.test(domain)) {
+            problems.push(`${parsed.error}: left out`);
+            continue;
+        }
+        const valid = at < 0 ? [] : String(entry).slice(at + 1).split(';').map((server) => server.trim()).filter(isServer).slice(0, MAX_SERVERS);
+        problems.push(`${parsed.error}: ${valid.length ? 'only its valid servers are used' : 'the names below it fail until it is fixed'}`);
+        if (!rules.has(domain)) rules.set(domain, valid);
     }
-    return rules;
+    return { rules, problems };
 }
 
 // The domain of the rules that holds the name, the longest one; undefined when none does. A domain holds itself and

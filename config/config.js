@@ -198,7 +198,7 @@ const SETTINGS = [
         check: (value) => value.every(isUpstream) || 'must be IP addresses, e.g. 1.1.1.1 or 192.0.2.1:5353',
     },
     {
-        group: 'Forwarding', key: 'nsForwardRules', env: 'ODIN_NS_FORWARD', type: 'list', fallback: [], label: 'Domains with their own upstream servers',
+        group: 'Forwarding', key: 'nsForwardRules', env: 'ODIN_NS_FORWARD', type: 'list', fallback: [], failClosed: true, label: 'Domains with their own upstream servers',
         live: true,
         hint: 'Comma separated rules domain=servers: corp.example=10.0.0.53;10.0.0.54 sends corp.example and every name below it to those servers (tried in turn); ' +
             '10.in-addr.arpa=192.168.1.1 does the same for a reverse zone. The most specific domain wins; the other names go to the upstream servers above. ' +
@@ -516,7 +516,7 @@ function fromEnv(setting) {
 
 // Returns the value in the form it is kept in, or throws an Error with the
 // reason it can not be accepted.
-function parse(setting, value) {
+function parse(setting, value, reading) {
     const fail = (reason) => {
         throw new Error(reason);
     };
@@ -540,7 +540,9 @@ function parse(setting, value) {
     if (setting.options && !setting.options.some((option) => option.value === value)) {
         fail(`must be one of: ${setting.options.map((option) => option.value).join(', ')}`);
     }
-    const checked = setting.check ? setting.check(value) : true;
+    // A setting that fails closed is read as it is written (the consumer keeps a wrong entry as a rule that fails); the check
+    // refuses it when it is changed. Dropping the whole setting here would drop every rule with one wrong one (AES-44 review).
+    const checked = setting.check && !(reading && setting.failClosed) ? setting.check(value) : true;
     if (checked !== true) fail(checked);
     return value;
 }
@@ -564,7 +566,7 @@ function readStored() {
         const setting = BY_KEY.get(key);
         try {
             if (!setting || setting.editable === false) throw new Error('can not be set here');
-            stored[key] = parse(setting, value);
+            stored[key] = parse(setting, value, true);
         } catch (err) {
             console.error(`Setting "${key}" of ${SETTINGS_FILE} is ignored: ${err.message}`);
         }

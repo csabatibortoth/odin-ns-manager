@@ -34,12 +34,19 @@ const createRecursor = () =>
 let recursor = createRecursor();
 
 // Conditional forwarding (AES-44): a recursor of its own for each domain with its own servers
-const createRuleRecursors = () =>
-    new Map([...forwardRules.toMap(config.nsForwardRules)].map(([domain, servers]) => [
+// A rule without a server (its entry was wrong, see forwardRules.toMap) fails its names, it does not hand them to the upstream
+const failing = { lookup: () => Promise.reject(Object.assign(new Error('the rule of this domain has no valid server'), { code: 'ESERVFAIL' })), servers: () => [] };
+const createRuleRecursors = () => {
+    const { rules, problems } = forwardRules.toMap(config.nsForwardRules);
+    for (const problem of problems) console.warn('Forwarding rule (ODIN_NS_FORWARD): %s', problem);
+    return new Map([...rules].map(([domain, servers]) => [
         domain,
-        named.createRecursor({ servers, timeout: config.nsUpstreamTimeout, tries: config.nsUpstreamTries }),
+        servers.length ? named.createRecursor({ servers, timeout: config.nsUpstreamTimeout, tries: config.nsUpstreamTries }) : failing,
     ]));
+};
 let ruleRecursors = createRuleRecursors();
+// Raised at every change of the upstream or of the rules: a lookup that was started before it must not fill the cache, nor be joined (AES-44 review)
+let generation = 0;
 
 // The recursor that asks for a name: that of the most specific rule that holds it, else the default upstream
 const recursorFor = (name) => ruleRecursors.get(forwardRules.match(ruleRecursors, name)) || recursor;
@@ -212,6 +219,7 @@ async function aliasesOf(name) {
 function fetch(key, name, type) {
     let task = pending.get(key);
     if (task) return task;
+    const born = generation;
 
     const asked = recursorFor(name).lookup(name, type).then((answers) => ({ answers }), (error) => ({ error }));
     const verdict = forwarded(name) ? null : secureLookup && FAMILIES[type] ? validate(name, type) : secureResolver && TYPES_CHECKED.has(type) ? validateRecords(name, type) : null;
@@ -229,6 +237,7 @@ function fetch(key, name, type) {
         )
         .then((entry) => {
             entry.expires = 0;
+            if (born !== generation) return entry; // asked under the old routing: answers the ones that waited for it, is not kept
             if (entry.error) {
                 if (CACHEABLE_ERRORS.has(entry.error.code)) remember(key, entry, config.nsNegativeCacheTtl);
             } else {
@@ -236,7 +245,9 @@ function fetch(key, name, type) {
             }
             return entry;
         })
-        .finally(() => pending.delete(key));
+        .finally(() => {
+            if (pending.get(key) === task) pending.delete(key);
+        });
 
     pending.set(key, task);
     return task;
@@ -324,6 +335,8 @@ config.onChange((keys) => {
         ruleRecursors = createRuleRecursors();
         secureLookup = createSecureLookup();
         secureResolver = createSecureResolver();
+        generation++;
+        pending.clear(); // a lookup of the old routing is not joined by a query that is asked now
         clearCache(); // what another upstream answered is not ours to keep
     }
     if (!config.nsCacheEnabled) clearCache();

@@ -8,10 +8,11 @@ const { after, before, test } = require('node:test');
 
 for (const name of Object.keys(process.env)) if (name.startsWith('ODIN_')) delete process.env[name];
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'odin-forward-'));
-fs.writeFileSync(path.join(folder, 'settings.json'), '{}');
 const DEFAULT = 53561;
 const CORP = 53562;
 const CORP2 = 53563;
+// wrong rules in the settings file (they are not checked when read): the names below them must fail, not go to the upstream
+fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ nsForwardRules: ['bad.example=not-an-address', 'half.example=nope;127.0.0.1:' + CORP, 'noserver.example', 'two words.example=10.0.0.1'] }));
 process.env.ODIN_SETTINGS_FILE = path.join(folder, 'settings.json');
 process.env.ODIN_NS_UPSTREAM = `127.0.0.1:${DEFAULT}`;
 process.env.ODIN_NS_UPSTREAM_TIMEOUT = '500';
@@ -23,6 +24,7 @@ const forwardRules = require('../services/serverService/forwardRules');
 const searchService = require('../services/serverService/searchService');
 
 const asked = { default: [], corp: [], corp2: [] };
+const delay = { corp: 0 }; // milliseconds the server of a rule waits before it answers
 // every server answers an A question with its own address, so the answer says who was asked
 const fake = (label, address) => {
     const server = named.createServer();
@@ -30,7 +32,8 @@ const fake = (label, address) => {
         asked[label].push(`${q.type()} ${q.name().toLowerCase()}`);
         if (q.type() === 'A') q.addAnswer(q.name(), new named.ARecord(address), 60);
         else if (q.type() === 'PTR') q.addAnswer(q.name(), new named.PTRRecord(`${label}.example`), 60);
-        server.send(q);
+        if (delay[label]) setTimeout(() => server.send(q), delay[label]);
+        else server.send(q);
     });
     return server;
 };
@@ -75,7 +78,7 @@ test('the setting refuses a duplicate domain, too many servers and too many rule
 });
 
 test('the most specific domain holds a name, at a label border', () => {
-    const map = forwardRules.toMap(['corp.example=10.0.0.1', 'dev.corp.example=10.0.0.2', '10.in-addr.arpa=10.0.0.3']);
+    const { rules: map } = forwardRules.toMap(['corp.example=10.0.0.1', 'dev.corp.example=10.0.0.2', '10.in-addr.arpa=10.0.0.3']);
     assert.equal(forwardRules.match(map, 'corp.example'), 'corp.example');
     assert.equal(forwardRules.match(map, 'HR.Corp.Example.'), 'corp.example');
     assert.equal(forwardRules.match(map, 'a.b.dev.corp.example'), 'dev.corp.example');
@@ -83,6 +86,23 @@ test('the most specific domain holds a name, at a label border', () => {
     assert.equal(forwardRules.match(map, 'example'), undefined);
     assert.equal(forwardRules.match(map, '5.3.2.10.in-addr.arpa'), '10.in-addr.arpa');
     assert.equal(forwardRules.match(map, '5.3.2.11.in-addr.arpa'), undefined);
+});
+
+test('wrong rules from the settings file fail closed: the names below them get SERVFAIL, they are never asked of the default upstream', async () => {
+    const failed = async (name) => {
+        const q = query(name);
+        await searchService.resolve(q);
+        assert.equal(q._flags.rcode, 2, name);
+        assert.deepEqual(q._answers, [], name);
+    };
+    await failed('a.bad.example');
+    await failed('a.noserver.example');
+    assert.deepEqual(await answer('a.half.example'), ['10.0.0.53'], 'its valid server is used');
+    assert.deepEqual(await answer('www.example.org'), ['192.0.2.1'], 'the other names are not affected');
+    assert.ok(!asked.default.some((entry) => /bad\.example|noserver\.example|half\.example/.test(entry)), 'nothing of them went to the default upstream');
+    const { rules, problems } = forwardRules.toMap(['bad.example=not-an-address', 'two words.example=10.0.0.1', 'noserver.example']);
+    assert.deepEqual([...rules], [['bad.example', []], ['noserver.example', []]]);
+    assert.equal(problems.length, 3);
 });
 
 test('a name under a rule goes to the servers of the rule, every other name to the default upstream', async () => {
@@ -130,4 +150,21 @@ test('a rule whose servers do not answer fails the name; it does not fall back t
     assert.deepEqual(q._answers, []);
     assert.equal(q._flags.rcode, 2, 'SERVFAIL, not an empty answer');
     assert.ok(!asked.default.some((entry) => entry.includes('dead.example')), 'a private name is not sent to the outside');
+});
+
+test('a lookup that was started before a change of the rules is not joined and does not fill the cache (AES-44 review)', async () => {
+    rules('slow.example=127.0.0.1:' + CORP);
+    searchService.clearCache();
+    delay.corp = 300;
+    const old = answer('x.slow.example');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    rules('slow.example=127.0.0.1:' + CORP2); // the old lookup is still waiting for its server
+    delay.corp = 0;
+    assert.deepEqual(await answer('x.slow.example'), ['10.0.0.54'], 'asked of the new servers, it did not join the old lookup');
+    assert.deepEqual(await old, ['10.0.0.53'], 'the query that was asked under the old rule gets its answer');
+    assert.deepEqual(await answer('x.slow.example'), ['10.0.0.54'], 'the old answer did not fill the cache');
+    rules(); // removed while a lookup is in flight
+    delay.corp = 0;
+    searchService.clearCache();
+    assert.deepEqual(await answer('x.slow.example'), ['192.0.2.1']);
 });
