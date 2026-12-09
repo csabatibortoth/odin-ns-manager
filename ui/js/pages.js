@@ -405,19 +405,22 @@ async function zoneRecords(pageEl, zoneId) {
     const write = canEditZone(zone.id) && !zone.secondary;
     const summaryEl = el('div', { class: 'summary' });
     const checksEl = el('div', { class: 'zone-checks-holder' });
+    const dnssecEl = el('div', { class: 'zone-dnssec-holder' });
     const listEl = el('div');
     const fact = (term, value) => el('span', {}, el('span', { text: `${term}: ` }), String(value));
 
     const load = async () => {
-        const [current, result, checks] = await Promise.all([
+        const [current, result, checks, dnssec] = await Promise.all([
             api('GET', `/zones/${zone.id}`),
             api('GET', `/zones/${zone.id}/records`, {
                 query: { page: state.page, limit: PAGE_SIZE, q: state.q, type: state.type, active: state.active, sort: 'name' },
             }),
             api('GET', `/zones/${zone.id}/checks`, { quiet: true }).catch(() => ({ items: [] })),
+            zone.secondary ? null : api('GET', `/zones/${zone.id}/dnssec`, { quiet: true }).catch(() => null),
         ]);
         zone = current;
         fill(checksEl, zoneChecks(zone, checks.items, write, load));
+        fill(dnssecEl, dnssec ? zoneDnssec(zone, dnssec, write, load) : null);
         if (result.page > result.pages && result.pages > 0) {
             state.page = result.pages;
             return load();
@@ -485,6 +488,7 @@ async function zoneRecords(pageEl, zoneId) {
             write ? button(t('od.rec.add'), () => recordDialog(zone, null, load), 'primary') : null
         ),
         summaryEl,
+        dnssecEl,
         checksEl,
         el(
             'div',
@@ -536,6 +540,46 @@ const TARGET_PLACEHOLDERS = {
 // zone: the zone of the record; null for a standalone record
 // The problems the checks of the zone found (AES-32), each with its repair: the record to add as it is (an NS record), or
 // the record dialog filled in with the name and the type, when an address has to be typed
+// DNSSEC of a zone (AES-34, AES-36): off until it is switched on; then the keys, the DS record for the parent, the key change
+function zoneDnssec(zone, status, write, reload) {
+    const act = (method, path, message) => async () => {
+        await api(method, `/zones/${zone.id}/dnssec${path}`);
+        notice('ok', message);
+        await reload();
+    };
+    const ask = (label, title, message, then, variant) => button(label, () => confirmDialog({ title, message, confirmLabel: label, onConfirm: then }), variant);
+    if (!status.enabled) {
+        return el('section', { class: 'card zone-dnssec' },
+            el('h3', {}, 'DNSSEC ', badge(t('od.zone.not-signed'))),
+            el('p', { class: 'muted', text: status.available ? t('od.dnssec.off') : t('od.dnssec.unavailable') }),
+            write && status.available
+                ? el('p', {}, ask(t('od.dnssec.on-button'), t('od.dnssec.on-title', { name: zone.name }), t('od.dnssec.on-about'),
+                    act('POST', '', t('od.dnssec.on-done', { name: zone.name })), 'small primary'))
+                : null);
+    }
+    const keys = [...status.keys].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    return el('section', { class: 'card zone-dnssec' },
+        el('h3', {}, 'DNSSEC ', badge(t('od.dnssec.signed'), 'ok')),
+        el('h4', { text: t('od.dnssec.ds') }),
+        el('p', { class: 'muted', text: t('od.dnssec.ds-about') }),
+        ...keys.map((key) => el('p', {}, el('code', { class: 'break', text: key.ds }))),
+        el('h4', { text: t('od.dnssec.keys') }),
+        ...keys.map((key) => el('p', {},
+            t('od.dnssec.key', { tag: key.keyTag, date: formatDate(key.createdAt) }), ' ',
+            write && keys.length > 1
+                ? ask(t('od.dnssec.remove-key'), t('od.dnssec.remove-title', { tag: key.keyTag }), t('od.dnssec.remove-about'),
+                    act('DELETE', `/keys/${key.id}`, t('od.dnssec.removed', { tag: key.keyTag })), 'small danger')
+                : null)),
+        write
+            ? el('p', {},
+                keys.length < 2
+                    ? ask(t('od.dnssec.new-key'), t('od.dnssec.new-key-title', { name: zone.name }), t('od.dnssec.new-key-about'), act('POST', '', t('od.dnssec.new-key-done')), 'small')
+                    : null,
+                ' ',
+                ask(t('od.dnssec.off-button'), t('od.dnssec.off-title', { name: zone.name }), t('od.dnssec.off-about'), act('DELETE', '', t('od.dnssec.off-done', { name: zone.name })), 'small danger'))
+            : null);
+}
+
 function zoneChecks(zone, problems, write, reload) {
     if (!problems.length) return null;
     const repair = (problem) => {
