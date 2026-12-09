@@ -50,7 +50,7 @@ function check(entries) {
 // the settings file are not checked when they are read (only a change through the API is), so this fails CLOSED (AES-44 review):
 // an entry whose domain can be read still claims it, with the servers that are valid and none when no server is, and a name under it
 // then fails instead of going to the default upstream, where a private name must never go. Only an entry whose domain can not be
-// read at all is left out (problems says so, and what to fix).
+// read at all (it starts with no name) is left out; problems says so, and what to fix.
 function toMap(entries) {
     const rules = new Map();
     const problems = [];
@@ -62,9 +62,12 @@ function toMap(entries) {
             continue;
         }
         const at = String(entry).indexOf('=');
-        const domain = (at < 0 ? String(entry) : String(entry).slice(0, at)).trim().toLowerCase().replace(/\.$/, '');
+        // The domain of a wrong entry: before the =, else the name it starts with, so that a mistyped separator ("corp.example 10.0.0.53",
+        // "corp.example:10.0.0.53") still holds the suffix. Only an entry that starts with no name at all can not hold anything.
+        const lead = (at < 0 ? String(entry) : String(entry).slice(0, at)).trim();
+        const domain = (DOMAIN.test(lead.replace(/\.$/, '')) ? lead : (lead.match(/^[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?/i)?.[0] || '')).toLowerCase().replace(/\.$/, '');
         if (!DOMAIN.test(domain)) {
-            problems.push(`${parsed.error}: left out`);
+            problems.push(`${parsed.error}: left out (it starts with no domain name)`);
             continue;
         }
         const valid = at < 0 ? [] : String(entry).slice(at + 1).split(';').map((server) => server.trim()).filter(isServer).slice(0, MAX_SERVERS);

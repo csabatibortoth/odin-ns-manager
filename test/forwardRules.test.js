@@ -12,7 +12,7 @@ const DEFAULT = 53561;
 const CORP = 53562;
 const CORP2 = 53563;
 // wrong rules in the settings file (they are not checked when read): the names below them must fail, not go to the upstream
-fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ nsForwardRules: ['bad.example=not-an-address', 'half.example=nope;127.0.0.1:' + CORP, 'noserver.example', 'two words.example=10.0.0.1'] }));
+fs.writeFileSync(path.join(folder, 'settings.json'), JSON.stringify({ nsForwardRules: ['bad.example=not-an-address', 'half.example=nope;127.0.0.1:' + CORP, 'noserver.example', 'typo.example 10.0.0.53', 'colon.example:10.0.0.53', 'semi.example;10.0.0.53'] }));
 process.env.ODIN_SETTINGS_FILE = path.join(folder, 'settings.json');
 process.env.ODIN_NS_UPSTREAM = `127.0.0.1:${DEFAULT}`;
 process.env.ODIN_NS_UPSTREAM_TIMEOUT = '500';
@@ -97,12 +97,14 @@ test('wrong rules from the settings file fail closed: the names below them get S
     };
     await failed('a.bad.example');
     await failed('a.noserver.example');
+    for (const name of ['a.typo.example', 'a.colon.example', 'a.semi.example']) await failed(name); // a mistyped separator still holds the suffix
     assert.deepEqual(await answer('a.half.example'), ['10.0.0.53'], 'its valid server is used');
     assert.deepEqual(await answer('www.example.org'), ['192.0.2.1'], 'the other names are not affected');
-    assert.ok(!asked.default.some((entry) => /bad\.example|noserver\.example|half\.example/.test(entry)), 'nothing of them went to the default upstream');
-    const { rules, problems } = forwardRules.toMap(['bad.example=not-an-address', 'two words.example=10.0.0.1', 'noserver.example']);
-    assert.deepEqual([...rules], [['bad.example', []], ['noserver.example', []]]);
-    assert.equal(problems.length, 3);
+    assert.ok(!asked.default.some((entry) => /bad\.example|noserver\.example|half\.example|typo\.example|colon\.example|semi\.example/.test(entry)), 'nothing of them went to the default upstream');
+    const { rules, problems } = forwardRules.toMap(['bad.example=not-an-address', '=10.0.0.1', 'noserver.example', 'typo.example 10.0.0.53', '10.in-addr.arpa:1.1.1.1']);
+    assert.deepEqual([...rules], [['bad.example', []], ['noserver.example', []], ['typo.example', []], ['10.in-addr.arpa', []]]);
+    assert.equal(problems.length, 5);
+    assert.equal(problems.filter((problem) => problem.includes('starts with no domain name')).length, 1);
 });
 
 test('a name under a rule goes to the servers of the rule, every other name to the default upstream', async () => {
@@ -167,4 +169,17 @@ test('a lookup that was started before a change of the rules is not joined and d
     delay.corp = 0;
     searchService.clearCache();
     assert.deepEqual(await answer('x.slow.example'), ['192.0.2.1']);
+});
+
+test('a rule removed while its lookup is still in flight: the old answer is not kept, the next query goes to the default upstream', async () => {
+    rules('gone.example=127.0.0.1:' + CORP);
+    searchService.clearCache();
+    delay.corp = 300;
+    const old = answer('x.gone.example');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    rules(); // removed while the old server is still thinking
+    delay.corp = 0;
+    assert.deepEqual(await answer('x.gone.example'), ['192.0.2.1'], 'no rule any more: the default upstream, not the old lookup');
+    assert.deepEqual(await old, ['10.0.0.53']);
+    assert.deepEqual(await answer('x.gone.example'), ['192.0.2.1'], 'the old answer did not fill the cache');
 });
