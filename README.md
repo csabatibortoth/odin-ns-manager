@@ -70,6 +70,7 @@ never updated one by one on a server.
 | Monitoring: the query log, the clients and the most asked names | Available |
 | DNSSEC validation of the forwarded answers (addresses and the other record types) | Available, off by default |
 | DNSSEC signing of your own zones, per zone | Available, off by default |
+| Zone files (RFC 1035, as BIND writes them): import with a preview, export of a zone | Available |
 | Export and import of the configuration | Available |
 | HTTPS with a certificate of Let's Encrypt, or one of your own | Available |
 | Swagger UI of the API at `/api/docs` | Available |
@@ -426,6 +427,27 @@ Along a CNAME chain inside the zones, the code and the SOA are those of the last
 name. Positive answers carry no authority section (minimal responses, as BIND
 and Knot answer by default): the NS records are answered when they are asked.
 The RA flag is set only for the clients that may use the recursion.
+
+### Zone files
+
+A zone moves from BIND, Knot or a DNS provider, and back, as a **zone file**
+(the text format of RFC 1035). On the Zones page, **Import zone file** reads a
+file and creates the zone; **Preview** first shows what would be created and
+which lines of the file are not taken, each with its line number, and writes
+nothing. On the page of a zone, **Export zone file** saves it as `<zone>.zone`.
+
+- Read: `$ORIGIN` and `$TTL` (also `1h30m`), relative names and `@`, an owner
+  left out, records over several lines in parentheses, comments, A, AAAA, CNAME,
+  NS, PTR, MX, SRV, TXT, CAA, TLSA, SSHFP, NAPTR, SVCB, HTTPS, DNAME, DS, and any
+  type written as `\# <length> <hex>` (RFC 3597).
+- Left out, and listed: `$INCLUDE`, `$GENERATE`, classes other than IN, and the
+  signed data (DNSKEY, RRSIG, NSEC...), which this server makes itself when the
+  zone is signed. A line that is wrong does not stop the import of the others.
+- A zone or record that is here already is kept, or updated from the file
+  (*What is here already*); nothing is deleted. A new zone keeps the serial of
+  the file. A record that is switched off is written as a comment.
+- Checked against BIND 9.18: `named-checkzone` reads the export, and reads back
+  what it writes itself.
 
 ### Zone transfers
 
@@ -1025,6 +1047,8 @@ send the token with every request as `Authorization: Bearer <token>`.
 | GET, DELETE | `/monitoring/queries` | monitoring roles | The query log |
 | GET | `/monitoring/metrics`, `/monitoring/top` | monitoring roles | The counters of a period, and the most asked names and busiest clients |
 | GET, PATCH, DELETE | `/monitoring/clients`, `/monitoring/clients/:clientId` | monitoring roles | The clients |
+| GET | `/zones/:zoneId/export` | signed in | The zone as a zone file |
+| POST | `/zones/import` | admin | A zone file (text) as a zone; `?dryRun=true` is the preview, `?origin=` names a zone for a file without `$ORIGIN` |
 | GET, POST | `/backup/export`, `/backup/import` | admin | Everything as one JSON document, and reading it back |
 | GET, PUT | `/certificate`; POST `/certificate/renew` | admin | The certificate of HTTPS |
 | GET | `/docs`, `/docs/openapi.json` | anyone | Swagger UI, and the OpenAPI description |

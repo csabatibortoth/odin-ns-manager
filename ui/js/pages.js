@@ -1,10 +1,10 @@
 // The pages of the user interface. Each one renders into the element it is given.
 
-import { generateGrid, generateTabs, generateField } from '../vendor/athena-ui/athena-ui.js';
-import { api, session, events, mustSetUpTwoFactor, isAdmin, canWriteDns, canEditZone, canMonitor } from './api.js';
+import { generateGrid, generateTabs, generateField, showDialog } from '../vendor/athena-ui/athena-ui.js';
+import { api, authHeader, session, events, mustSetUpTwoFactor, isAdmin, canWriteDns, canEditZone, canMonitor } from './api.js';
 import {
     el, control, button, select, table, pager, badge, activeBadge, notice, showError,
-    formDialog, inlineForm, confirmDialog, fieldError, formatDate, formatDuration, formatBytes,
+    formDialog, inlineForm, confirmDialog, fieldError, errorText, formatDate, formatDuration, formatBytes,
     PAGE_SIZE, link, banner, breadcrumbs, head, options, card, stat, searchBox, filter, activeFilter, append, fill, attr, on,
 } from './ui.js';
 import { THEMES, MODES, appearance, setTheme, setMode, onAppearanceChange } from './theme.js';
@@ -275,7 +275,11 @@ export async function zones(pageEl, zoneId) {
     };
 
     append(pageEl, 
-        head(t('od.zone.title'), write ? button(t('od.zone.add'), () => zoneDialog(null, load), 'primary') : null),
+        head(
+            t('od.zone.title'),
+            write ? button(t('od.zf.import'), () => importZoneFileDialog(load)) : null,
+            write ? button(t('od.zone.add'), () => zoneDialog(null, load), 'primary') : null
+        ),
         el(
             'div',
             { class: 'toolbar' },
@@ -361,6 +365,103 @@ function deleteZone(zone, done) {
             await api('DELETE', `/zones/${zone.id}`);
             notice('ok', t('od.zone.deleted', { name: zone.name }));
             await done();
+        },
+    });
+}
+
+///--- Zone files (AES-37)
+
+// The zone as a file of RFC 1035, saved by the browser
+async function downloadZoneFile(zone) {
+    const response = await fetch(`/api/zones/${encodeURIComponent(zone.id)}/export`, { headers: authHeader(), cache: 'no-store' });
+    if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || t('od.svc.export-failed', { status: response.status }));
+    const name = `${zone.name}.zone`;
+    const href = URL.createObjectURL(await response.blob());
+    // not el(): it refuses "blob:" addresses, and this one is made here, from the answer of the server
+    const anchor = Object.assign(document.createElement('a'), { href, download: name });
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 10000);
+    notice('ok', t('od.zf.saved', { name }));
+}
+
+// What the import of a zone file found: the counts, and the lines that were not taken (with their number)
+function zoneFileReport(result, preview) {
+    const counted = (key) => {
+        const { created = 0, updated = 0, skipped = 0, failed = 0 } = result[key] ?? {};
+        return t(failed ? 'od.svc.counted-failed' : 'od.svc.counted', { created, updated, skipped, failed });
+    };
+    const problems = result.problems ?? [];
+    const refused = result.errors ?? [];
+    return el(
+        'div',
+        { class: 'result', 'aria-live': 'polite' },
+        el('p', { text: t(preview ? 'od.zf.preview-of' : 'od.zf.done', { zone: result.zone ?? '-' }) }),
+        el('dl', {}, [
+            [t('od.zf.read'), String(result.readRecords ?? 0)],
+            [t('od.zone.title'), counted('zones')],
+            [t('od.rec.title'), counted('records')],
+        ].map(([term, value]) => [el('dt', { text: term }), el('dd', { text: value })])),
+        problems.length || refused.length
+            ? [
+                el('p', { class: 'field-error', text: t('od.zf.problems', { count: problems.length + refused.length }) }),
+                el('ul', { class: 'small' }, [
+                    ...problems.map((problem) => el('li', { text: `${problem.line ? t('od.zf.line', { line: problem.line }) : t('od.zf.file')}: ${problem.message}${problem.skipped ? ` (${t('od.zf.left-out')})` : ''}` })),
+                    ...refused.map((error) => el('li', { text: `${error.item}: ${errorText({ message: error.error, details: error.details })}` })),
+                ]),
+            ]
+            : null
+    );
+}
+
+// A zone file as a zone: Preview shows what an import would do and writes nothing; Import does it
+function importZoneFileDialog(done) {
+    const fileEl = el('input', { type: 'file', id: 'zonefile_file', class: 'input', accept: '.zone,.db,.txt,text/plain' });
+    const originEl = control({ inputType: 'text', id: 'zonefile_origin', placeholder: 'example.com' });
+    const existingEl = select(options([['skip', t('od.svc.skip')], ['overwrite', t('od.svc.overwrite')]]), 'skip', { id: 'zonefile_existing' });
+    const resultEl = el('div');
+
+    const run = async (dryRun) => {
+        const file = fileEl.files[0];
+        if (!file) throw new Error(t('od.zf.choose-file'));
+        const text = await file.text();
+        const result = await api('POST', '/zones/import', {
+            query: { origin: originEl.value.trim(), existing: existingEl.value, dryRun: dryRun ? 'true' : 'false' },
+            body: new Blob([text], { type: 'text/plain' }),
+        });
+        fill(resultEl, zoneFileReport(result, dryRun));
+        if (!dryRun) await done();
+    };
+
+    showDialog({
+        title: t('od.zf.title'),
+        content: [
+            el('p', { class: 'muted', text: t('od.zf.about') }),
+            el(
+                'div',
+                { class: 'form' },
+                el('div', { class: 'field' }, el('label', { for: 'zonefile_file', text: t('od.zf.file') }), fileEl),
+                el('div', { class: 'field' }, el('label', { for: 'zonefile_origin', text: t('od.zf.origin') }), originEl),
+                el('div', { class: 'field' }, el('label', { for: 'zonefile_existing', text: t('od.svc.existing') }), existingEl)
+            ),
+            resultEl,
+        ],
+        buttons: [
+            { text: t('od.zf.close'), value: 'close', variant: 'secondary' },
+            { text: t('od.zf.preview'), value: 'preview' },
+            { text: t('od.zf.do-import'), value: 'import', variant: 'primary' },
+        ],
+        // Preview and Import work in the dialog: it stays open with the result (or the failure) in it
+        beforeClose: async (value) => {
+            if (value !== 'preview' && value !== 'import') return true;
+            try {
+                await run(value === 'preview');
+            } catch (err) {
+                if (err?.status === 401) return true;
+                fill(resultEl, el('p', { class: 'form-error', role: 'alert', text: errorText(err) }));
+            }
+            return false;
         },
     });
 }
@@ -484,6 +585,7 @@ async function zoneRecords(pageEl, zoneId) {
         breadcrumbs({ label: t('od.zone.title'), href: '#/zones' }, { label: zone.name }),
         head(
             zone.name,
+            button(t('od.zf.export'), () => downloadZoneFile(zone)),
             write ? button(t('od.rec.edit-zone'), () => zoneDialog(zone, load)) : null,
             write ? button(t('od.rec.add'), () => recordDialog(zone, null, load), 'primary') : null
         ),
