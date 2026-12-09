@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.5.0** - see the [release notes](#release-notes).
+Current version: **3.6.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.6.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.5.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.4.0 | 2.16.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.3.0 | 2.15.1 | 2.8.0 | 2.1.1 | 2.17.1 |
@@ -1306,6 +1307,20 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.6.0
+
+- **Conditional forwarding** (AES-44): the setting *Domains with their own upstream servers* (`ODIN_NS_FORWARD`, e.g. `corp.example=10.0.0.53;10.0.0.54,10.in-addr.arpa=192.168.1.1`) sends a domain, and the names below it, to servers of its own; the rest goes to the upstream servers as before. The most specific domain wins, the zones of this server come first, and a name whose servers do not answer fails: it is never sent to the default upstream. These answers are not checked with DNSSEC. See [Conditional forwarding](#conditional-forwarding).
+- **A wrong rule setting is never guessed at**: one wrong entry, a duplicate, or a settings file that cannot be read makes every forwarded name fail until it is set right, and the log says why.
+- **Aliases follow the rules**: with rules set, a CNAME or DNAME is followed hop by hop, each name at its own route; a loop, or a chain of 8 names or more, fails the name.
+- **Clients outside the recursion list** no longer cause a lookup at the upstream when an alias of one of your zones leads out of your zones: they get the alias as it is.
+- **DNSSEC card: the DS question is opt-in** (`ODIN_NS_PARENT_DS_ZONES`, *Public zones whose parent may be asked for the DS record*): the question names the zone, so it is only asked for the zones you list (`*` lists all except private endings and forwarded domains).
+- Packages: freya-ns-api 2.17.0, njord-ns-server 2.9.0, bragi-ns-client 2.2.0.
+
+Upgrading from 3.5.0:
+
+- The DNSSEC card of a signed zone shows *could not be asked* for the parent DS record until you list the zone (or `*`) in *Public zones whose parent may be asked for the DS record*. Nothing else changes for a zone.
+- Nothing changes for forwarding until you set rules. Once you do, every query costs one more question to the upstream (the CNAME of the name) when it is not in the cache.
 
 ### 3.5.0
 
