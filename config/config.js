@@ -528,6 +528,8 @@ function parse(setting, value, reading) {
         if (value < setting.min || value > setting.max) fail(`must be from ${setting.min} to ${setting.max}`);
     } else if (setting.type === 'list') {
         if (typeof value === 'string') value = value.split(',');
+        // read from a file: an item that is not text must not discard the rules that are (AES-44 review); forwardRules.toMap fails closed on the rest
+        if (reading && setting.failClosed && Array.isArray(value)) value = value.filter((item) => typeof item === 'string');
         if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) fail('must be a list of texts');
         value = [...new Set(value.map((item) => item.trim()).filter(Boolean))];
     } else {

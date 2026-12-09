@@ -4,6 +4,7 @@
 // as the default upstream is) or `10.in-addr.arpa=192.168.1.1`. The rule of the most specific domain that holds the
 // name decides; the zones of this server itself come first and are never forwarded.
 const net = require('net');
+const { domainToASCII } = require('url');
 const { Resolver } = require('dns');
 
 const MAX_RULES = 100;
@@ -21,11 +22,14 @@ const isServer = (value) => {
     }
 };
 
+// A name as the queries carry it: lower case, without the final dot, an international name (büro.example) in its xn-- form
+const ascii = (name) => domainToASCII(String(name).trim().replace(/\.$/, '')).toLowerCase();
+
 // { domain, servers } for an entry, or { error } saying what is wrong with it
 function parse(entry) {
     const at = String(entry).indexOf('=');
     if (at < 0) return { error: `"${entry}" must be domain=server, e.g. corp.example=10.0.0.53` };
-    const domain = entry.slice(0, at).trim().toLowerCase().replace(/\.$/, '');
+    const domain = ascii(entry.slice(0, at));
     const servers = entry.slice(at + 1).split(';').map((server) => server.trim()).filter(Boolean);
     if (!DOMAIN.test(domain)) return { error: `"${domain}" is not a domain name` };
     if (!servers.length) return { error: `${domain} has no server` };
@@ -57,6 +61,10 @@ function toMap(entries) {
     const rules = new Map();
     const problems = [];
     for (const entry of entries) {
+        if (typeof entry !== 'string') {
+            problems.push(`an entry that is not text (${entry === null ? 'null' : typeof entry}) is left out`);
+            continue;
+        }
         const parsed = parse(entry);
         if (!parsed.error) {
             if (rules.has(parsed.domain)) problems.push(`${parsed.domain} has two rules: the first is used`);
@@ -65,10 +73,10 @@ function toMap(entries) {
         }
         const at = String(entry).indexOf('=');
         // The domains of a wrong entry: every name in the part before the = (all of the entry when there is none), so that quotes, a
-        // scheme or a mistyped separator ("\"corp.example\"=...", "corp.example 10.0.0.53", "corp.example:10.0.0.53") still hold the
-        // suffix. Addresses are not names. An entry with no name in it can not hold anything and is left out.
+        // scheme, an international name or a mistyped separator ("\"corp.example\"=...", "büro.example=...", "corp.example 10.0.0.53")
+        // still hold the suffix. Addresses are not names. An entry with no name in it can not hold anything and is left out.
         const lead = at < 0 ? String(entry) : String(entry).slice(0, at);
-        const names = [...new Set((lead.match(/[a-z0-9_](?:[a-z0-9_.-]*[a-z0-9_])?/gi) || []).map((name) => name.toLowerCase()).filter((name) => DOMAIN.test(name) && !net.isIP(name)))].slice(0, MAX_CLAIMED);
+        const names = [...new Set(lead.split(/[\s"'`<>()[\]{}=,;:/\\|]+/).map((piece) => ascii(piece.replace(/^(\*\.)+/, ''))).filter((name) => DOMAIN.test(name) && !net.isIP(name)))].slice(0, MAX_CLAIMED);
         if (!names.length) {
             problems.push(`${parsed.error}: left out (it has no domain name)`);
             continue;
