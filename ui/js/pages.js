@@ -237,6 +237,7 @@ export async function zones(pageEl, zoneId) {
                 [
                     {
                         title: t('od.zone.zone'),
+                        class: 'wrap-any',
                         // the number of problems the checks of the zone find (AES-32): the zone's page says what they are
                         cell: (zone) => [
                             link(`#/zones/${zone.id}`, zone.name),
@@ -245,7 +246,7 @@ export async function zones(pageEl, zoneId) {
                             zone.secondary ? [' ', secondaryBadge(zone)] : null,
                         ],
                     },
-                    { title: t('od.zone.primary-ns'), cell: (zone) => zone.soa.host },
+                    { title: t('od.zone.primary-ns'), class: 'wrap-any', cell: (zone) => zone.soa.host },
                     { title: t('od.zone.serial'), class: 'num', cell: (zone) => zone.soa.serial },
                     { title: 'TTL', class: 'num', cell: (zone) => zone.ttl },
                     { title: t('od.dash.state'), cell: (zone) => activeBadge(zone.active) },
@@ -263,7 +264,9 @@ export async function zones(pageEl, zoneId) {
                         : []),
                 ],
                 result.items,
-                state.q || state.active ? t('od.zone.no-match') : t('od.zone.empty')
+                state.q || state.active ? t('od.zone.no-match') : t('od.zone.empty'),
+                // seven columns do not fit a tablet in portrait (768 px): stacked as cards up to 860 px, the buttons stay in reach (AES-113)
+                { stackAt: 860 }
             ),
             pager(result, (page) => {
                 state.page = page;

@@ -722,6 +722,12 @@ dialog.dialog {
     border-collapse: collapse;
 }
 
+/* Names that have no space in them (a host name, a reverse zone) break where they must, so a table is never wider than its room (AES-113) */
+.wrap-any,
+.wrap-any .cell {
+    overflow-wrap: anywhere;
+}
+
 /* The table of Athena UI has a line around every cell and a tint on every other row: here a line under every row */
 .grid th,
 .grid td {
