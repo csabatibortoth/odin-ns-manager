@@ -281,7 +281,9 @@ function createRouter() {
     });
 
     // The DS record of a signed zone at its parent (AES-34/36): what the registrar has, against the keys of the zone
-    router.get('/dnssec-parent', authenticate, signedIn, async (req, res) => {
+    // Per zone like the zone itself (review of AES-36): a zone the user may not read is answered as not found
+    const { requireCan } = require('freya-ns-api/services/authService/access');
+    router.get('/dnssec-parent', authenticate, signedIn, requireCan('zone.read', (req) => String(req.query.zoneId)), async (req, res) => {
         const zones = require('freya-ns-api/services/dnsService/zoneService');
         const dnssecService = require('freya-ns-api/services/dnsService/dnssecService');
         const zone = await zones.findZone(String(req.query.zoneId));

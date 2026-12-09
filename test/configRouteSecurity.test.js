@@ -27,6 +27,9 @@ process.env.FREYA_LOG_FOLDER = path.join(folder, 'logs');
 const users = {
     admin: { _id: 'admin', username: 'qa-admin', role: 'admin', active: true, tokenVersion: 0 },
     member: { _id: 'member', username: 'qa-member', role: 'reader', allZones: 'read', active: true, tokenVersion: 0 },
+    // may read one zone only, and one that has no zone at all
+    granted: { _id: 'granted', username: 'qa-granted', role: 'reader', allZones: 'none', zones: [{ zone: 'a'.repeat(24), rights: 'read' }], active: true, tokenVersion: 0 },
+    nobody: { _id: 'nobody', username: 'qa-nobody', role: 'reader', allZones: 'none', zones: [], active: true, tokenVersion: 0 },
 };
 const userModelPath = require.resolve('freya-ns-api/model/mongoDB/userModel');
 require.cache[userModelPath] = {
@@ -281,4 +284,12 @@ test('every route of /api/service has a rule of who may use it', () => {
 test('the plugin routes are checked by the roles of their plugin', () => {
     const plugins = require('../services/pluginService/pluginService').createRouter();
     assert.ok(plugins.stack.some((layer) => layer.handle?.authorizes), 'the dispatcher is marked');
+});
+
+// The DS record at the parent is per zone like the zone itself (review of AES-36): a zone the user may not read is not found
+httpTest('the parent DS check answers 404 for a zone the user may not read, without asking anything', async () => {
+    for (const [who, zoneId] of [['granted', 'b'.repeat(24)], ['nobody', 'a'.repeat(24)], ['nobody', undefined]]) {
+        const response = await fetch(`${baseUrl}/api/service/dnssec-parent${zoneId ? `?zoneId=${zoneId}` : ''}`, { headers: { authorization: `Bearer ${token(who)}` } });
+        assert.equal(response.status, 404, `${who} ${zoneId}`);
+    }
 });
