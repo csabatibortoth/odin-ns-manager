@@ -220,6 +220,7 @@ export async function zones(pageEl, zoneId) {
     const state = { page: 1, q: '', active: '' };
     const listEl = el('div');
     const write = canWriteDns();
+    let knownHost = '';
 
     const load = async () => {
         const result = await api('GET', '/zones', {
@@ -229,6 +230,8 @@ export async function zones(pageEl, zoneId) {
             state.page = result.pages;
             return load();
         }
+        // the primary name server of a zone listed here is the likely one of a new reverse zone (AES-39)
+        knownHost = result.items.find((zone) => !zone.secondary && !/\.arpa$/.test(zone.name))?.soa.host || knownHost;
         fill(listEl, 
             table(
                 [
@@ -278,6 +281,7 @@ export async function zones(pageEl, zoneId) {
         head(
             t('od.zone.title'),
             write ? button(t('od.zf.import'), () => importZoneFileDialog(load)) : null,
+            write ? button(t('od.rz.add'), () => reverseZoneDialog(load, knownHost)) : null,
             write ? button(t('od.zone.add'), () => zoneDialog(null, load), 'primary') : null
         ),
         el(
@@ -352,6 +356,25 @@ function zoneDialog(zone, done) {
                 const created = await api('POST', '/zones', { body: values });
                 notice('ok', t('od.zone.created', { name: created.name }));
             }
+            await done();
+        },
+    });
+}
+
+// A reverse zone from a network (AES-39): the name (1.168.192.in-addr.arpa) is made by the API from the CIDR
+function reverseZoneDialog(done, host) {
+    formDialog({
+        title: t('od.rz.add'),
+        intro: t('od.rz.intro'),
+        fields: [
+            { name: 'cidr', label: t('od.rz.cidr'), value: '', required: true, placeholder: '192.168.1.0/24', hint: t('od.rz.cidr-hint') },
+            { name: 'soa.host', label: t('od.zone.primary-ns'), value: host || '', required: true, placeholder: 'ns1.example.com' },
+            { name: 'ttl', label: t('od.zone.ttl'), type: 'number', value: 3600, min: 0 },
+            { name: 'active', label: t('od.zone.active-dns'), type: 'checkbox', value: true },
+        ],
+        onSubmit: async (values) => {
+            const created = await api('POST', '/zones/reverse', { body: values });
+            notice('ok', t('od.zone.created', { name: created.name }));
             await done();
         },
     });
@@ -800,6 +823,11 @@ function recordDialog(zone, record, done, preset = null) {
                     name: 'ttl', label: t('od.rec.ttl'), type: 'number', value: record?.ttl ?? '', min: 0, blank: 'null',
                     placeholder: '3600', hint: t('od.rec.ttl-server-hint'),
                 },
+            // AES-39: the PTR record of an address, made together with it (the API answers what became of it)
+            {
+                name: 'ptr', label: t('od.ptr.also'), type: 'checkbox', value: false, hint: t('od.ptr.hint'),
+                show: (raw) => !record && ['A', 'AAAA'].includes(raw.type),
+            },
             { name: 'active', label: t('od.zone.active-dns'), type: 'checkbox', value: record ? record.active : true },
         ],
         onSubmit: async (values, raw) => {
@@ -815,7 +843,7 @@ function recordDialog(zone, record, done, preset = null) {
             // what the API says of the type or the NAPTR flags is shown at their own fields
             const save = async (method, url) => {
                 try {
-                    await api(method, url, { body: values });
+                    return await api(method, url, { body: values });
                 } catch (err) {
                     const details = err?.details;
                     if (details?.type && values.type !== OTHER_TYPE && raw.type === OTHER_TYPE) details.otherType = details.type;
@@ -827,12 +855,25 @@ function recordDialog(zone, record, done, preset = null) {
                 await save('PATCH', `${path}/${record.id}`);
                 notice('ok', t('od.rec.saved'));
             } else {
-                await save('POST', path);
-                notice('ok', t('od.rec.added'));
+                const created = await save('POST', path);
+                if (created?.ptr) notice(created.ptr.created ? 'ok' : 'info', ptrMessage(created.ptr));
+                else notice('ok', t('od.rec.added'));
             }
             await done();
         },
     });
+}
+
+// What became of the PTR record that was asked for with an A or AAAA record (AES-39)
+function ptrMessage(ptr) {
+    switch (ptr.reason) {
+        case undefined: return t('od.ptr.created', { name: ptr.record?.name ?? '' });
+        case 'no-reverse-zone': return t('od.ptr.no-zone', { zone: ptr.zone });
+        case 'exists': return t('od.ptr.exists');
+        case 'other-ptr': return t('od.ptr.other', { target: ptr.target });
+        case 'read-only': return t('od.ptr.read-only', { zone: ptr.zone });
+        default: return t('od.ptr.failed', { message: ptr.message ?? '' });
+    }
 }
 
 function deleteRecord(zone, record, done) {

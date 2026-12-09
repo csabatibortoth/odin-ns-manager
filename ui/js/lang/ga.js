@@ -858,4 +858,16 @@ export default {
   "od.dnssec.parent-other": "a different DS record: validating resolvers refuse this zone",
   "od.dnssec.parent-unknown": "could not be asked",
   "od.dnssec.off-parent": "The parent still publishes a DS record for this zone: if you switch DNSSEC off now, validating resolvers refuse the zone until it is removed there.",
+  "od.rz.add": "New reverse zone",
+  "od.rz.intro": "A reverse zone answers which name belongs to an address. Enter the network; the name of the zone is made from it, 192.168.1.0/24 becomes 1.168.192.in-addr.arpa.",
+  "od.rz.cidr": "Network (CIDR)",
+  "od.rz.cidr-hint": "IPv4: a /8, /16 or /24, for example 192.168.1.0/24. IPv6: a multiple of 4 bits, for example 2001:db8::/32.",
+  "od.ptr.also": "Also create the PTR record",
+  "od.ptr.hint": "Adds the reverse record in the reverse zone of this server that holds the address.",
+  "od.ptr.created": "Record added, and its PTR record {name}.",
+  "od.ptr.no-zone": "Record added. This server has no reverse zone for the address: create {zone}, then add the PTR record.",
+  "od.ptr.exists": "Record added; its PTR record exists already.",
+  "od.ptr.other": "Record added; the address already has a PTR record for {target}, left as it is.",
+  "od.ptr.read-only": "Record added; {zone} is a copy of the zone of another name server, so no PTR record was added.",
+  "od.ptr.failed": "Record added; the PTR record could not be added: {message}"
 };
