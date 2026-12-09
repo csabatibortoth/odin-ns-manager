@@ -826,7 +826,7 @@ corp.example=10.0.0.53;10.0.0.54
 - **Aliases** (CNAME, DNAME) are followed one step at a time, each name at its own route, as soon as there is a rule: a public name that is an alias of a private
   one has the private name asked of its rule's servers only, and a private name that is an alias of a public one has the public name
   asked of the default upstream only. This costs one more question per name (its CNAME); without rules nothing changes. A chain that loops or is
-  longer than 8 names was not seen to its end: the name fails (SERVFAIL) and no address is asked for it.
+  of 8 or more names was not seen to its end: the name fails (SERVFAIL) and no address is asked for it.
 - **Who may ask**: a client outside the recursion list (*Clients that may use this server as a resolver*) is refused for names that
   are not ours, as before. It also gets an alias of our own zone that leads out of our zones (a CNAME or DNAME to another name) **as it is**, with no lookup at any upstream.
 - The DNSSEC card of a zone asks the upstream servers whether the parent has its DS record. That question names the zone, so it is

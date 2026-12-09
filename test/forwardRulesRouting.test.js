@@ -184,7 +184,7 @@ test('an alias chain that loops or is cut at the hop cap is an incomplete observ
         assert.deepEqual(result.targets, [], name);
     }
     assert.ok(!asked.default.some((entry) => entry.startsWith('A ')), `no address question was sent for an incomplete chain: ${asked.default}`);
-    // a chain that is complete within the cap is fine
+    // a chain that is complete within the cap is fine (hop8 starts a chain of 4 names; the cap rejects at 8 collected names, not probed further)
     reset();
     assert.deepEqual((await ask('hop8.example.org')).targets, [ADDRESS.default]);
 });
