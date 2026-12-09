@@ -149,3 +149,22 @@ withDb('switched off again: unsigned and served as before', async () => {
     await settle(2500);
     assert.deepEqual(types(await ask(dns, 'www.example.test', 'A', 1232)), [1]);
 });
+
+withDb('the keys change without the zone changing (a failure after the key write): the refresh still follows', async () => {
+    const { dns, http } = await start('late', { ODIN_DNSSEC_KEY: KEY });
+    assert.ok((await fetch(`http://127.0.0.1:${http}/api/zones/${zoneId}/dnssec`, { method: 'POST' })).status < 300);
+    await settle(2500);
+    assert.deepEqual(types(await ask(dns, 'www.example.test', 'A', 1232)), [1, 46], 'signed');
+
+    // the key set goes away, and nothing else changes: the zone and its serial are as they were
+    const keys = mongoose.connection.collection('zonekeys');
+    const stored = await keys.findOne({});
+    await keys.deleteMany({});
+    await settle(2500);
+    assert.deepEqual(types(await ask(dns, 'www.example.test', 'A', 1232)), [1], 'unsigned again, as the database says');
+
+    // and comes back the same way
+    await keys.insertOne(stored);
+    await settle(2500);
+    assert.deepEqual(types(await ask(dns, 'www.example.test', 'A', 1232)), [1, 46], 'signed again');
+});

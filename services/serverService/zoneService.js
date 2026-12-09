@@ -404,11 +404,16 @@ const serialListeners = [];
 async function load() {
     const { Zone, Record } = models();
     const stored = await Zone.find({ active: true }).lean();
+    // The revision of the key set of each zone is part of its stamp: keys are committed before the serial is raised, so a
+    // failure in between (or a change of the keys alone) must not leave the zone served with stale keys or stale
+    // absence of keys (review of AES-34). Zones without keys have no document.
+    const keySets = new Map((await require('freya-ns-api/model/mongoDB/zoneKeyModel').find({}, 'zone updatedAt keys._id').lean())
+        .map((set) => [String(set.zone), `${set.updatedAt?.getTime()}.${set.keys.map((key) => key._id).join('+')}`]));
 
     const next = [];
     const changed = new Map(); // id -> { zone, stamp, records }
     for (const zone of stored) {
-        const stamp = `${zone._id}:${zone.soa.serial}:${zone.updatedAt?.getTime()}`;
+        const stamp = `${zone._id}:${zone.soa.serial}:${zone.updatedAt?.getTime()}:${keySets.get(String(zone._id)) ?? 'nokeys'}`;
         const current = zones.get(zone.name);
         if (current?.stamp === stamp) next.push(current);
         else changed.set(String(zone._id), { zone, stamp, records: [] });
