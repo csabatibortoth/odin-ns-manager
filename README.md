@@ -815,8 +815,23 @@ corp.example=10.0.0.53;10.0.0.54
   private name is not leaked to the outside.
 - Answers of a forwarded domain are **not checked with DNSSEC**, whatever *DNSSEC for forwarded answers* says: the servers
   you name are trusted, and an internal domain has no chain to the root. They are never marked as authenticated (AD).
-- A wrong rule in the settings file or the environment is not dropped: a rule whose domain can be read still holds it, with the servers that are valid, and
-  with none the names below it fail (SERVFAIL) until it is fixed; the log says which rule. A mistyped separator, quotes or a scheme (`corp.example 10.0.0.53`, `"corp.example"=10.0.0.53`, `https://corp.example/=...`) still hold the suffix: every name before the `=` is held (up to 4). Only an entry with no name in it is left out (with a warning). International names are written as you like (`büro.example`) and held in their `xn--` form, which is what the queries carry. When the setting in the settings file has a wrong shape altogether (an object, a number, or a list with an item that is not text, such as `[{"corp.example": "10.0.0.53"}]` or `null`) nobody can tell which names were meant to be private: **every forwarded name then fails** (SERVFAIL; the zones of this server still answer) until the rules are set again on the settings page, and the log says so. The same holds when the settings file is not valid JSON (all its settings are lost; a save of other settings is refused until the rules are set in it, an empty list is allowed). The wrong value stays in the file when other settings are saved, so a restart still finds it. A settings file whose JSON is not an object (`[]`, `null`) counts the same way. A value in `ODIN_NS_FORWARD` is read in any case: the environment wins over the file for as long as it is set; the wrong value stays in the file, and saves of other settings are refused while the whole file is unreadable, so a restart without the variable still finds it and fails closed. Only a change through the settings page or the API is refused.
+- **A wrong setting is not guessed at.** The whole list is checked, from the settings file and from the environment alike. One wrong
+  entry anywhere (a missing `=`, quotes, a bad address, a name that is not a name, text that is not a list, a duplicate domain, the
+  key twice in the file, a settings file that is not a JSON object) makes the **setting unreadable**: nothing of it is used, **every
+  forwarded name fails** (SERVFAIL, the zones of this server still answer) until it is set right, and the log says why. Salvaging
+  what could be read of a wrong entry always left a way for a private name to reach the default upstream. A good value in
+  `ODIN_NS_FORWARD` does not make a wrong settings file right. The wrong value stays in the file when other settings are saved, and
+  while the whole file is unreadable a save of other settings is refused (an empty list for this setting is allowed), so a restart
+  still finds it. International names (`büro.example`) are written as you like and held in their `xn--` form.
+- **Aliases** (CNAME, DNAME) are followed one step at a time, each name at its own route, as soon as there is a rule: a public name that is an alias of a private
+  one has the private name asked of its rule's servers only, and a private name that is an alias of a public one has the public name
+  asked of the default upstream only. This costs one more question per name (its CNAME); without rules nothing changes.
+- **Who may ask**: a client outside the recursion list (*Clients that may use this server as a resolver*) is refused for names that
+  are not ours, as before. It also gets an alias of our own zone that leads out of our zones (a CNAME or DNAME to another name) **as it is**, with no lookup at any upstream.
+- The DNSSEC check of the parent of a zone (the DS record on the zone page) is not asked of the default resolver for a zone under a rule,
+  nor for a private name (`.lan`, `.local`, `.internal`, `.home.arpa`, private reverse zones...): it says *unknown* then.
+- Known limit: a server of a rule, or the default upstream, may follow an alias itself into a name of another route (a recursive
+  server does); the part of that chain we can see (CNAME questions) is routed as above, but what such a server asks of its own upstreams is its own business.
 - At most 100 rules and 8 servers a rule; a domain can have one rule only (put its servers into one entry). The cache works as
   for the other names; a changed rule empties it.
 

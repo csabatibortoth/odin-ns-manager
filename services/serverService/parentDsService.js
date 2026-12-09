@@ -5,15 +5,31 @@
 const { createResolver } = require('bragi-ns-client');
 
 const config = require('../../config/config');
+const searchService = require('./searchService');
 
 const DS = 43;
-const lookupDs = (name) =>
-    createResolver({
+// Names that are not in the public DNS (RFC 6761, RFC 8375, and the endings private networks use): the parent of such a zone is not
+// asked of a public resolver, whose logs and upstreams would learn the private name (AES-44 review)
+const PRIVATE_ENDINGS = ['local', 'localhost', 'lan', 'internal', 'intranet', 'private', 'home', 'corp', 'home.arpa', 'test', 'invalid', 'example', 'onion',
+    '10.in-addr.arpa', '168.192.in-addr.arpa', '254.169.in-addr.arpa', '127.in-addr.arpa', ...Array.from({ length: 16 }, (_, i) => `${16 + i}.172.in-addr.arpa`),
+    'd.f.ip6.arpa', 'c.f.ip6.arpa', '8.e.f.ip6.arpa'];
+const isPrivateName = (name) => {
+    const lower = String(name).toLowerCase().replace(/\.$/, '');
+    return PRIVATE_ENDINGS.some((ending) => lower === ending || lower.endsWith(`.${ending}`));
+};
+
+const lookupDs = (name) => {
+    // a zone under a forwarding rule, or with a private name, has no parent in the public DNS: nothing is asked of the default resolver
+    if (searchService.isForwarded(name) || isPrivateName(name)) {
+        return Promise.reject(Object.assign(new Error('private zone: its parent is not asked of a public resolver'), { code: 'EPRIVATE' }));
+    }
+    return createResolver({
         dnssec: 'validate',
         servers: config.nsUpstreamServers.length ? config.nsUpstreamServers : undefined,
         timeout: config.nsUpstreamTimeout,
         tries: config.nsUpstreamTries,
     }).resolve(name, DS);
+};
 
 // The DS record as the key tag, algorithm, digest type and digest in hex
 const parse = (rdata) => `${rdata.readUInt16BE(0)} ${rdata[2]} ${rdata[3]} ${rdata.subarray(4).toString('hex').toUpperCase()}`;

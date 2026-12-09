@@ -39,20 +39,70 @@ test('a JSON root that is not an object, or a rules list with an item that is no
     }
 });
 
-test('a wrong rules value hidden by the environment: other saves keep it in the file, so a restart without the environment still fails closed', () => {
+test('a wrong rules value in the file with a good environment value: still fails closed, other saves keep the wrong value in the file', () => {
     const wrong = JSON.stringify({ nsForwardRules: { 'corp.example': '10.0.0.53' } });
     const body = 'console.log(JSON.stringify([await ask("www.example.org"), config.isUnreadable("nsForwardRules"), config.unreadableSettings.has("nsForwardRules")])); config.update({ nsCacheMaxEntries: 5000 });';
     const first = run(wrong, { ODIN_NS_FORWARD: 'x.example=127.0.0.1:53591' }, body);
-    assert.equal(first.stdout, '[0,false,true]', first.stderr.slice(0, 300)); // the environment is read; the file is still known to be wrong
+    assert.equal(first.stdout, '[2,true,true]', first.stderr.slice(0, 300)); // a wrong file is not made right by the environment (AES-44 review): fail closed
     assert.deepEqual(JSON.parse(first.file).nsForwardRules, { 'corp.example': '10.0.0.53' }, 'the wrong value stayed in the file');
     // the restart without the environment, on the file the first run left behind
     const second = run(first.file, {}, 'console.log(JSON.stringify([await ask("www.example.org"), await ask("hr.corp.example"), asked.length]));');
     assert.equal(second.stdout, '[2,2,0]', second.stderr.slice(0, 300));
 });
 
-test('a file that is not JSON, with the environment set: saving is refused (the file is not fixed by it) and the file is not rewritten', () => {
+test('a file that is not JSON, with a good environment value: fails closed too; saving is refused (the file is not fixed by it) and the file is not rewritten', () => {
     const result = run('{ not json', { ODIN_NS_FORWARD: 'x.example=127.0.0.1:53591' },
         'try { config.update({ nsCacheMaxEntries: 5000 }); console.log("saved"); } catch (err) { console.log(JSON.stringify([err.details.nsForwardRules])); }');
     assert.match(result.stdout, /Fix the settings file/);
     assert.equal(result.file, '{ not json');
+});
+
+// A child that only loads the settings: cheap, so every form can be tried
+function probe(file, env) {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'odin-forward-probe-'));
+    const settings = path.join(folder, 'settings.json');
+    fs.writeFileSync(settings, file);
+    const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('ODIN_')));
+    const result = spawnSync(process.execPath, ['-e', `process.stdout.write(String(require('${path.join(__dirname, '../config/config').replace(/\\/g, '/')}').isUnreadable('nsForwardRules')))`], {
+        cwd: path.join(__dirname, '..'), encoding: 'utf8', timeout: 30000, env: { ...clean, ODIN_SETTINGS_FILE: settings, ...env },
+    });
+    fs.rmSync(folder, { recursive: true, force: true });
+    return result.stdout;
+}
+
+test('one wrong entry anywhere makes the whole setting unreadable, from the file or the environment: nothing is salvaged', () => {
+    const forms = ['bad.example=not-an-address', 'corp.example', 'typo.example 10.0.0.53', 'colon.example:10.0.0.53', 'semi.example;10.0.0.53',
+        '"quoted.example"=10.0.0.53', "'single.example'=10.0.0.53", 'https://url.example/=10.0.0.53', '*.wild.example=10.0.0.53', 'büro.example 10.0.0.53',
+        '=10.0.0.1', 'two words.example=10.0.0.1', 'a.example=10.0.0.1;b', 'dup.example=10.0.0.1,DUP.example=10.0.0.2'];
+    for (const form of forms) {
+        // one good rule first, the wrong entry next to it
+        const list = ['ok.example=127.0.0.1:53591', ...form.split(/,(?=DUP)/)];
+        assert.equal(probe(JSON.stringify({ nsForwardRules: list }), {}), 'true', `file: ${form}`);
+        assert.equal(probe('{}', { ODIN_NS_FORWARD: list.join(',') }), 'true', `environment: ${form}`);
+    }
+    assert.equal(probe('{}', {}), 'false');
+    assert.equal(probe(JSON.stringify({ nsForwardRules: ['ok.example=127.0.0.1:53591'] }), {}), 'false');
+});
+
+test('wrong entries really fail every name (the behaviour, for three forms)', () => {
+    const body = 'console.log(JSON.stringify([await ask("www.example.org"), await ask("hr.ok.example"), asked.length]));';
+    for (const form of ['typo.example 10.0.0.53', '"quoted.example"=10.0.0.53', 'bad.example=not-an-address']) {
+        const file = run(JSON.stringify({ nsForwardRules: ['ok.example=127.0.0.1:53591', form] }), {}, body);
+        assert.equal(file.stdout, '[2,2,0]', `file: ${form}: ${file.stderr.slice(0, 200)}`);
+    }
+    const environment = run('{}', { ODIN_NS_FORWARD: 'ok.example=127.0.0.1:53591,bad.example' }, body);
+    assert.equal(environment.stdout, '[2,2,0]', environment.stderr.slice(0, 200));
+});
+
+test('a good rule list works, from the file and from the environment', () => {
+    const body = 'console.log(JSON.stringify([await ask("www.example.org"), await ask("hr.ok.example"), asked.length]));';
+    // 4 questions: with rules the alias chain is walked first, so each name is asked for its CNAME and then for the address
+    assert.equal(run(JSON.stringify({ nsForwardRules: ['ok.example=127.0.0.1:53591'] }), {}, body).stdout, '[0,0,4]');
+    assert.equal(run('{}', { ODIN_NS_FORWARD: 'ok.example=127.0.0.1:53591' }, body).stdout, '[0,0,4]');
+});
+
+test('the same key twice in the settings file: which one was meant is not known, so it fails closed', () => {
+    const file = '{ "nsForwardRules": ["a.example=127.0.0.1:53591"], "nsCacheMaxEntries": 100, "nsForwardRules": [] }';
+    const result = run(file, {}, 'console.log(JSON.stringify([await ask("www.example.org"), asked.length]));');
+    assert.equal(result.stdout, '[2,0]', result.stderr.slice(0, 200));
 });

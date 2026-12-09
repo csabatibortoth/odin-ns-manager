@@ -111,13 +111,15 @@ nameServer.on('query', async (query) => {
         }
         // Our own zones and standalone records first, then the blocking;
         // every other name is looked up at the upstream
-        let answered = await zoneService.resolve(query);
+        // A client outside the recursion list gets an alias of ours that leads out of our zones as it is, with no lookup at the upstream
+        const mayRecurse = accessService.mayRecurse(query._client?.address);
+        let answered = await zoneService.resolve(query, mayRecurse);
         // RA: recursion is available to this client (RFC 1035 4.1.1); not to the ones outside the recursion list
-        if (answered && !accessService.mayRecurse(query._client?.address)) query._flags.ra = false;
+        if (answered && !mayRecurse) query._flags.ra = false;
         // Not one of our names: that is a recursive question, and only the clients of the list may ask it
         // (otherwise this server is an open resolver). REFUSED, and nothing is written to the query log: anybody
         // on the internet can send these.
-        if (!answered && !accessService.mayRecurse(query._client?.address)) {
+        if (!answered && !mayRecurse) {
             query.setError('erefuse');
             accessService.noteRefused(query._client?.address);
             statusService.countQuery(sendLimited(query, 'refused') ?? 'refused');

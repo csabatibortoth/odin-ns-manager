@@ -3,13 +3,11 @@
 // A rule is one entry of the setting nsForwardRules: `corp.example=10.0.0.53;10.0.0.54` (the servers are tried in turn,
 // as the default upstream is) or `10.in-addr.arpa=192.168.1.1`. The rule of the most specific domain that holds the
 // name decides; the zones of this server itself come first and are never forwarded.
-const net = require('net');
 const { domainToASCII } = require('url');
 const { Resolver } = require('dns');
 
 const MAX_RULES = 100;
 const MAX_SERVERS = 8;
-const MAX_CLAIMED = 4; // names a wrong entry may hold
 const LABEL = '[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?';
 const DOMAIN = new RegExp(`^(?=.{1,253}$)${LABEL}(?:\\.${LABEL})*$`, 'i');
 
@@ -43,8 +41,9 @@ function parse(entry) {
 function check(entries) {
     if (entries.length > MAX_RULES) return `at most ${MAX_RULES} rules`;
     const seen = new Set();
+    if (!Array.isArray(entries)) return 'must be a list of rules';
     for (const entry of entries) {
-        const rule = parse(entry);
+        const rule = typeof entry === 'string' ? parse(entry) : { error: 'an entry is not text' };
         if (rule.error) return rule.error;
         if (seen.has(rule.domain)) return `${rule.domain} has two rules: put its servers into one, separated by ;`;
         seen.add(rule.domain);
@@ -52,40 +51,16 @@ function check(entries) {
     return true;
 }
 
-// The rules of a list of entries as { rules, problems }: rules is a Map domain -> servers. Values that come from the environment or
-// the settings file are not checked when they are read (only a change through the API is), so this fails CLOSED (AES-44 review):
-// an entry whose domain can be read still claims it, with the servers that are valid and none when no server is, and a name under it
-// then fails instead of going to the default upstream, where a private name must never go. Only an entry whose domain can not be
-// read at all (it has no name in it) is left out; problems says so, and what to fix.
+// The rules of a list of entries as a Map domain -> servers. Only for a list that check() accepts: a list with ANY wrong entry is
+// not used at all (the setting is unreadable and every forwarded name fails, AES-44 review). Salvaging what can be read of a wrong
+// entry kept leaving a way for a private name to reach the default upstream, so nothing is salvaged.
 function toMap(entries) {
     const rules = new Map();
-    const problems = [];
     for (const entry of entries) {
-        if (typeof entry !== 'string') {
-            problems.push(`an entry that is not text (${entry === null ? 'null' : typeof entry}) is left out`);
-            continue;
-        }
-        const parsed = parse(entry);
-        if (!parsed.error) {
-            if (rules.has(parsed.domain)) problems.push(`${parsed.domain} has two rules: the first is used`);
-            else rules.set(parsed.domain, parsed.servers);
-            continue;
-        }
-        const at = String(entry).indexOf('=');
-        // The domains of a wrong entry: every name in the part before the = (all of the entry when there is none), so that quotes, a
-        // scheme, an international name or a mistyped separator ("\"corp.example\"=...", "büro.example=...", "corp.example 10.0.0.53")
-        // still hold the suffix. Addresses are not names. An entry with no name in it can not hold anything and is left out.
-        const lead = at < 0 ? String(entry) : String(entry).slice(0, at);
-        const names = [...new Set(lead.split(/[\s"'`<>()[\]{}=,;:/\\|]+/).map((piece) => ascii(piece.replace(/^(\*\.)+/, ''))).filter((name) => DOMAIN.test(name) && !net.isIP(name)))].slice(0, MAX_CLAIMED);
-        if (!names.length) {
-            problems.push(`${parsed.error}: left out (it has no domain name)`);
-            continue;
-        }
-        const valid = at < 0 ? [] : String(entry).slice(at + 1).split(';').map((server) => server.trim()).filter(isServer).slice(0, MAX_SERVERS);
-        problems.push(`${parsed.error}: ${valid.length ? 'only its valid servers are used' : 'the names below it fail until it is fixed'}`);
-        for (const domain of names) if (!rules.has(domain)) rules.set(domain, valid);
+        const rule = typeof entry === 'string' ? parse(entry) : { error: 'not text' };
+        if (!rule.error && !rules.has(rule.domain)) rules.set(rule.domain, rule.servers);
     }
-    return { rules, problems };
+    return rules;
 }
 
 // The domain of the rules that holds the name, the longest one; undefined when none does. A domain holds itself and

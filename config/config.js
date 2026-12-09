@@ -566,11 +566,20 @@ function loseFile(reason) {
 
 function readStored() {
     let saved;
+    let text;
     try {
-        saved = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+        text = fs.readFileSync(SETTINGS_FILE, 'utf8');
+        saved = JSON.parse(text);
     } catch (err) {
         if (err.code !== 'ENOENT') loseFile(err.message);
         return {};
+    }
+    // JSON.parse keeps the LAST of two equal keys without a word: which of them was meant is not known, for a setting that fails closed
+    for (const setting of SETTINGS) {
+        if (setting.failClosed && (text.match(new RegExp(`"${setting.key}"\\s*:`, 'g')) || []).length > 1) {
+            loseFile(`"${setting.key}" is there twice`);
+            return {};
+        }
     }
     // JSON that is not an object ([], null, 5, "text") holds no settings either (AES-44 review)
     if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
@@ -618,6 +627,15 @@ function wanted(setting) {
 
 const config = {};
 for (const setting of SETTINGS) config[setting.key] = wanted(setting);
+// A setting that fails closed is checked whole, wherever its value comes from, the environment included (AES-44 review): one wrong
+// entry anywhere makes the setting unreadable, and what it guards is refused until it is set right
+for (const setting of SETTINGS) {
+    const checked = setting.failClosed ? setting.check(config[setting.key]) : true;
+    if (checked !== true) {
+        unreadable.add(setting.key);
+        console.error(`Setting "${setting.key}" is not valid (${checked}): what it guards is refused until it is set right`);
+    }
+}
 
 // AES-103: login tokens are never signed with a key that anyone can know ("Test" was the default of older versions). Without
 // one of its own a random key for this run: signing in lasts until the server is restarted.
@@ -733,7 +751,7 @@ function update(changes) {
     // A setting that fails closed and can not be read is repaired by setting it, not by saving something else (AES-44 review)
     for (const key of unreadable) {
         if (fileUnreadable && !(key in changes) && !details[key]) {
-            details[key] = `${BY_KEY.get(key).label}: the settings file could not be read, so it is not known. ${fromEnv(BY_KEY.get(key)) === undefined ? 'Set it in this save (an empty list is allowed), or fix the file' : 'Fix the settings file (it holds a wrong value that the environment hides for now)'}`;
+            details[key] = `${BY_KEY.get(key).label}: the settings file could not be read, so it is not known. ${fromEnv(BY_KEY.get(key)) === undefined ? 'Set it in this save (an empty list is allowed), or fix the file' : 'Fix the settings file (it holds a wrong value, and the environment does not make it right)'}`;
         }
     }
     if (Object.keys(details).length) throw invalid(details);
@@ -772,8 +790,8 @@ Object.defineProperties(config, {
     describe: { value: describe },
     update: { value: update },
     unreadableSettings: { value: unreadable },
-    // true when the file holds no usable value of a setting that fails closed and the environment does not set it either
-    isUnreadable: { value: (key) => unreadable.has(key) && fromEnv(BY_KEY.get(key)) === undefined },
+    // true when a setting that fails closed has no usable value: the file or the environment is wrong, or the file can not be read at all
+    isUnreadable: { value: (key) => unreadable.has(key) },
     onChange: { value: onChange },
     settingsFile: { value: SETTINGS_FILE },
     // { nsBlockingEnabled?, nsBlockMode? } - what was set before the blocking moved to the database

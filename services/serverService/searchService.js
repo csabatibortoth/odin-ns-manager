@@ -34,13 +34,15 @@ const createRecursor = () =>
 let recursor = createRecursor();
 
 // Conditional forwarding (AES-44): a recursor of its own for each domain with its own servers
-const rulesUnreadable = () => config.isUnreadable('nsForwardRules');
-// A rule without a server (its entry was wrong, see forwardRules.toMap) fails its names, it does not hand them to the upstream
+// Worked out when the rules are built (not at every query): see createRuleRecursors
+let rulesBroken = false;
+const rulesUnreadable = () => rulesBroken;
+// The recursor of an unreadable rules setting: it fails every name, it does not hand them to the upstream
 const failing = { lookup: () => Promise.reject(Object.assign(new Error('the rule of this domain has no valid server'), { code: 'ESERVFAIL' })), servers: () => [] };
 const createRuleRecursors = () => {
-    const { rules, problems } = forwardRules.toMap(config.nsForwardRules);
-    for (const problem of problems) console.warn('Forwarding rule (ODIN_NS_FORWARD): %s', problem);
-    if (rulesUnreadable()) console.error('Forwarding rules (nsForwardRules) can not be read: every forwarded name fails until they are set again in the settings');
+    rulesBroken = config.isUnreadable('nsForwardRules') || forwardRules.check(config.nsForwardRules) !== true;
+    const rules = rulesBroken ? new Map() : forwardRules.toMap(config.nsForwardRules);
+    if (rulesBroken) console.error('Forwarding rules (nsForwardRules) can not be read: every forwarded name fails until they are set again in the settings');
     return new Map([...rules].map(([domain, servers]) => [
         domain,
         servers.length ? named.createRecursor({ servers, timeout: config.nsUpstreamTimeout, tries: config.nsUpstreamTries }) : failing,
@@ -220,17 +222,47 @@ async function aliasesOf(name) {
     return chain;
 }
 
+// The route of a name: the domain of the rule that holds it, undefined for the default upstream, '!' while the rules are unreadable
+const routeOf = (name) => (rulesBroken ? '!' : forwardRules.match(ruleRecursors, name));
+const verdictOf = (name, type) => (secureLookup && FAMILIES[type] ? validate(name, type) : secureResolver && TYPES_CHECKED.has(type) ? validateRecords(name, type) : null);
+
+// Starts the lookups of a name: the answer, what DNSSEC says of it, and the chain of aliases (AES-44 review).
+// Without rules: the answer and the verdict next to each other, the chain only when something can block (null: not asked, see chainOf;
+// [] asked and the name is no alias; a chain that could not be learned stays null: chainOf asks again and fails the answer if it still can not).
+// With rules a name can be an alias into another route, and the upstream of the name would follow the alias itself, handing a private
+// name to the wrong servers. So the chain is walked first, each hop at its own route; when it crosses into another route the last name is
+// looked up at ITS route; and nothing that touches a rule is validated (the servers of a rule are trusted). A chain that can not be
+// learned fails the lookup (SERVFAIL) rather than guess.
+function start(name, type) {
+    if ((ruleRecursors.size === 0 && !rulesBroken) || type === 'CNAME') {
+        return {
+            asked: recursorFor(name).lookup(name, type).then((answers) => ({ answers }), (error) => ({ error })),
+            verdict: forwarded(name) ? null : verdictOf(name, type),
+            aliases: type !== 'CNAME' && blockService.active() ? aliasesOf(name).catch(() => null) : null,
+        };
+    }
+    const plan = aliasesOf(name).then(
+        (chain) => {
+            const home = routeOf(name);
+            const last = chain.length ? chain[chain.length - 1] : name;
+            const target = chain.some((hop) => routeOf(hop) !== home) ? last : name; // out of its route: the last name at its own
+            return {
+                asked: recursorFor(target).lookup(target, type).then((answers) => ({ answers }), (error) => ({ error })),
+                verdict: forwarded(name) || chain.some(forwarded) ? null : verdictOf(name, type),
+                aliases: chain,
+            };
+        },
+        (error) => ({ asked: { error }, verdict: null, aliases: null })
+    );
+    return { asked: plan.then((p) => p.asked), verdict: plan.then((p) => p.verdict), aliases: plan.then((p) => p.aliases) };
+}
+
 function fetch(key, name, type) {
     let task = pending.get(key);
     if (task) return task;
     const born = generation;
 
-    const asked = recursorFor(name).lookup(name, type).then((answers) => ({ answers }), (error) => ({ error }));
-    const verdict = forwarded(name) ? null : secureLookup && FAMILIES[type] ? validate(name, type) : secureResolver && TYPES_CHECKED.has(type) ? validateRecords(name, type) : null;
-    // Asked next to the lookup itself, so it adds no wait unless the chain is long; only when something can block.
-    // null: not asked (see chainOf), [] asked and the name is no alias
-    // A chain that could not be learned stays null (unknown): chainOf asks again, and fails the answer if it still can not
-    const aliases = type !== 'CNAME' && blockService.active() ? aliasesOf(name).catch(() => null) : null;
+    const { asked, verdict, aliases } = start(name, type);
     task = Promise.all([asked, verdict, aliases])
         .then(
             ([result, known, chain]) => ({ ...checked(name, type, result, known), aliases: chain }),
@@ -352,6 +384,8 @@ module.exports = {
     resolve,
     clearCache,
     cacheSize: () => cache.size,
+    // true when a name is held by a forwarding rule, or the rules can not be read (then every name counts): it is private
+    isForwarded: (name) => forwarded(name),
     upstreamServers: () => recursor.servers(),
     // The rules of conditional forwarding: [{ domain, servers }], the most specific first
     forwardRules: () => [...ruleRecursors].map(([domain, rule]) => ({ domain, servers: rule.servers() })).sort((a, b) => b.domain.length - a.domain.length),
