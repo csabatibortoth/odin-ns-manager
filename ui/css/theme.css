@@ -1602,3 +1602,16 @@ input[type="file"].input {
 .mail-check .mail-ok {
     margin: 0;
 }
+
+/* Under the TTL of a record (AES-42): usual values; in the lists, what is planned under the state */
+.ttl-presets {
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin: -4px 0 12px;
+}
+.record-state .planned {
+    display: block;
+    font-size: 0.85em;
+    white-space: nowrap;
+}

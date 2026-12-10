@@ -718,7 +718,7 @@ async function zoneRecords(pageEl, zoneId) {
                         class: 'num',
                         cell: (record) => (record.ttl ?? el('span', { class: 'muted', title: t('od.rec.zone-ttl'), text: `${zone.ttl}*` })),
                     },
-                    { title: t('od.dash.state'), cell: (record) => activeBadge(record.active) },
+                    { title: t('od.dash.state'), cell: (record) => recordState(record) },
                     ...(write
                         ? [{
                             title: '',
@@ -1056,9 +1056,13 @@ function recordDialog(zone, record, done, preset = null) {
                 show: (raw) => !record && ['A', 'AAAA'].includes(raw.type),
             },
             { name: 'active', label: t('od.zone.active-dns'), type: 'checkbox', value: record ? record.active : true },
+            // AES-42: switched on and off by the server at these times (local time here, sent with its offset)
+            { name: 'activeFrom', label: t('od.rec.active-from'), type: 'datetime-local', value: localTime(record?.activeFrom), send: false, hint: t('od.rec.active-from-hint') },
+            { name: 'activeUntil', label: t('od.rec.active-until'), type: 'datetime-local', value: localTime(record?.activeUntil), send: false, hint: t('od.rec.active-until-hint') },
         ],
         onSubmit: async (values, raw) => {
             if (!record && values.type === OTHER_TYPE) values.type = String(raw.otherType || '').trim();
+            Object.assign(values, plannedTimes(record, raw));
             // a private key (or a PEM file) in a TXT record would be published to everybody (AES-41)
             if ((values.type || record?.type) === 'TXT' && looksSecret(values.data?.target)) throw fieldError('data.target', t('od.mail.secret'));
             if (values.data && (values.type || record?.type) === 'NAPTR' && raw.naptrFlags) values.data.flags = String(raw.naptrFlags).trim();
@@ -1090,9 +1094,62 @@ function recordDialog(zone, record, done, preset = null) {
             }
             await done();
         },
-        // SPF, DMARC and DKIM values: checked while they are typed, and built in a form of their own (AES-41)
-        onReady: zone ? (form) => mailHelp(zone, record, form) : undefined,
+        onReady: (form) => {
+            ttlPresets(form);
+            // SPF, DMARC and DKIM values: checked while they are typed, and built in a form of their own (AES-41)
+            if (zone) mailHelp(zone, record, form);
+        },
     });
+}
+
+///--- The state of a record and its schedule, TTL presets (AES-42)
+
+// The state of a record in the lists, with what is planned
+const recordState = (record) => el('span', { class: 'record-state' }, activeBadge(record.active),
+    ...[['activeFrom', 'od.rec.on-at'], ['activeUntil', 'od.rec.off-at']].filter(([field]) => record[field])
+        .map(([field, key]) => el('span', { class: 'muted planned', text: t(key, { date: formatDate(record[field]) }) })));
+
+// An ISO time as the value of a datetime-local field (local time, to the minute), and back
+function localTime(iso) {
+    if (!iso) return '';
+    const at = new Date(iso);
+    const two = (number) => String(number).padStart(2, '0');
+    return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
+// The times of the form for the API: a time that is new must be in the future, until after from (said at the field)
+function plannedTimes(record, raw) {
+    const times = {};
+    for (const field of ['activeFrom', 'activeUntil']) {
+        const text = String(raw[field] ?? '').trim();
+        if (!text) {
+            times[field] = null;
+            continue;
+        }
+        const at = new Date(text);
+        if (Number.isNaN(at.getTime())) throw fieldError(field, t('od.rec.time-bad'));
+        // sent back unchanged (to the minute): the time as it was, which the API keeps
+        if (record?.[field] && localTime(record[field]) === text) times[field] = record[field];
+        else if (at.getTime() <= Date.now()) throw fieldError(field, t('od.rec.time-past'));
+        else times[field] = at.toISOString();
+    }
+    if (times.activeFrom && times.activeUntil && new Date(times.activeUntil) <= new Date(times.activeFrom)) {
+        throw fieldError('activeUntil', t('od.rec.until-after'));
+    }
+    return times;
+}
+
+// Buttons under the TTL that fill in a usual value; "default" empties it (the TTL of the zone, or of the server)
+function ttlPresets(form) {
+    const ttl = form.fields.ttl;
+    if (!ttl) return;
+    const set = (value) => () => form.setValues({ ttl: value });
+    ttl.element.after(el('div', { class: 'toolbar ttl-presets' },
+        el('span', { class: 'muted', text: t('od.rec.ttl-presets') }),
+        button(t('od.rec.ttl-5m'), set(300), 'small'),
+        button(t('od.rec.ttl-1h'), set(3600), 'small'),
+        button(t('od.rec.ttl-1d'), set(86400), 'small'),
+        button(t('od.rec.ttl-default'), set(''), 'small')));
 }
 
 ///--- The TXT records of mail (AES-41): SPF, DMARC, DKIM
@@ -1333,7 +1390,7 @@ export async function records(pageEl) {
                     { title: t('od.rec.type'), cell: (record) => badge(record.type) },
                     { title: t('od.rec.value'), class: 'value', cell: (record) => recordValue(record) },
                     { title: 'TTL', class: 'num', cell: (record) => record.ttl ?? el('span', { class: 'muted', title: t('od.rec.server-ttl'), text: '3600*' }) },
-                    { title: t('od.dash.state'), cell: (record) => activeBadge(record.active) },
+                    { title: t('od.dash.state'), cell: (record) => recordState(record) },
                     { title: t('od.zone.changed'), cell: (record) => formatDate(record.updatedAt) },
                     ...(write
                         ? [{

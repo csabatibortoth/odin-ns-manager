@@ -1341,6 +1341,7 @@ There is no automatic rollback: the version before stays in `/opt/odin-ns-manage
 - **Dynamic DNS** (AES-38, freya-ns-api 2.18.0): *Dynamic DNS updates* (`ODIN_DYNDNS_ENABLED`, off by default) and the
   *Dynamic DNS* card of the zone page for admins. See [Dynamic DNS](#dynamic-dns).
 - **Mail records** (AES-41, freya-ns-api 2.18.0): SPF, DMARC and DKIM values are checked while they are typed in the record dialog, and *Build the value* writes them from a small form; the zone checks report the saved ones (two SPF records, `+all`, more than 10 lookups, weak DKIM keys). See [Own zones](#own-zones).
+- **Records on a schedule, TTL presets** (AES-42, freya-ns-api 2.19.0): *Switch on at* and *Switch off at* in the record dialog ("this name points here until Friday"); the server does it within a minute, as a change of the zone (the serial rises, secondaries follow), and the list shows what is planned. Buttons under the TTL fill in 5 min, 1 hour, 1 day or the default. The zone checks report a TTL under 300 s that has stayed for a week (`ttl-low`).
 - **MongoDB as a single-node replica set** (AES-38): the Linux installer sets its own MongoDB up so; every change of a
   zone is then one transaction, and the DNS server reads each zone at one moment.
 - **Bulk work, CSV import and templates** (AES-40): choose records and set the TTL, switch them on or off, move them to

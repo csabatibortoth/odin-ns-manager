@@ -105,6 +105,8 @@ async function startApi({ onDnsChange } = {}) {
         require('freya-ns-api/services/certificateService/certificateService').startSchedule(),
         // marks the changes that the server stopped in the middle of as unknown (AES-22)
         require('freya-ns-api/services/auditService/auditService').startSchedule(),
+        // switches records on and off at their planned times (AES-42)
+        require('freya-ns-api/services/recordScheduleService/recordScheduleService').startSchedule(),
     ].filter(Boolean);
     return httpServer;
 }
