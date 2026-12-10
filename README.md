@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.7.0** - see the [release notes](#release-notes).
+Current version: **3.7.1** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.7.1 | 2.19.2 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.7.0 | 2.19.1 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.6.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.5.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
@@ -1336,6 +1337,17 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.7.1
+
+- Languages (AES-121): the texts of 3.7.0 (dynamic DNS, mail records, records on a schedule, bulk work, CSV import,
+  templates) are translated in 38 languages (machine wording, to be read by native speakers).
+- **A zone file import keeps what the file can not say** (AES-122, freya-ns-api 2.19.2): importing a zone file with
+  *overwrite* keeps a record that was switched off by hand switched off, and keeps its planned start and end; the TTL
+  follows the file.
+- Packages: freya-ns-api 2.19.2, njord-ns-server 2.9.0, bragi-ns-client 2.2.0.
+
+Upgrading from 3.7.0: nothing to do.
 
 ### 3.7.0
 
