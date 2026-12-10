@@ -924,7 +924,7 @@ export default {
   "od.mail.dmarc": "DMARC",
   "od.mail.dkim": "DKIM",
   "od.mail.ok": "OK",
-  "od.mail.ok-spf": "A valid {kind} record, {count}{more} of the 10 DNS lookups it may use.",
+  "od.mail.ok-spf": "A valid {kind} record: about {count}{more} of the 10 DNS lookups it may use (an estimate: a receiver may stop earlier, or count a lookup that fails).",
   "od.mail.ok-other": "A valid {kind} record.",
   "od.mail.use": "Use this value",
   "od.mail.spf-title": "SPF: who may send mail",

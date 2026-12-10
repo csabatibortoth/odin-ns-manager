@@ -14,8 +14,8 @@ const roundTrip = (value) => mail.buildSpf(mail.spfForm(value));
 
 test('SPF: values of pass mechanisms and a final all come back with the same meaning', () => {
     assert.equal(roundTrip('v=spf1 mx a ip4:192.0.2.0/24 ip6:2001:db8::/32 include:_spf.example.net -all'), 'v=spf1 mx a ip4:192.0.2.0/24 ip6:2001:db8::/32 include:_spf.example.net -all');
-    assert.equal(roundTrip('v=spf1 include:x.example +mx ~all'), 'v=spf1 mx include:x.example ~all', 'pass mechanisms may change places');
-    assert.equal(roundTrip('v=spf1 a:other.example exists:%{i}.x.example mx -all exp=why.example'), 'v=spf1 mx a:other.example exists:%{i}.x.example exp=why.example -all', 'others kept');
+    assert.equal(roundTrip('v=spf1 +mx include:x.example ~all'), 'v=spf1 mx include:x.example ~all');
+    assert.equal(roundTrip('v=spf1 mx a:other.example exists:%{i}.x.example -all exp=why.example'), 'v=spf1 mx a:other.example exists:%{i}.x.example exp=why.example -all', 'others kept; a modifier may stand anywhere');
     assert.equal(roundTrip('v=spf1 mx'), 'v=spf1 mx ?all', 'no all is neutral, which is ?all: nothing is tightened');
     assert.equal(mail.buildSpf(mail.spfForm('')), 'v=spf1 mx -all', 'a new value');
 });
@@ -29,6 +29,10 @@ test('SPF: a value whose meaning depends on the order, a redirect or +all is not
         'v=spf1 -all mx', // all not last
         'v=spf1 mx +all',
         'v=spf1 mx all',
+        // pass mechanisms in an order the form would change: a DNS error of the include may decide before the ip4 matches
+        'v=spf1 include:x.example ip4:192.0.2.1 -all',
+        'v=spf1 a mx -all',
+        'v=spf1 a:other.example mx -all',
     ]) {
         const form = mail.spfForm(value);
         assert.equal(form.replace, true, value);
@@ -72,4 +76,38 @@ test('DKIM: public keys in base64 or PEM; a private key, another format or anoth
     assert.deepEqual(mail.dkimKey('not base64 !', 'rsa'), { error: 'format' });
     assert.equal(mail.looksSecret('-----BEGIN PRIVATE KEY-----\nabc'), true);
     assert.equal(mail.looksSecret('v=DKIM1; p=abc'), false);
+    assert.equal(mail.looksSecret(`v=DKIM1; k=rsa; p=${der}`), false, 'a public key is not a secret');
+    assert.equal(mail.looksSecret('v=spf1 include:' + 'a'.repeat(70) + '.example -all'), false);
+});
+
+test('DKIM: a private key in DER without its PEM lines is refused, and never sent', () => {
+    const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const ed = crypto.generateKeyPairSync('ed25519');
+    const secrets = {
+        'RSA PKCS#8': rsa.privateKey.export({ type: 'pkcs8', format: 'der' }),
+        'RSA PKCS#1': rsa.privateKey.export({ type: 'pkcs1', format: 'der' }),
+        'EC SEC1': ec.privateKey.export({ type: 'sec1', format: 'der' }),
+        'EC PKCS#8': ec.privateKey.export({ type: 'pkcs8', format: 'der' }),
+        'Ed25519 PKCS#8': ed.privateKey.export({ type: 'pkcs8', format: 'der' }),
+    };
+    for (const [name, bytes] of Object.entries(secrets)) {
+        const b64 = bytes.toString('base64');
+        assert.deepEqual(mail.dkimKey(b64, 'rsa'), { error: 'private' }, `${name} as rsa`);
+        assert.deepEqual(mail.dkimKey(b64, 'ed25519'), { error: 'private' }, `${name} as ed25519`);
+        assert.deepEqual(mail.dkimKey(b64.replace(/(.{64})/g, '$1\n'), 'rsa'), { error: 'private' }, `${name} in lines`);
+        // the TXT value typed by hand: not checked, not saved
+        assert.equal(mail.looksSecret(`v=DKIM1; k=rsa; p=${b64}`), true, `${name} as p=`);
+        assert.equal(mail.looksSecret(`v=DKIM1; k=rsa; p=${b64.replace(/(.{200})/g, '$1 ')}`), true, `${name} as p= in strings`);
+        assert.equal(mail.looksSecret(b64), true, `${name} alone`);
+    }
+});
+
+test('DKIM: the public key is read whole and strictly', () => {
+    const der = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' });
+    const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+    assert.deepEqual(mail.dkimKey(b64(Buffer.concat([der, Buffer.from([0, 0])])), 'rsa'), { error: 'format' }, 'bytes after the key');
+    assert.deepEqual(mail.dkimKey(b64(der.subarray(0, der.length - 5)), 'rsa'), { error: 'format' }, 'cut short');
+    const wrapped = Buffer.concat([Buffer.from([0x30, 0x82, (der.length + 4) >> 8, (der.length + 4) & 0xff, 0x02, 0x02, 0x01, 0x00]), der]);
+    assert.notDeepEqual(mail.dkimKey(b64(wrapped), 'rsa').p, b64(wrapped), 'the RSA OID somewhere inside is not enough');
 });

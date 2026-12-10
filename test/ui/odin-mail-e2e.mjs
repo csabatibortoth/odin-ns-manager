@@ -73,7 +73,7 @@ try {
         await page.eval(`[...${TOP}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Use this value").click()`);
         await page.waitFor(`document.querySelectorAll("dialog[open]").length === 1`, { timeout: 10000 });
         assert.equal(await value(), "v=spf1 mx a ip4:192.0.2.10 ip6:2001:db8::/48 -all");
-        await waitCheck(/A valid SPF record, 2 of the 10 DNS lookups/);
+        await waitCheck(/A valid SPF record: about 2 of the 10 DNS lookups/);
         await save();
         assert.deepEqual(await records(), [`${ZONE} v=spf1 mx a ip4:192.0.2.10 ip6:2001:db8::/48 -all`]);
     });
@@ -160,7 +160,34 @@ try {
         await page.waitFor(`document.querySelectorAll("dialog[open]").length === 1`, { timeout: 5000 });
         await cancel();
         await page.waitFor(`!document.querySelector("dialog[open]")`, { timeout: 10000 });
-        assert.ok(!(await records()).some((item) => /PRIVATE|BEGIN/.test(item)), "nothing of the key was saved");
+        // the same key in DER, without its PEM lines: typed as p= it is not checked nor saved; the builder refuses it
+        const der = pair.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64");
+        const head = der.slice(0, 40);
+        await newTxt("leak2");
+        await new Promise((resolve) => setTimeout(resolve, 800)); // the check of the empty value is done
+        const sent = checks();
+        await page.fill("dialog[open] [name='data.target']", `v=DKIM1; k=rsa; p=${der}`);
+        await waitCheck(/looks like a private key/);
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        assert.equal(checks(), sent, "no check request with the DER key");
+        await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent.trim() === "Save").click()`);
+        await page.waitFor(`/looks like a private key/.test(document.querySelector("dialog[open]")?.innerText ?? "")`, { timeout: 5000 });
+        await page.fill("dialog[open] [name='data.target']", "");
+        await page.waitFor(`document.querySelector("dialog[open] .mail-check").innerText.trim() === ""`, { timeout: 5000 });
+        await page.eval(`document.activeElement?.blur()`);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await page.clickText("DKIM", "dialog[open] .mail-help");
+        await page.waitFor(`document.querySelectorAll("dialog[open]").length === 2`, { timeout: 10000 });
+        await page.eval(`(() => { const s = ${TOP}.querySelector("[name='selector']"); s.value = "leak"; s.dispatchEvent(new Event("input", { bubbles: true }));
+            const k = ${TOP}.querySelector("[name='key']"); k.value = ${JSON.stringify(der)}; k.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+        await useValue();
+        await page.waitFor(`/This is a private key/.test(${TOP}.innerText)`, { timeout: 5000 });
+        await cancelTop();
+        await page.waitFor(`document.querySelectorAll("dialog[open]").length === 1`, { timeout: 5000 });
+        await cancel();
+        await page.waitFor(`!document.querySelector("dialog[open]")`, { timeout: 10000 });
+        assert.ok(!(await records()).some((item) => /PRIVATE|BEGIN/.test(item) || item.includes(head)), "nothing of the key was saved");
+        assert.ok(page.networkRequests.every((request) => !request.url.includes(encodeURIComponent(head)) && !request.url.includes(head)), "nor put in a URL");
         assert.ok(page.networkRequests.every((request) => !/PRIVATE|BEGIN/.test(decodeURIComponent(request.url))), "nor put in a URL");
     });
 

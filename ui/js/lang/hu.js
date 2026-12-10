@@ -924,7 +924,7 @@ export default {
   "od.mail.dmarc": "DMARC",
   "od.mail.dkim": "DKIM",
   "od.mail.ok": "Rendben",
-  "od.mail.ok-spf": "Érvényes {kind} rekord, a megengedett 10 DNS-lekérdezésből {count}{more}.",
+  "od.mail.ok-spf": "Érvényes {kind} rekord: a megengedett 10 DNS-lekérdezésből nagyjából {count}{more} (becslés: a fogadó előbb megállhat, vagy beszámíthat egy sikertelen lekérdezést is).",
   "od.mail.ok-other": "Érvényes {kind} rekord.",
   "od.mail.use": "Érték használata",
   "od.mail.spf-title": "SPF: ki küldhet levelet",
