@@ -1200,14 +1200,15 @@ dialog.dialog {
     margin: 0;
 }
 
-/* Under 720 pixels these tables are stacked (stackAt in pages.js), so they are never wider than their room */
+/* Under 860 pixels these tables are stacked (stackAt in pages.js), so they are never wider than their room */
 .settings-group .grid {
     table-layout: fixed;
 }
 
-.settings-group .grid th:nth-child(1) { width: 36%; }
-.settings-group .grid th:nth-child(2) { width: 30%; }
-.settings-group .grid th:nth-child(3) { width: 13%; }
+.settings-group .grid th:nth-child(1) { width: 30%; }
+.settings-group .grid th:nth-child(2) { width: 28%; }
+/* The origin badge does not wrap: room for the longest one of every language ("Tallennettu tänne") (AES-117) */
+.settings-group .grid th:nth-child(3) { width: 11.5rem; }
 
 .settings-group .grid td.value {
     max-width: none;

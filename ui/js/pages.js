@@ -1685,7 +1685,8 @@ export async function settings(pageEl) {
                     ],
                     group.settings,
                     null,
-                    { stackAt: 720 }
+                    // Cards under 860 px of table: below that the columns next to the origin badge get too narrow (AES-117)
+                    { stackAt: 860 }
                 )
             );
         };
