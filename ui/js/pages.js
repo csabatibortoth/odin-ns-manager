@@ -1,7 +1,7 @@
 // The pages of the user interface. Each one renders into the element it is given.
 
 import { generateGrid, generateTabs, generateField, showDialog } from '../vendor/athena-ui/athena-ui.js';
-import { api, authHeader, session, events, mustSetUpTwoFactor, isAdmin, canWriteDns, canEditZone, canMonitor } from './api.js';
+import { api, authHeader, session, events, mustSetUpTwoFactor, isAdmin, canWriteDns, canEditZone, canMonitor, canReadGlobal } from './api.js';
 import {
     el, control, button, select, table, pager, badge, activeBadge, notice, showError,
     formDialog, inlineForm, confirmDialog, fieldError, errorText, formatDate, formatDuration, formatBytes,
@@ -264,7 +264,8 @@ export async function zones(pageEl, zoneId) {
                         : []),
                 ],
                 result.items,
-                state.q || state.active ? t('od.zone.no-match') : t('od.zone.empty'),
+                // A user who was given no zone sees none, although the server has some: not "no zones yet" (AES-118)
+                state.q || state.active ? t('od.zone.no-match') : !canReadGlobal() && !session.user?.zones?.length ? t('od.zone.none-shared') : t('od.zone.empty'),
                 // seven columns do not fit a tablet in portrait (768 px): stacked as cards up to 860 px, the buttons stay in reach (AES-113)
                 { stackAt: 860 }
             ),
