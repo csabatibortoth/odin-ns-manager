@@ -373,10 +373,12 @@ body:not(.signed-in) #header_tools {
         border-top-color: var(--header-accent);
     }
 
+    /* One line: a long label (the name on the account tab) ends in an ellipsis instead of wrapping under the bar (AES-117) */
     .athena-menu-responsive.is-tabs .menu-label {
         max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .athena-menu-responsive.is-tabs .menu-caret {
