@@ -869,5 +869,22 @@ export default {
   "od.ptr.exists": "Post tilføjet; dens PTR-post findes allerede.",
   "od.ptr.other": "Post tilføjet; adressen har allerede en PTR-post for {target}, som er ladt uændret.",
   "od.ptr.read-only": "Post tilføjet; {zone} er en kopi af en anden navneservers zone, så der blev ikke tilføjet nogen PTR-post.",
-  "od.ptr.failed": "Post tilføjet; PTR-posten kunne ikke tilføjes: {message}"
+  "od.ptr.failed": "Post tilføjet; PTR-posten kunne ikke tilføjes: {message}",
+  "od.bulk.label": "Chosen records",
+  "od.bulk.selected": "Chosen on this page: {count}",
+  "od.bulk.ttl": "Set TTL",
+  "od.bulk.ttl-title": "Set the TTL of the chosen records ({count})",
+  "od.bulk.ttl-hint": "Seconds. Leave it empty to use the default TTL again.",
+  "od.bulk.enable": "Switch on",
+  "od.bulk.disable": "Switch off",
+  "od.bulk.move": "Move",
+  "od.bulk.move-title": "Move the chosen records ({count}) to another zone",
+  "od.bulk.move-hint": "Only the zones that can hold every chosen name are listed.",
+  "od.bulk.move-zone": "Target zone",
+  "od.bulk.move-none": "No other zone that you may change can hold every chosen name.",
+  "od.bulk.delete-title": "Delete the chosen records ({count})?",
+  "od.bulk.delete-about": "This deletes {names}. It cannot be undone.",
+  "od.bulk.changed": "Records changed: {count}",
+  "od.bulk.moved": "Records moved to {zone}: {count}",
+  "od.bulk.deleted": "Records deleted: {count}"
 };

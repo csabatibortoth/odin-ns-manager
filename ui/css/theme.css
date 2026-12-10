@@ -667,6 +667,23 @@ dialog.dialog {
     width: auto;
 }
 
+/* The bar of the chosen records (AES-40): only while some are chosen; .toolbar's flex would show it otherwise */
+.bulk-bar {
+    align-items: center;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.bulk-bar[hidden] {
+    display: none;
+}
+
+.bulk-count {
+    font-weight: 600;
+    margin-right: 4px;
+}
+
 .toolbar .grow {
     flex: 1;
     min-width: 180px;

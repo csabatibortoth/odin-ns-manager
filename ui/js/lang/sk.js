@@ -869,5 +869,22 @@ export default {
   "od.ptr.exists": "Záznam pridaný; jeho záznam PTR už existuje.",
   "od.ptr.other": "Záznam pridaný; adresa už má záznam PTR pre {target}, ponechaný bez zmeny.",
   "od.ptr.read-only": "Záznam pridaný; {zone} je kópia zóny iného menného servera, preto sa nepridal žiadny záznam PTR.",
-  "od.ptr.failed": "Záznam pridaný; záznam PTR sa nepodarilo pridať: {message}"
+  "od.ptr.failed": "Záznam pridaný; záznam PTR sa nepodarilo pridať: {message}",
+  "od.bulk.label": "Chosen records",
+  "od.bulk.selected": "Chosen on this page: {count}",
+  "od.bulk.ttl": "Set TTL",
+  "od.bulk.ttl-title": "Set the TTL of the chosen records ({count})",
+  "od.bulk.ttl-hint": "Seconds. Leave it empty to use the default TTL again.",
+  "od.bulk.enable": "Switch on",
+  "od.bulk.disable": "Switch off",
+  "od.bulk.move": "Move",
+  "od.bulk.move-title": "Move the chosen records ({count}) to another zone",
+  "od.bulk.move-hint": "Only the zones that can hold every chosen name are listed.",
+  "od.bulk.move-zone": "Target zone",
+  "od.bulk.move-none": "No other zone that you may change can hold every chosen name.",
+  "od.bulk.delete-title": "Delete the chosen records ({count})?",
+  "od.bulk.delete-about": "This deletes {names}. It cannot be undone.",
+  "od.bulk.changed": "Records changed: {count}",
+  "od.bulk.moved": "Records moved to {zone}: {count}",
+  "od.bulk.deleted": "Records deleted: {count}"
 };

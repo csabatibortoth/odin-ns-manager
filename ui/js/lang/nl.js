@@ -869,5 +869,22 @@ export default {
   "od.ptr.exists": "Record toegevoegd; het PTR-record bestaat al.",
   "od.ptr.other": "Record toegevoegd; het adres heeft al een PTR-record voor {target}, dat ongewijzigd is gelaten.",
   "od.ptr.read-only": "Record toegevoegd; {zone} is een kopie van de zone van een andere nameserver, dus er is geen PTR-record toegevoegd.",
-  "od.ptr.failed": "Record toegevoegd; het PTR-record kon niet worden toegevoegd: {message}"
+  "od.ptr.failed": "Record toegevoegd; het PTR-record kon niet worden toegevoegd: {message}",
+  "od.bulk.label": "Chosen records",
+  "od.bulk.selected": "Chosen on this page: {count}",
+  "od.bulk.ttl": "Set TTL",
+  "od.bulk.ttl-title": "Set the TTL of the chosen records ({count})",
+  "od.bulk.ttl-hint": "Seconds. Leave it empty to use the default TTL again.",
+  "od.bulk.enable": "Switch on",
+  "od.bulk.disable": "Switch off",
+  "od.bulk.move": "Move",
+  "od.bulk.move-title": "Move the chosen records ({count}) to another zone",
+  "od.bulk.move-hint": "Only the zones that can hold every chosen name are listed.",
+  "od.bulk.move-zone": "Target zone",
+  "od.bulk.move-none": "No other zone that you may change can hold every chosen name.",
+  "od.bulk.delete-title": "Delete the chosen records ({count})?",
+  "od.bulk.delete-about": "This deletes {names}. It cannot be undone.",
+  "od.bulk.changed": "Records changed: {count}",
+  "od.bulk.moved": "Records moved to {zone}: {count}",
+  "od.bulk.deleted": "Records deleted: {count}"
 };

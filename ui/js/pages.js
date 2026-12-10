@@ -536,6 +536,7 @@ async function zoneRecords(pageEl, zoneId) {
     const dnssecEl = el('div', { class: 'zone-dnssec-holder' });
     const listEl = el('div');
     const fact = (term, value) => el('span', {}, el('span', { text: `${term}: ` }), String(value));
+    let bulk = null;
 
     const load = async () => {
         const [current, result, checks, dnssec] = await Promise.all([
@@ -560,6 +561,7 @@ async function zoneRecords(pageEl, zoneId) {
             return load();
         }
 
+        bulk?.choose([]);
         fill(summaryEl, 
             fact(t('od.zone.primary-ns'), zone.soa.host),
             fact(t('od.zone.mailbox'), zone.soa.admin),
@@ -600,7 +602,8 @@ async function zoneRecords(pageEl, zoneId) {
                         : []),
                 ],
                 result.items,
-                state.q || state.type || state.active ? t('od.rec.no-match') : t('od.rec.zone-empty')
+                state.q || state.type || state.active ? t('od.rec.no-match') : t('od.rec.zone-empty'),
+                write ? { onSelect: bulk.choose } : {}
             ),
             pager(result, (page) => {
                 state.page = page;
@@ -641,6 +644,7 @@ async function zoneRecords(pageEl, zoneId) {
                 reload();
             })
         ),
+        write ? (bulk = bulkBar(zone, load)).bar : null,
         listEl,
         el('p', { class: 'muted', text: t('od.rec.ttl-note') })
     );
@@ -879,6 +883,59 @@ function ptrMessage(ptr) {
     }
 }
 
+// Bulk work on the records chosen on a page (AES-40): TTL, on, off, move to another zone, delete.
+// zone: the zone of the page, or null for the standalone records. The API checks everything before it changes
+// anything, so a refusal leaves every record as it was. Returns { bar, choose(rows) } for the table's onSelect.
+function bulkBar(zone, reload) {
+    let chosen = [];
+    const path = zone ? `/zones/${zone.id}/records/bulk` : '/records/bulk';
+    const countEl = el('span', { class: 'bulk-count', 'aria-live': 'polite' });
+    const send = async (body, message) => {
+        const result = await api('POST', path, { body: { ids: chosen.map((record) => record.id), ...body } });
+        notice('ok', message(result));
+        await reload();
+    };
+    const names = () => chosen.slice(0, 5).map((record) => `${record.name} ${record.type}`).join(', ') + (chosen.length > 5 ? ', …' : '');
+    const ttl = () => formDialog({
+        title: t('od.bulk.ttl-title', { count: chosen.length }),
+        fields: [{ name: 'ttl', label: 'TTL', type: 'number', min: 0, max: 2147483647, blank: 'null', hint: t('od.bulk.ttl-hint') }],
+        onSubmit: (values) => send({ action: 'ttl', ttl: values.ttl ?? null }, (result) => t('od.bulk.changed', { count: result.count })),
+    });
+    const move = async () => {
+        const zones = (await api('GET', '/zones', { query: { limit: 100, sort: 'name' } })).items;
+        // only the zones that can hold every chosen name (the API refuses the others)
+        const inside = (name, zoneName) => name === zoneName || name.endsWith(`.${zoneName}`);
+        const targets = zones.filter((other) => other.id !== zone?.id && !other.secondary && canEditZone(other.id)
+            && chosen.every((record) => inside(record.name, other.name)));
+        if (!targets.length) return notice('info', t('od.bulk.move-none'));
+        formDialog({
+            title: t('od.bulk.move-title', { count: chosen.length }),
+            intro: t('od.bulk.move-hint'),
+            submitLabel: t('od.bulk.move'),
+            fields: [{ name: 'zone', label: t('od.bulk.move-zone'), type: 'select', value: targets[0].id, options: targets.map((other) => ({ value: other.id, text: other.name })) }],
+            onSubmit: (values) => send({ action: 'move', zone: values.zone }, (result) => t('od.bulk.moved', { count: result.count, zone: result.zone })),
+        });
+    };
+    const remove = () => confirmDialog({
+        title: t('od.bulk.delete-title', { count: chosen.length }),
+        message: t('od.bulk.delete-about', { names: names() }),
+        onConfirm: () => send({ action: 'delete' }, (result) => t('od.bulk.deleted', { count: result.count })),
+    });
+    const bar = attr(el('div', { class: 'toolbar bulk-bar', role: 'group', 'aria-label': t('od.bulk.label') },
+        countEl,
+        button(t('od.bulk.ttl'), ttl, 'small'),
+        button(t('od.bulk.enable'), () => send({ action: 'enable' }, (result) => t('od.bulk.changed', { count: result.count })), 'small'),
+        button(t('od.bulk.disable'), () => send({ action: 'disable' }, (result) => t('od.bulk.changed', { count: result.count })), 'small'),
+        button(t('od.bulk.move'), move, 'small'),
+        button(t('od.ui.delete'), remove, 'small danger')), { hidden: true });
+    const choose = (rows) => {
+        chosen = rows;
+        bar.hidden = !rows.length;
+        countEl.textContent = t('od.bulk.selected', { count: rows.length });
+    };
+    return { bar, choose };
+}
+
 function deleteRecord(zone, record, done) {
     confirmDialog({
         title: t('od.rec.delete-title', { type: record.type }),
@@ -897,8 +954,10 @@ export async function records(pageEl) {
     const state = { page: 1, q: '', type: '', active: '' };
     const write = canWriteDns();
     const listEl = el('div');
+    const bulk = write ? bulkBar(null, () => load()) : null;
 
     const load = async () => {
+        bulk?.choose([]);
         const result = await api('GET', '/records', {
             query: { page: state.page, limit: PAGE_SIZE, q: state.q, type: state.type, active: state.active, sort: 'name' },
         });
@@ -927,7 +986,8 @@ export async function records(pageEl) {
                         : []),
                 ],
                 result.items,
-                state.q || state.type || state.active ? t('od.rec.no-match') : t('od.rec.standalone-empty')
+                state.q || state.type || state.active ? t('od.rec.no-match') : t('od.rec.standalone-empty'),
+                write ? { onSelect: bulk.choose } : {}
             ),
             pager(result, (page) => {
                 state.page = page;
@@ -963,6 +1023,7 @@ export async function records(pageEl) {
                 reload();
             })
         ),
+        bulk?.bar ?? null,
         listEl
     );
     await load();

@@ -869,5 +869,22 @@ export default {
   "od.ptr.exists": "A rekord hozzáadva; a PTR rekordja már létezik.",
   "od.ptr.other": "A rekord hozzáadva; a címnek már van PTR rekordja a(z) {target} névhez, ezt változatlanul hagytuk.",
   "od.ptr.read-only": "A rekord hozzáadva; a(z) {zone} egy másik névkiszolgáló zónájának másolata, ezért PTR rekord nem lett hozzáadva.",
-  "od.ptr.failed": "A rekord hozzáadva; a PTR rekordot nem sikerült hozzáadni: {message}"
+  "od.ptr.failed": "A rekord hozzáadva; a PTR rekordot nem sikerült hozzáadni: {message}",
+  "od.bulk.label": "Kijelölt rekordok",
+  "od.bulk.selected": "Kijelölve ezen az oldalon: {count}",
+  "od.bulk.ttl": "TTL beállítása",
+  "od.bulk.ttl-title": "A kijelölt rekordok TTL-je ({count})",
+  "od.bulk.ttl-hint": "Másodpercben. Hagyja üresen, és újra az alapértelmezett TTL érvényes.",
+  "od.bulk.enable": "Bekapcsolás",
+  "od.bulk.disable": "Kikapcsolás",
+  "od.bulk.move": "Áthelyezés",
+  "od.bulk.move-title": "A kijelölt rekordok ({count}) áthelyezése egy másik zónába",
+  "od.bulk.move-hint": "Csak azok a zónák szerepelnek, amelyekbe minden kijelölt név belefér.",
+  "od.bulk.move-zone": "Célzóna",
+  "od.bulk.move-none": "Nincs olyan másik, Ön által módosítható zóna, amelybe minden kijelölt név belefér.",
+  "od.bulk.delete-title": "Törli a kijelölt rekordokat ({count})?",
+  "od.bulk.delete-about": "Törlődik: {names}. Ez nem vonható vissza.",
+  "od.bulk.changed": "Módosított rekordok: {count}",
+  "od.bulk.moved": "Áthelyezve ide: {zone}, rekordok: {count}",
+  "od.bulk.deleted": "Törölt rekordok: {count}"
 };

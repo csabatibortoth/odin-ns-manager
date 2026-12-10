@@ -869,5 +869,22 @@ export default {
   "od.ptr.exists": "Записот е додаден; неговиот PTR запис веќе постои.",
   "od.ptr.other": "Записот е додаден; адресата веќе има PTR запис за {target}, оставен како што е.",
   "od.ptr.read-only": "Записот е додаден; {zone} е копија на зоната на друг сервер за имиња, па не е додаден PTR запис.",
-  "od.ptr.failed": "Записот е додаден; PTR записот не можеше да се додаде: {message}"
+  "od.ptr.failed": "Записот е додаден; PTR записот не можеше да се додаде: {message}",
+  "od.bulk.label": "Chosen records",
+  "od.bulk.selected": "Chosen on this page: {count}",
+  "od.bulk.ttl": "Set TTL",
+  "od.bulk.ttl-title": "Set the TTL of the chosen records ({count})",
+  "od.bulk.ttl-hint": "Seconds. Leave it empty to use the default TTL again.",
+  "od.bulk.enable": "Switch on",
+  "od.bulk.disable": "Switch off",
+  "od.bulk.move": "Move",
+  "od.bulk.move-title": "Move the chosen records ({count}) to another zone",
+  "od.bulk.move-hint": "Only the zones that can hold every chosen name are listed.",
+  "od.bulk.move-zone": "Target zone",
+  "od.bulk.move-none": "No other zone that you may change can hold every chosen name.",
+  "od.bulk.delete-title": "Delete the chosen records ({count})?",
+  "od.bulk.delete-about": "This deletes {names}. It cannot be undone.",
+  "od.bulk.changed": "Records changed: {count}",
+  "od.bulk.moved": "Records moved to {zone}: {count}",
+  "od.bulk.deleted": "Records deleted: {count}"
 };

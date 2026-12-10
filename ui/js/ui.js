@@ -142,7 +142,8 @@ export function showError(err) {
 // columns: [{ title, cell: (row) => text or element(s), class }]
 // The table of Athena UI draws it; a cell is a block of its own, so it can hold a badge, a link or buttons. Every cell has the title of its column
 // in data-label: on a narrow screen (a table under 640 px, or under stackAt) every row is shown as a block, with the titles next to the values: the option stack
-export function table(columns, rows, empty = null, { stackAt = 640 } = {}) {
+// onSelect(rows): a checkbox on each row and one in the head for all of them (AES-40); called with the chosen rows
+export function table(columns, rows, empty = null, { stackAt = 640, onSelect = null } = {}) {
     if (!rows.length) return el('p', { class: 'empty', text: empty || t('od.ui.nothing') });
     const holder = el('div', { class: 'table-scroll' });
     generateTable({
@@ -150,6 +151,7 @@ export function table(columns, rows, empty = null, { stackAt = 640 } = {}) {
         class: 'grid',
         stack: stackAt,
         sortable: false,
+        ...(onSelect ? { selectable: true, onSelectionChange: onSelect } : {}),
         columns: columns.map((column, index) => ({
             key: `column${index}`,
             label: column.title,
@@ -159,7 +161,7 @@ export function table(columns, rows, empty = null, { stackAt = 640 } = {}) {
         rows,
     });
     // The classes of the columns (num, actions, value) are the ones of the head as well
-    holder.querySelectorAll('thead th').forEach((head, index) => {
+    holder.querySelectorAll('thead th:not(.athena-table-select)').forEach((head, index) => {
         if (columns[index]?.class) head.classList.add(columns[index].class);
     });
     return holder;

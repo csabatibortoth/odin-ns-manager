@@ -869,5 +869,22 @@ export default {
   "od.ptr.exists": "Запіс дададзены; яго запіс PTR ужо існуе.",
   "od.ptr.other": "Запіс дададзены; у адраса ўжо ёсць запіс PTR для {target}, ён пакінуты без змен.",
   "od.ptr.read-only": "Запіс дададзены; {zone} з’яўляецца копіяй зоны іншага сервера імёнаў, таму запіс PTR не дададзены.",
-  "od.ptr.failed": "Запіс дададзены; запіс PTR дадаць не ўдалося: {message}"
+  "od.ptr.failed": "Запіс дададзены; запіс PTR дадаць не ўдалося: {message}",
+  "od.bulk.label": "Chosen records",
+  "od.bulk.selected": "Chosen on this page: {count}",
+  "od.bulk.ttl": "Set TTL",
+  "od.bulk.ttl-title": "Set the TTL of the chosen records ({count})",
+  "od.bulk.ttl-hint": "Seconds. Leave it empty to use the default TTL again.",
+  "od.bulk.enable": "Switch on",
+  "od.bulk.disable": "Switch off",
+  "od.bulk.move": "Move",
+  "od.bulk.move-title": "Move the chosen records ({count}) to another zone",
+  "od.bulk.move-hint": "Only the zones that can hold every chosen name are listed.",
+  "od.bulk.move-zone": "Target zone",
+  "od.bulk.move-none": "No other zone that you may change can hold every chosen name.",
+  "od.bulk.delete-title": "Delete the chosen records ({count})?",
+  "od.bulk.delete-about": "This deletes {names}. It cannot be undone.",
+  "od.bulk.changed": "Records changed: {count}",
+  "od.bulk.moved": "Records moved to {zone}: {count}",
+  "od.bulk.deleted": "Records deleted: {count}"
 };
