@@ -52,6 +52,7 @@ const FREYA_ENV = {
     FREYA_ACME_DNS_SETTLE: config.acmeDnsSettle,
     FREYA_ACMEDNS_ZONE: config.acmeDnsZone,
     FREYA_ACMEDNS_ALLOW_HTTP: config.acmeDnsAllowHttp,
+    FREYA_DYNDNS_ENABLED: config.dynDnsEnabled,
     FREYA_ACME_DELEGATION_ZONE: config.acmeDelegationZone,
     FREYA_ACME_CLOUDFLARE_TOKEN: config.acmeCloudflareToken,
     FREYA_ACME_CLOUDFLARE_TOKEN_FILE: config.acmeCloudflareTokenFile,

@@ -1,6 +1,6 @@
 // The pages of the user interface. Each one renders into the element it is given.
 
-import { generateGrid, generateTabs, generateField, showDialog } from '../vendor/athena-ui/athena-ui.js';
+import { generateGrid, generateTabs, generateField, showDialog, generateSecretRow } from '../vendor/athena-ui/athena-ui.js';
 import { api, authHeader, session, events, mustSetUpTwoFactor, isAdmin, canWriteDns, canEditZone, canMonitor, canReadGlobal } from './api.js';
 import {
     el, control, button, select, table, pager, badge, activeBadge, notice, showError,
@@ -658,21 +658,25 @@ async function zoneRecords(pageEl, zoneId) {
     const summaryEl = el('div', { class: 'summary' });
     const checksEl = el('div', { class: 'zone-checks-holder' });
     const dnssecEl = el('div', { class: 'zone-dnssec-holder' });
+    const dynDnsEl = el('div', { class: 'zone-dyndns-holder' });
     const listEl = el('div');
     const fact = (term, value) => el('span', {}, el('span', { text: `${term}: ` }), String(value));
     let bulk = null;
 
     const load = async () => {
-        const [current, result, checks, dnssec] = await Promise.all([
+        const [current, result, checks, dnssec, dynDns] = await Promise.all([
             api('GET', `/zones/${zone.id}`),
             api('GET', `/zones/${zone.id}/records`, {
                 query: { page: state.page, limit: PAGE_SIZE, q: state.q, type: state.type, active: state.active, sort: 'name' },
             }),
             api('GET', `/zones/${zone.id}/checks`, { quiet: true }).catch(() => ({ items: [] })),
             zone.secondary ? null : api('GET', `/zones/${zone.id}/dnssec`, { quiet: true }).catch(() => null),
+            // dynamic DNS (AES-38): admins only; 404 (no card) while it is off
+            isAdmin() && !zone.secondary ? dynDnsOf(zone).catch(() => null) : null,
         ]);
         zone = current;
         fill(checksEl, zoneChecks(zone, checks.items, write, load));
+        fill(dynDnsEl, dynDns ? zoneDynDns(zone, dynDns, load) : null);
         // the DS record at the parent is asked after the page is there: it is a lookup of the upstream
         fill(dnssecEl, dnssec ? zoneDnssec(zone, dnssec, write, load) : null);
         if (dnssec?.enabled) {
@@ -753,6 +757,7 @@ async function zoneRecords(pageEl, zoneId) {
         ),
         summaryEl,
         dnssecEl,
+        dynDnsEl,
         checksEl,
         el(
             'div',
@@ -845,6 +850,92 @@ function zoneDnssec(zone, status, write, reload, parent = null) {
                 ' ',
                 ask(t('od.dnssec.off-button'), t('od.dnssec.off-title', { name: zone.name }), [t('od.dnssec.off-about'), parent && ['ok', 'partial', 'other'].includes(parent.state) ? t('od.dnssec.off-parent') : ''].filter(Boolean).join(' '), act('DELETE', '', t('od.dnssec.off-done', { name: zone.name })), 'small danger'))
             : null);
+}
+
+// Dynamic DNS of a zone (AES-38): the names whose addresses routers and ddclient set (dyndns2), for admins
+async function dynDnsOf(zone) {
+    const status = await api('GET', '/dyndns/status', { quiet: true });
+    const credentials = status.ready ? (await api('GET', '/dyndns/credentials', { query: { zone: zone.id }, quiet: true })).items : [];
+    return { status, credentials };
+}
+
+const DYN_TYPES = { A: ['A'], AAAA: ['AAAA'], both: ['A', 'AAAA'] };
+
+function zoneDynDns(zone, { status, credentials }, reload) {
+    if (!status.ready) {
+        return el('section', { class: 'card zone-dyndns' },
+            el('h3', {}, t('od.dyn.title'), ' ', badge(t('od.dyn.not-ready'), 'warn')),
+            el('p', { class: 'muted', text: t('od.dyn.not-ready-about', { reason: status.reason }) }));
+    }
+    const revoke = (credential) => button(t('od.dyn.revoke'), () => confirmDialog({
+        title: t('od.dyn.revoke-title', { name: credential.name }),
+        message: t('od.dyn.revoke-about'),
+        confirmLabel: t('od.dyn.revoke'),
+        onConfirm: async () => {
+            await api('DELETE', `/dyndns/credentials/${credential.id}`);
+            notice('ok', t('od.dyn.revoked', { name: credential.name }));
+            await reload();
+        },
+    }), 'small danger');
+    return el('section', { class: 'card zone-dyndns' },
+        el('h3', { text: t('od.dyn.title') }),
+        el('p', { class: 'muted', text: t('od.dyn.about') }),
+        credentials.length
+            ? el('ul', { class: 'dyndns-list' }, credentials.map((credential) => el('li', {},
+                el('span', { class: 'mono', text: relativeName(credential.name, zone.name) }), ' ',
+                ...credential.types.map((type) => badge(type)), ' ',
+                credential.label ? el('span', { text: credential.label }) : null, ' ',
+                el('span', { class: 'muted small', text: credential.lastChangeAt ? t('od.dyn.changed', { date: formatDate(credential.lastChangeAt) }) : t('od.dyn.never') }), ' ',
+                revoke(credential))))
+            : el('p', { text: t('od.dyn.none') }),
+        el('p', {}, button(t('od.dyn.add'), () => enrollDialog(zone, reload), 'small primary')));
+}
+
+function enrollDialog(zone, done) {
+    formDialog({
+        title: t('od.dyn.add-title', { zone: zone.name }),
+        intro: t('od.dyn.add-about'),
+        submitLabel: t('od.dyn.add'),
+        fields: [
+            { name: 'name', label: t('od.dyn.name'), placeholder: 'home', required: true, hint: t('od.dyn.name-hint', { zone: zone.name }) },
+            {
+                name: 'types', label: t('od.dyn.types'), type: 'select', value: 'A',
+                options: [{ value: 'A', text: t('od.dyn.types-a') }, { value: 'AAAA', text: t('od.dyn.types-aaaa') }, { value: 'both', text: t('od.dyn.types-both') }],
+            },
+            { name: 'label', label: t('od.dyn.label'), placeholder: t('od.dyn.label-example') },
+            { name: 'allowfrom', label: t('od.dyn.allowfrom'), placeholder: '203.0.113.0/24', hint: t('od.dyn.allowfrom-hint') },
+        ],
+        onSubmit: async (values) => {
+            const allowfrom = String(values.allowfrom ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
+            const made = await api('POST', '/dyndns/credentials', {
+                body: { zone: zone.id, name: values.name, types: DYN_TYPES[values.types] ?? ['A'], label: values.label ?? '', allowfrom },
+            });
+            showKey(made);
+            await done();
+        },
+    });
+}
+
+// The key of a new credential, this once, with the lines for ddclient and for a test with curl
+function showKey(made) {
+    const host = location.host;
+    const ddclient = ['protocol=dyndns2', 'ssl=yes', `server=${host}`, `login=${made.username}`, `password='${made.key}'`, made.name].join('\n');
+    const curl = `curl -u '${made.username}:${made.key}' 'https://${host}/nic/update?hostname=${made.name}'`;
+    const secrets = el('div');
+    generateSecretRow({ parent: secrets, label: t('od.dyn.username'), value: made.username });
+    generateSecretRow({ parent: secrets, label: t('od.dyn.key'), value: made.key });
+    showDialog({
+        title: t('od.dyn.key-title', { name: made.name }),
+        content: [
+            el('p', { text: t('od.dyn.key-once') }),
+            secrets,
+            el('h4', { text: 'ddclient' }),
+            el('pre', { class: 'csv-example', text: ddclient }),
+            el('h4', { text: t('od.dyn.test') }),
+            el('pre', { class: 'csv-example', text: curl }),
+        ],
+        buttons: [{ text: t('od.zf.close'), value: true, variant: 'primary', autofocus: true }],
+    });
 }
 
 function zoneChecks(zone, problems, write, reload) {

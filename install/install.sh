@@ -54,6 +54,10 @@ MONGO_OLD_TAG=4.4.18
 WAIT=${ODIN_WAIT:-90}
 CONTAINER=odin-mongo
 VOLUME=odin-mongo-data
+# where the container's MongoDB is published (only on this machine)
+DOCKER_PUBLISH=127.0.0.1:27017:27017
+# MongoDB runs as a single-node replica set of this name: transactions, which dynamic DNS needs (AES-38)
+REPLICA_SET=rs0
 DB_NAME=odin-ns-manager
 RESOLVED_DROPIN=/etc/systemd/resolved.conf.d/$NAME.conf
 UNIT_FILE=/etc/systemd/system/$NAME.service
@@ -667,7 +671,7 @@ install_mongo_docker() {
     else
         say "Starting MongoDB $d_tag in the container $CONTAINER ..."
         quiet docker volume create "$VOLUME"
-        docker run -d --name "$CONTAINER" --restart unless-stopped -p 127.0.0.1:27017:27017 -v "$VOLUME:/data/db" "mongo:$d_tag" >/dev/null
+        docker run -d --name "$CONTAINER" --restart unless-stopped -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "mongo:$d_tag" --replSet "$REPLICA_SET" >/dev/null
     fi
     state_set MONGO docker
 }
@@ -719,6 +723,106 @@ database() {
     if [ "$d_choice" != existing ]; then
         say "Waiting for MongoDB to answer ..."
         wait_port 127.0.0.1 27017 "$WAIT" || warn "MongoDB does not answer on 127.0.0.1:27017 yet. The service waits a minute for it when it starts."
+    fi
+}
+
+###--- MongoDB as a replica set (AES-38)
+#
+# A single-node replica set: the same data and the same connection string, and MongoDB can run transactions, which
+# dynamic DNS needs. Only a MongoDB that this installer set up (a package, or its container) is changed; one of your
+# own, or one that asks for a password, is left as it is. Every step looks first, so a run that was cut off goes on
+# where it stopped, and a replica set that exists is never set up again.
+
+# Runs JavaScript in the installer's MongoDB (admin database) with mongosh, or the older mongo shell of MongoDB 4.4.
+# Only commands that do not fail are used: a failed command is thrown by mongosh and returned by the older shell.
+mongo_eval() {
+    case $(state_get MONGO) in
+        docker) docker exec "$CONTAINER" sh -c 'if command -v mongosh >/dev/null 2>&1; then exec mongosh --quiet --norc "$0" --eval "$1"; else exec mongo --quiet --norc "$0" --eval "$1"; fi' \
+            mongodb://127.0.0.1:27017/admin "$1" 2>/dev/null ;;
+        local) if have mongosh; then mongosh --quiet --norc mongodb://127.0.0.1:27017/admin --eval "$1" 2>/dev/null
+            else mongo --quiet --norc mongodb://127.0.0.1:27017/admin --eval "$1" 2>/dev/null; fi ;;
+        *) return 1 ;;
+    esac
+}
+
+# primary | member (of a replica set, not primary yet) | uninitiated (started with a replica set name, not set up) |
+# standalone | error:<what>  (a MongoDB that wants a password says error:13)
+mongo_state() {
+    m_out=$(mongo_eval '
+        var h = db.adminCommand({ hello: 1 });
+        var o = db.adminCommand({ getCmdLineOpts: 1 });
+        if (!h.ok) print("error:" + h.code);
+        else if (h.setName) print(h.isWritablePrimary || h.ismaster ? "primary" : "member");
+        else if (!o.ok) print("error:" + o.code);
+        else { var r = (o.parsed && o.parsed.replication) || {};
+               print(r.replSetName || r.replSet ? "uninitiated" : "standalone"); }') || m_out=
+    m_out=$(printf '%s\n' "$m_out" | tail -n 1)
+    printf '%s\n' "${m_out:-error:no answer}"
+}
+
+# Waits up to a minute until MongoDB answers with one of the states given; prints the last one
+mongo_wait_state() {
+    w_i=0
+    while :; do
+        w_state=$(mongo_state)
+        for w_want in "$@"; do [ "$w_state" != "$w_want" ] || { printf '%s\n' "$w_state"; return 0; }; done
+        w_i=$((w_i + 1)); [ "$w_i" -le 60 ] || { printf '%s\n' "$w_state"; return 1; }
+        sleep 1
+    done
+}
+
+# Starts the installer's MongoDB with replication on (its data stays)
+replica_set_enable() {
+    case $(state_get MONGO) in
+        local)
+            r_conf=/etc/mongod.conf
+            [ -f "$r_conf" ] || { warn "$r_conf is not there: MongoDB is left as it is."; return 1; }
+            if ! grep -Eq '^[[:space:]]*replSetName:' "$r_conf"; then
+                [ -f "$r_conf.before-replica-set" ] || cp -p "$r_conf" "$r_conf.before-replica-set"
+                if grep -q '^replication:' "$r_conf"; then sed -i "/^replication:/a\\  replSetName: $REPLICA_SET" "$r_conf"
+                else printf '\nreplication:\n  replSetName: %s\n' "$REPLICA_SET" >> "$r_conf"
+                fi
+            fi
+            quiet systemctl restart mongod ;;
+        docker)
+            r_args=$(docker inspect -f '{{join .Args " "}}' "$CONTAINER" 2>/dev/null) || { warn "The container $CONTAINER is not there: MongoDB is left as it is."; return 1; }
+            case " $r_args " in
+                *" --replSet "*) quiet docker restart "$CONTAINER" ;;
+                *)
+                    # the options of a container can not change: it is made again, with the same image and the same volume
+                    r_image=$(docker inspect -f '{{.Config.Image}}' "$CONTAINER")
+                    docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$CONTAINER" | grep -qw "$VOLUME" \
+                        || { warn "The data of $CONTAINER is not in the volume $VOLUME: MongoDB is left as it is."; return 1; }
+                    quiet docker rm -f "$CONTAINER"
+                    docker run -d --name "$CONTAINER" --restart unless-stopped -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$r_image" --replSet "$REPLICA_SET" >/dev/null ;;
+            esac ;;
+        *) return 1 ;;
+    esac
+}
+
+replica_set() {
+    case $(state_get MONGO) in local|docker) ;; *) return 0 ;; esac
+    r_state=$(mongo_wait_state primary member uninitiated standalone) || true
+    [ "$r_state" != primary ] || return 0
+    step "MongoDB as a replica set"
+    case $r_state in
+        member|uninitiated) ;;
+        standalone)
+            say "Dynamic DNS needs MongoDB as a replica set (one node: the same data, the same address)."
+            ask_yes "Make it one now? MongoDB is restarted once, for a few seconds." y || { say "Left as it is: sh $0 update asks again."; return 0; }
+            replica_set_enable || return 0
+            r_state=$(mongo_wait_state member uninitiated primary) || { warn "MongoDB does not answer after its restart ($r_state)."; return 0; } ;;
+        *)
+            warn "MongoDB could not be checked ($r_state): it is left as it is. Dynamic DNS stays off until it is a replica set (see the README)."
+            return 0 ;;
+    esac
+    if [ "$r_state" = uninitiated ]; then
+        # mongosh throws a failure (nothing is printed then), the older shell returns it
+        r_out=$(mongo_eval "var r = rs.initiate({ _id: '$REPLICA_SET', members: [{ _id: 0, host: '127.0.0.1:27017' }] }); print(r.ok ? 'ok' : 'failed: ' + r.errmsg)") || true
+        case $r_out in *ok) ;; *) warn "The replica set could not be set up${r_out:+: $r_out}."; return 0 ;; esac
+    fi
+    if r_state=$(mongo_wait_state primary); then say "MongoDB is a replica set ($REPLICA_SET)."
+    else warn "MongoDB is not the primary of its replica set yet ($r_state). Dynamic DNS stays off until it is."
     fi
 }
 
@@ -924,6 +1028,7 @@ do_install() {
     write_environment
     wizard
     database
+    replica_set
     admin_account
     free_port_53
     firewall
@@ -943,6 +1048,7 @@ do_update() {
     fetch_app
     make_user_and_folders
     write_environment
+    replica_set
     install_service
     start_service
     step "Done"
@@ -957,6 +1063,7 @@ do_configure() {
     detect_system
     wizard
     database
+    replica_set
     free_port_53
     firewall
     start_service

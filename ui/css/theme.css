@@ -711,6 +711,13 @@ dialog.dialog {
     border-radius: var(--radius);
 }
 
+.dyndns-list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+}
+
 .template-list {
     list-style: none;
     padding: 0;

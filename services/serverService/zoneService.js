@@ -408,44 +408,64 @@ let standaloneStamp = '';
 
 const serialListeners = [];
 
+// The reads of a load, from ONE snapshot of the database when it is a replica set (AES-38): the zones, their key sets,
+// the records of the zones that changed, their keys and the standalone records are all of one moment, so a zone is
+// never built from records of a later change than its serial (records and serial are committed together there, under
+// the zone guard of freya-ns-api). On a standalone MongoDB they are read one after the other, as before.
+// fn may run again (the snapshot transaction is retried): it only reads.
+async function snapshot(fn) {
+    const storage = require('freya-ns-api/services/storageService');
+    if (!(await storage.replicaSet())) return fn();
+    let result;
+    await require('mongoose').connection.transaction(async () => {
+        result = await fn();
+    }, { readConcern: { level: 'snapshot' } });
+    return result;
+}
+
 async function load() {
     const { Zone, Record } = models();
-    const stored = await Zone.find({ active: true }).lean();
-    // The revision of the key set of each zone is part of its stamp: keys are committed before the serial is raised, so a
-    // failure in between (or a change of the keys alone) must not leave the zone served with stale keys or stale
-    // absence of keys (review of AES-34). Zones without keys have no document.
-    const keySets = new Map((await require('freya-ns-api/model/mongoDB/zoneKeyModel').find({}, 'zone updatedAt keys._id').lean())
-        .map((set) => [String(set.zone), `${set.updatedAt?.getTime()}.${set.keys.map((key) => key._id).join('+')}`]));
+    const ZoneKey = require('freya-ns-api/model/mongoDB/zoneKeyModel');
+    const read = await snapshot(async () => {
+        const stored = await Zone.find({ active: true }).lean();
+        // The revision of the key set of each zone is part of its stamp: keys are committed before the serial is raised, so a
+        // failure in between (or a change of the keys alone) must not leave the zone served with stale keys or stale
+        // absence of keys (review of AES-34). Zones without keys have no document.
+        const keySets = new Map((await ZoneKey.find({}, 'zone updatedAt keys._id').lean())
+            .map((set) => [String(set.zone), `${set.updatedAt?.getTime()}.${set.keys.map((key) => key._id).join('+')}`]));
 
-    const next = [];
-    const changed = new Map(); // id -> { zone, stamp, records }
-    for (const zone of stored) {
-        const stamp = `${zone._id}:${zone.soa.serial}:${zone.updatedAt?.getTime()}:${keySets.get(String(zone._id)) ?? 'nokeys'}`;
-        const current = zones.get(zone.name);
-        if (current?.stamp === stamp) next.push(current);
-        else changed.set(String(zone._id), { zone, stamp, records: [] });
-    }
-
-    const newSerials = []; // the zones that are new, or have another serial: their secondaries are told (NOTIFY)
-    if (changed.size) {
-        const records = await Record.find({ zone: { $in: [...changed.values()].map(({ zone }) => zone._id) }, active: true }).lean();
-        for (const record of records) changed.get(String(record.zone)).records.push(record);
-
-        for (const { zone, stamp, records: own } of changed.values()) {
-            const { keys, broken } = await keysOfZone(zone);
-            const built = buildZone(zone, own, stamp, keys);
-            if (broken) built.broken = true;
-            const previous = zones.get(zone.name);
-            built.history = historyOf(previous, built);
-            if (!previous || serialOf(previous) !== serialOf(built)) newSerials.push(built.name);
-            for (const reason of built.skipped) logs().addErrorLogErrorEntry(`DNS record of ${zone.name} is not served - `, reason);
-            next.push(built);
+        const kept = [];
+        const changed = new Map(); // id -> { zone, stamp, records, keys, broken }
+        for (const zone of stored) {
+            const stamp = `${zone._id}:${zone.soa.serial}:${zone.updatedAt?.getTime()}:${keySets.get(String(zone._id)) ?? 'nokeys'}`;
+            const current = zones.get(zone.name);
+            if (current?.stamp === stamp) kept.push(current);
+            else changed.set(String(zone._id), { zone, stamp, records: [] });
         }
+        if (changed.size) {
+            const records = await Record.find({ zone: { $in: [...changed.values()].map(({ zone }) => zone._id) }, active: true }).lean();
+            for (const record of records) changed.get(String(record.zone)).records.push(record);
+            for (const entry of changed.values()) Object.assign(entry, await keysOfZone(entry.zone));
+        }
+        // The standalone records are the records without a zone. They are few: they
+        // are read whole, and built again when one of them differs
+        const loose = await Record.find({ zone: null, active: true }).lean();
+        return { kept, changed, loose };
+    });
+
+    const next = read.kept;
+    const { changed, loose } = read;
+    const newSerials = []; // the zones that are new, or have another serial: their secondaries are told (NOTIFY)
+    for (const { zone, stamp, records: own, keys, broken } of changed.values()) {
+        const built = buildZone(zone, own, stamp, keys);
+        if (broken) built.broken = true;
+        const previous = zones.get(zone.name);
+        built.history = historyOf(previous, built);
+        if (!previous || serialOf(previous) !== serialOf(built)) newSerials.push(built.name);
+        for (const reason of built.skipped) logs().addErrorLogErrorEntry(`DNS record of ${zone.name} is not served - `, reason);
+        next.push(built);
     }
 
-    // The standalone records are the records without a zone. They are few: they
-    // are read whole, and built again when one of them differs
-    const loose = await Record.find({ zone: null, active: true }).lean();
     const stamp = loose.map((record) => `${record._id}:${record.updatedAt?.getTime()}`).sort().join();
     const standaloneChanged = stamp !== standaloneStamp;
     if (standaloneChanged) {

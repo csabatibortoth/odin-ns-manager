@@ -198,6 +198,13 @@ for all of them:
 A MongoDB server that runs already, on the machine or elsewhere, can always
 be chosen instead.
 
+On Linux the installer runs the MongoDB it set up (the package, or its container) as a **single-node replica set**
+(`rs0`): the same data and the same address, and transactions, which [dynamic DNS](#dynamic-dns) needs. `install`,
+`configure` and `update` make an existing one into a replica set once, after asking (MongoDB restarts once, for a few
+seconds); a run that was cut off goes on where it stopped. A MongoDB of your own, one elsewhere, one that asks for a
+password, and the MongoDB of the Windows installer are left as they are: make it a replica set yourself (see the
+MongoDB documentation, "Convert a Standalone to a Replica Set") if you want dynamic DNS.
+
 On Linux, when the DNS server is to listen on port 53 of every address, the
 installer offers to switch off the listener of systemd-resolved, which holds
 `127.0.0.53:53`; uninstalling switches it on again. It also offers to open the
@@ -269,6 +276,7 @@ environment variable, what was saved in the browser, its default.
 | --- | --- | --- |
 | `ODIN_TYPE` | `DEV` | Environment type. Queries are printed to the console in `DEV`. Anything else requires a private `ODIN_SECRET` |
 | `ODIN_ACMEDNS_ZONE` | – | The zone of the acme-dns compatible endpoint at `/api/acme-dns`, for certbot, lego, Caddy and others; empty: off. See the freya-ns-api README, "acme-dns endpoint": credentials are made by an admin with `POST /api/acme-dns/register` |
+| `ODIN_DYNDNS_ENABLED` | `false` | [Dynamic DNS](#dynamic-dns) at `/nic/update` (dyndns2, HTTPS only). Needs MongoDB as a replica set |
 | `ODIN_ACMEDNS_ALLOW_HTTP` | `false` | Accept registrations and updates of that endpoint over plain HTTP (the key travels unencrypted). Otherwise they need HTTPS, or a trusted proxy that ends it |
 | `ODIN_SECRET` | a random one | Key used to sign the login tokens of the API. The installer sets one. Without it (or with `Test`, the default of older versions) a new key is made at every start, so everybody signs in again after a restart |
 | `FREYA_HTTP_ADDRESS` | `*` | The address plain HTTP listens on (`127.0.0.1`: only this machine). Passwords and tokens travel unencrypted over plain HTTP: switch HTTPS on for access over a network you do not trust. Needs freya-ns-api 2.15.0 |
@@ -505,6 +513,19 @@ zone "example.com" {
 
 With `ODIN_NS_NOTIFY=192.0.2.54` (the secondary's address) it copies every change
 within a second; without it, at the refresh interval of the SOA record.
+
+### Dynamic DNS
+
+With *Dynamic DNS updates* on (`ODIN_DYNDNS_ENABLED`), routers, ddclient and the like keep the address of a name up to
+date themselves (dyndns2). An admin enrolls the name on the zone page (card *Dynamic DNS*, *Enroll a name*: the name, IPv4,
+IPv6 or both, optionally the addresses it may be used from). The username and the key are shown once, with the lines for
+ddclient; *Revoke* stops the credential (the records it set stay). The client calls
+`https://<this server>/nic/update?hostname=<name>` with HTTP Basic; the key is never accepted in the URL. Plain HTTP is
+refused: use HTTPS, or a proxy that ends it and is in *Trusted proxies*. A change is answered at once by the DNS server.
+
+It needs MongoDB as a replica set (the Linux installer makes its own MongoDB one): each update is one transaction, so
+the records and the serial never get out of step, and the other changes of the zone wait for it. Without it the card
+says why and the updates are refused. Details: the freya-ns-api README, "Dynamic DNS".
 
 ### Secondary zones
 
@@ -1307,6 +1328,20 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.7.0 (not released yet)
+
+- **Dynamic DNS** (AES-38, freya-ns-api 2.18.0): *Dynamic DNS updates* (`ODIN_DYNDNS_ENABLED`, off by default) and the
+  *Dynamic DNS* card of the zone page for admins. See [Dynamic DNS](#dynamic-dns).
+- **MongoDB as a single-node replica set** (AES-38): the Linux installer sets its own MongoDB up so; every change of a
+  zone is then one transaction, and the DNS server reads each zone at one moment.
+- **Bulk work, CSV import and templates** (AES-40): choose records and set the TTL, switch them on or off, move them to
+  another zone or delete them together; *Import CSV* and *Add from a template* (web, mail) on the zone page.
+
+Upgrading from 3.6.0:
+
+- `install.sh update` asks to make the installer's MongoDB a replica set and restarts it once (a few seconds of no
+  answers from the DNS server). Answer no to keep it as it is: everything but dynamic DNS works as before.
 
 ### 3.6.0
 
