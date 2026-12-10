@@ -256,7 +256,8 @@ async function showPage({ params }) {
     document.querySelector('#wrapper').append(pageEl);
     try {
         await item.render(pageEl, params.id || '');
-        if (wasRefused) notice('info', t('od.ui.no-access'));
+        // Only on the page that was asked for: a Dashboard left before it loaded does not leave its notice on the next page
+        if (wasRefused && render === renders) notice('info', t('od.ui.no-access'));
     } catch (err) {
         // A page that was left in the meantime does not report its failure
         if (render === renders && err?.status !== 401) append(pageEl, el('p', { class: 'empty', text: errorText(err) }));
