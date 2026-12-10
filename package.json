@@ -28,7 +28,7 @@
     "bragi-ns-client": "^2.2.0",
     "ejs": "^7.0.2",
     "express": "^5.3.0",
-    "freya-ns-api": "^2.18.0",
+    "freya-ns-api": "^2.19.0",
     "helmet": "^8.3.0",
     "ipaddr": "^0.1.0",
     "ipaddr.js": "^2.5.0",
