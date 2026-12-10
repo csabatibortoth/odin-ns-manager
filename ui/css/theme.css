@@ -189,6 +189,7 @@ body:not(.signed-in) #header_tools {
 
 .athena-menu-responsive:not(.is-tabs) .athena-menu-list {
     flex: 1;
+    min-width: 0;
     flex-wrap: nowrap;
     align-items: stretch;
     gap: 2px;
@@ -204,6 +205,27 @@ body:not(.signed-in) #header_tools {
     border-radius: 0;
     color: inherit;
     white-space: nowrap;
+}
+
+/* The account at the end of the bar gives way first: a long name (or long labels in another language) ends in an ellipsis
+   before it could run under the look button. The avatar and the caret stay; the whole name is still the button's text (AES-117) */
+.athena-menu-responsive:not(.is-tabs) > .athena-menu-list > .menu-item-end {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.athena-menu-responsive:not(.is-tabs) > .athena-menu-list > .menu-item-end > .menu-control {
+    min-width: 0;
+}
+
+.athena-menu-responsive:not(.is-tabs) > .athena-menu-list > .menu-item-end .menu-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.athena-menu-responsive:not(.is-tabs) > .athena-menu-list > .menu-item-end :is(.menu-avatar, .menu-caret) {
+    flex: none;
 }
 
 .athena-menu-responsive:not(.is-tabs) > .athena-menu-list > .menu-item > .menu-control:hover,
