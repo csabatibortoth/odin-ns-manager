@@ -1490,6 +1490,16 @@ input[type="file"].input {
 }
 
 /* Tables stacked by their class, at any width of the screen (the settings tables stack on wider screens too) */
+/* Where table() measures how narrow a table can be (AES-116): out of sight, no room, so the table takes its narrowest width */
+.table-probe {
+    position: absolute;
+    top: 0;
+    left: -10000px;
+    width: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
 /* Tables: the option stack of Athena UI shows a row as a block (class is-stacked on the table). The cell with the buttons is Odin's own. */
 /* Odin's own cell rules (padding, border) are not in a layer and beat the ones of Athena: the cell of a block has none */
 .is-stacked .grid td {

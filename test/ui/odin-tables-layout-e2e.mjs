@@ -1,6 +1,7 @@
 // The list pages on a phone, a tablet and a laptop (AES-114, after AES-113): no table scrolls sideways inside its box, the buttons of
 // every row stay in view, and no page is wider than the screen. Long but realistic data: host names, user names, e-mail addresses.
 //   node test/ui/odin-tables-layout-e2e.mjs <port> <server log>      (a throwaway database; it adds zones, users, rules and records)
+// LANGS=en,el,lt (the default): long languages make the tables wider than English does; a table that would not fit becomes cards (AES-116)
 // CONTROL=1 makes every table 1500 px wide first: the run must then fail, which shows that the check can.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -33,27 +34,30 @@ try {
         for (const name of ["anna", "bela-with-a-long-name-x"]) await call("POST", "/users", { username: name, displayName: name + " Longname Person", email: name + "@example.com", password: "Odin-layout-Test-1!x", role: "editor" });
     })()`);
     const pages = [["zones", "Edit"], ["records", "Edit"], ["blocking", "Edit"], ["users", "Edit"], ["audit", null]];
-    for (const [route, button] of pages) {
-        for (const width of [320, 375, 641, 768, 860, 861, 900, 901, 1024, 1152, 1280, 1920]) {
-            await size(width);
-            await page.goto(`http://127.0.0.1:${port}/#/${route}`);
-            await page.eval(`location.reload()`);
-            await page.waitFor(`document.querySelectorAll(".page table tbody tr").length > 0`, { timeout: 30000 });
-            await new Promise((resolve) => setTimeout(resolve, 500));
-            const r = await page.eval(`(() => {
-                if (${process.env.CONTROL ? "true" : "false"}) document.querySelectorAll(".page table").forEach((table) => { table.style.minWidth = "1500px"; });
-                const boxes = [...document.querySelectorAll(".page .athena-table-wrapper")].filter((box) => box.scrollWidth - box.clientWidth > 1);
-                const buttons = [...document.querySelectorAll(".page table button")].filter((b) => { const x = b.getBoundingClientRect(); return x.width > 0 && (x.right > innerWidth + 0.5 || x.left < -0.5); });
-                return { scroll: boxes.map((box) => box.scrollWidth - box.clientWidth), out: buttons.length, rows: document.querySelectorAll(".page table tbody tr").length,
-                         page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
-            })()`);
-            try {
-                assert.ok(r.rows > 0, "no rows");
-                assert.equal(r.scroll.length, 0, `a table scrolls sideways by ${r.scroll.join(", ")}px`);
-                assert.equal(r.out, 0, `${r.out} buttons out of view`);
-                assert.equal(r.page, 0, `the page is ${r.page}px wider than the screen`);
-                results.push(`ok    ${route} ${width}px`);
-            } catch (error) { results.push(`FAIL  ${route} ${width}px: ${error.message}`); }
+    for (const lang of (process.env.LANGS || "en,el,lt").split(",")) {
+        await page.eval(`localStorage.setItem("odin.language", ${JSON.stringify(lang)})`);
+        for (const [route, button] of pages) {
+            for (const width of [320, 375, 641, 768, 860, 861, 900, 901, 1024, 1152, 1280, 1920]) {
+                await size(width);
+                await page.goto(`http://127.0.0.1:${port}/#/${route}`);
+                await page.eval(`location.reload()`);
+                await page.waitFor(`document.querySelectorAll(".page table tbody tr").length > 0`, { timeout: 30000 });
+                await new Promise((resolve) => setTimeout(resolve, 500));
+                const r = await page.eval(`(() => {
+                    if (${process.env.CONTROL ? "true" : "false"}) document.querySelectorAll(".page table").forEach((table) => { table.style.minWidth = "1500px"; });
+                    const boxes = [...document.querySelectorAll(".page .athena-table-wrapper")].filter((box) => box.scrollWidth - box.clientWidth > 1);
+                    const buttons = [...document.querySelectorAll(".page table button")].filter((b) => { const x = b.getBoundingClientRect(); return x.width > 0 && (x.right > innerWidth + 0.5 || x.left < -0.5); });
+                    return { scroll: boxes.map((box) => box.scrollWidth - box.clientWidth), out: buttons.length, rows: document.querySelectorAll(".page table tbody tr").length,
+                             page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+                })()`);
+                try {
+                    assert.ok(r.rows > 0, "no rows");
+                    assert.equal(r.scroll.length, 0, `a table scrolls sideways by ${r.scroll.join(", ")}px`);
+                    assert.equal(r.out, 0, `${r.out} buttons out of view`);
+                    assert.equal(r.page, 0, `the page is ${r.page}px wider than the screen`);
+                    results.push(`ok    ${lang} ${route} ${width}px`);
+                } catch (error) { results.push(`FAIL  ${lang} ${route} ${width}px: ${error.message}`); }
+            }
         }
     }
 } finally {

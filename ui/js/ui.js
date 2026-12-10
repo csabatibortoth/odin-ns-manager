@@ -143,28 +143,44 @@ export function showError(err) {
 // The table of Athena UI draws it; a cell is a block of its own, so it can hold a badge, a link or buttons. Every cell has the title of its column
 // in data-label: on a narrow screen (a table under 640 px, or under stackAt) every row is shown as a block, with the titles next to the values: the option stack
 // onSelect(rows): a checkbox on each row and one in the head for all of them (AES-40); called with the chosen rows
-export function table(columns, rows, empty = null, { stackAt = 640, onSelect = null } = {}) {
+// fit (default true): the rows are shown as blocks also above stackAt while the table could not fit its box: the narrowest it can be is measured
+// in the language shown and with these rows, so a long language (Greek, Lithuanian) gets cards where English still has a table (AES-116)
+export function table(columns, rows, empty = null, { stackAt = 640, onSelect = null, fit = true } = {}) {
     if (!rows.length) return el('p', { class: 'empty', text: empty || t('od.ui.nothing') });
-    const holder = el('div', { class: 'table-scroll' });
-    generateTable({
-        parent: holder,
-        class: 'grid',
-        stack: stackAt,
-        sortable: false,
-        ...(onSelect ? { selectable: true, onSelectionChange: onSelect } : {}),
-        columns: columns.map((column, index) => ({
-            key: `column${index}`,
-            label: column.title,
-            render: (row) => el('div', { class: 'cell' }, column.cell(row)),
-        })),
-        cellClass: (row, column) => columns[Number(column.key.slice('column'.length))].class,
-        rows,
-    });
-    // The classes of the columns (num, actions, value) are the ones of the head as well
-    holder.querySelectorAll('thead th:not(.athena-table-select)').forEach((head, index) => {
-        if (columns[index]?.class) head.classList.add(columns[index].class);
-    });
-    return holder;
+    const build = (stack) => {
+        const holder = el('div', { class: 'table-scroll' });
+        generateTable({
+            parent: holder,
+            class: 'grid',
+            stack,
+            sortable: false,
+            ...(onSelect ? { selectable: true, onSelectionChange: onSelect } : {}),
+            columns: columns.map((column, index) => ({
+                key: `column${index}`,
+                label: column.title,
+                render: (row) => el('div', { class: 'cell' }, column.cell(row)),
+            })),
+            cellClass: (row, column) => columns[Number(column.key.slice('column'.length))].class,
+            rows,
+        });
+        // The classes of the columns (num, actions, value) are the ones of the head as well
+        holder.querySelectorAll('thead th:not(.athena-table-select)').forEach((head, index) => {
+            if (columns[index]?.class) head.classList.add(columns[index].class);
+        });
+        return holder;
+    };
+    return build(fit ? Math.max(stackAt, narrowest(build(0))) : stackAt);
+}
+
+// The narrowest a table can be laid out (its longest words, badges and buttons), plus its frame: measured once, out of sight, in the page
+function narrowest(holder) {
+    const room = document.querySelector('#wrapper');
+    if (!room) return 0;
+    const probe = el('div', { class: 'table-probe', 'aria-hidden': 'true' }, holder);
+    room.append(probe);
+    const width = Math.ceil(holder.querySelector('table')?.getBoundingClientRect().width ?? 0);
+    probe.remove();
+    return width ? width + 4 : 0;
 }
 
 // result is the list envelope of the API: { page, pages, total }
