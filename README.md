@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.6.0** - see the [release notes](#release-notes).
+Current version: **3.7.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.7.0 | 2.19.1 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.6.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.5.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.4.0 | 2.16.0 | 2.9.0 | 2.2.0 | 2.17.1 |
@@ -1336,7 +1337,7 @@ There is no automatic rollback: the version before stays in `/opt/odin-ns-manage
 
 ## Release notes
 
-### 3.7.0 (not released yet)
+### 3.7.0
 
 - **Dynamic DNS** (AES-38, freya-ns-api 2.18.0): *Dynamic DNS updates* (`ODIN_DYNDNS_ENABLED`, off by default) and the
   *Dynamic DNS* card of the zone page for admins. See [Dynamic DNS](#dynamic-dns).
