@@ -3,13 +3,15 @@
 // its field, and the records it adds, checked through the API.
 //   node test/ui/odin-template-e2e.mjs <port> <server log>      (a throwaway database; it adds a zone)
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { launch } from "./cdp.mjs";
 
 const [port, logFile] = process.argv.slice(2);
 const password = /Created default admin "admin" with password: (\S+)/.exec(readFileSync(logFile, "utf8"))?.[1];
 assert.ok(password, "no admin password in the server log");
-const KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gunVTLw7onLRnrq0";
+// a real public key: the dialog checks it as the record editor does (AES-41), a truncated one is refused
+const KEY = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "der" }).toString("base64");
 const browser = await launch();
 const results = [];
 const step = async (title, fn) => {
@@ -79,6 +81,17 @@ try {
         await page.fill("dialog[open] [name='values.dkimSelector']", "mail2026");
         await page.clickText("Preview", "dialog[open]");
         await page.waitFor(`document.querySelector("dialog[open]")?.innerText.includes("DKIM needs both")`, { timeout: 15000 });
+        assert.equal((await records()).length, 2);
+    });
+
+    await step("mail: a private key (base64 without PEM lines) is refused at its field and never sent (AES-40 review)", async () => {
+        const secret = generateKeyPairSync("rsa", { modulusLength: 1024 }).privateKey.export({ type: "pkcs8", format: "der" }).toString("base64");
+        const sent = () => page.networkRequests.filter((r) => r.method === "POST" && r.url.includes("/records/template")).length;
+        const before = sent();
+        await page.fill("dialog[open] [name='values.dkimKey']", secret);
+        await page.clickText("Preview", "dialog[open]");
+        await page.waitFor(`document.querySelector("dialog[open]")?.innerText.includes("This is a private key")`, { timeout: 15000 });
+        assert.equal(sent(), before, "no request with the key");
         assert.equal((await records()).length, 2);
     });
 

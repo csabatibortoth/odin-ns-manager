@@ -573,6 +573,12 @@ function templateDialog(zone, done) {
         ],
         onSubmit: async (values) => {
             const body = { template: values.template, values: values.values ?? {} };
+            // a private key (or anything but an RSA public key) never leaves the browser, as in the record editor (AES-41)
+            if (body.values.dkimKey) {
+                const parsed = dkimKey(body.values.dkimKey, 'rsa');
+                if (parsed.error) throw fieldError('values.dkimKey', t(`od.mail.key-${parsed.error}`));
+                body.values.dkimKey = parsed.p;
+            }
             const preview = await api('POST', `/zones/${zone.id}/records/template`, { query: { dryRun: 'true' }, body });
             templatePreview(zone, body, preview, done);
         },
