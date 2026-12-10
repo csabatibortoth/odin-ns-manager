@@ -886,5 +886,12 @@ export default {
   "od.bulk.delete-about": "This deletes {names}. It cannot be undone.",
   "od.bulk.changed": "Records changed: {count}",
   "od.bulk.moved": "Records moved to {zone}: {count}",
-  "od.bulk.deleted": "Records deleted: {count}"
+  "od.bulk.deleted": "Records deleted: {count}",
+  "od.csv.import": "Import CSV",
+  "od.csv.title": "Import records into {zone} from a CSV file",
+  "od.csv.about": "The first row names the columns: name, type and value, and if you like ttl and active. The value is written as in a zone file (10 mail.example.com for an MX record), with full names; @ is the zone itself. Commas or semicolons separate the columns. Preview shows what would happen and writes nothing.",
+  "od.csv.file": "CSV file",
+  "od.csv.choose-file": "Choose the CSV file first",
+  "od.csv.done": "Records imported into {zone}.",
+  "od.csv.read": "Rows read from the file"
 };

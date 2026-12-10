@@ -679,6 +679,14 @@ dialog.dialog {
     display: none;
 }
 
+.csv-example {
+    white-space: pre;
+    overflow-x: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
 .bulk-count {
     font-weight: 600;
     margin-right: 4px;

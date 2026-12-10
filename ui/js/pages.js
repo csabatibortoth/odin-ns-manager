@@ -412,8 +412,9 @@ async function downloadZoneFile(zone) {
     notice('ok', t('od.zf.saved', { name }));
 }
 
-// What the import of a zone file found: the counts, and the lines that were not taken (with their number)
-function zoneFileReport(result, preview) {
+// What the import of a zone file found: the counts, and the lines that were not taken (with their number).
+// csv: the report of the CSV import of records (AES-40): rows instead of records read, and no zones
+function zoneFileReport(result, preview, { csv = false } = {}) {
     const counted = (key) => {
         const { created = 0, updated = 0, skipped = 0, failed = 0 } = result[key] ?? {};
         return t(failed ? 'od.svc.counted-failed' : 'od.svc.counted', { created, updated, skipped, failed });
@@ -424,12 +425,12 @@ function zoneFileReport(result, preview) {
         'div',
         { class: 'result', 'aria-live': 'polite' },
         // a fault of the whole file (no SOA record, a SOA that is not at the top of the zone): nothing is written
-        el('p', { text: t(problems.some((problem) => problem.fatal) ? 'od.zf.refused' : preview ? 'od.zf.preview-of' : 'od.zf.done', { zone: result.zone ?? '-' }) }),
+        el('p', { text: t(problems.some((problem) => problem.fatal) ? 'od.zf.refused' : preview ? 'od.zf.preview-of' : csv ? 'od.csv.done' : 'od.zf.done', { zone: result.zone ?? '-' }) }),
         el('dl', {}, [
-            [t('od.zf.read'), String(result.readRecords ?? 0)],
-            [t('od.zone.title'), counted('zones')],
+            csv ? [t('od.csv.read'), String(result.readRows ?? 0)] : [t('od.zf.read'), String(result.readRecords ?? 0)],
+            csv ? null : [t('od.zone.title'), counted('zones')],
             [t('od.rec.title'), counted('records')],
-        ].map(([term, value]) => [el('dt', { text: term }), el('dd', { text: value })])),
+        ].filter(Boolean).map(([term, value]) => [el('dt', { text: term }), el('dd', { text: value })])),
         problems.length || refused.length
             ? [
                 el('p', { class: 'field-error', text: t('od.zf.problems', { count: problems.length + refused.length }) }),
@@ -480,6 +481,55 @@ function importZoneFileDialog(done) {
             { text: t('od.zf.do-import'), value: 'import', variant: 'primary' },
         ],
         // Preview and Import work in the dialog: it stays open with the result (or the failure) in it
+        beforeClose: async (value) => {
+            if (value !== 'preview' && value !== 'import') return true;
+            try {
+                await run(value === 'preview');
+            } catch (err) {
+                if (err?.status === 401) return true;
+                fill(resultEl, el('p', { class: 'form-error', role: 'alert', text: errorText(err) }));
+            }
+            return false;
+        },
+    });
+}
+
+// Records from a CSV file into a zone (AES-40), as the zone file import: Preview writes nothing, Import does it
+const CSV_EXAMPLE = 'name,type,value,ttl\nwww,A,192.0.2.10,3600\n@,MX,10 mail.example.com,\n_dmarc,TXT,v=DMARC1; p=none,';
+function importCsvDialog(zone, done) {
+    const fileEl = el('input', { type: 'file', id: 'csv_file', class: 'input', accept: '.csv,text/csv,text/plain' });
+    const existingEl = select(options([['skip', t('od.svc.skip')], ['overwrite', t('od.svc.overwrite')]]), 'skip', { id: 'csv_existing' });
+    const resultEl = el('div');
+
+    const run = async (dryRun) => {
+        const file = fileEl.files[0];
+        if (!file) throw new Error(t('od.csv.choose-file'));
+        const result = await api('POST', `/zones/${zone.id}/records/import`, {
+            query: { existing: existingEl.value, dryRun: dryRun ? 'true' : 'false' },
+            body: new Blob([await file.text()], { type: 'text/csv' }),
+        });
+        fill(resultEl, zoneFileReport(result, dryRun, { csv: true }));
+        if (!dryRun) await done();
+    };
+
+    showDialog({
+        title: t('od.csv.title', { zone: zone.name }),
+        content: [
+            el('p', { class: 'muted', text: t('od.csv.about') }),
+            el('pre', { class: 'mono small csv-example', text: CSV_EXAMPLE }),
+            el(
+                'div',
+                { class: 'form' },
+                el('div', { class: 'field' }, el('label', { for: 'csv_file', text: t('od.csv.file') }), fileEl),
+                el('div', { class: 'field' }, el('label', { for: 'csv_existing', text: t('od.svc.existing') }), existingEl)
+            ),
+            resultEl,
+        ],
+        buttons: [
+            { text: t('od.zf.close'), value: 'close', variant: 'secondary' },
+            { text: t('od.zf.preview'), value: 'preview' },
+            { text: t('od.zf.do-import'), value: 'import', variant: 'primary' },
+        ],
         beforeClose: async (value) => {
             if (value !== 'preview' && value !== 'import') return true;
             try {
@@ -622,6 +672,7 @@ async function zoneRecords(pageEl, zoneId) {
         head(
             zone.name,
             button(t('od.zf.export'), () => downloadZoneFile(zone)),
+            write ? button(t('od.csv.import'), () => importCsvDialog(zone, load)) : null,
             write ? button(t('od.rec.edit-zone'), () => zoneDialog(zone, load)) : null,
             write ? button(t('od.rec.add'), () => recordDialog(zone, null, load), 'primary') : null
         ),

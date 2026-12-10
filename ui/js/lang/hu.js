@@ -886,5 +886,12 @@ export default {
   "od.bulk.delete-about": "Törlődik: {names}. Ez nem vonható vissza.",
   "od.bulk.changed": "Módosított rekordok: {count}",
   "od.bulk.moved": "Áthelyezve ide: {zone}, rekordok: {count}",
-  "od.bulk.deleted": "Törölt rekordok: {count}"
+  "od.bulk.deleted": "Törölt rekordok: {count}",
+  "od.csv.import": "CSV importálása",
+  "od.csv.title": "Rekordok importálása CSV-fájlból ide: {zone}",
+  "od.csv.about": "Az első sor nevezi meg az oszlopokat: name, type és value, ha szeretné, ttl és active is. Az érték úgy íródik, mint egy zónafájlban (MX rekordnál 10 mail.example.com), teljes nevekkel; a @ maga a zóna. Az oszlopokat vessző vagy pontosvessző választja el. Az Előnézet megmutatja, mi történne, és nem ír semmit.",
+  "od.csv.file": "CSV-fájl",
+  "od.csv.choose-file": "Előbb válassza ki a CSV-fájlt",
+  "od.csv.done": "A rekordok importálva ide: {zone}.",
+  "od.csv.read": "A fájlból beolvasott sorok"
 };
