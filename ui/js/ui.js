@@ -276,8 +276,9 @@ export function inlineForm({ intro, fields, submitLabel = t('od.ui.save'), onSub
     return form.element;
 }
 
-// A form in a dialog of Athena UI, with its own Save and Cancel; the dialog closes when it succeeds
-export function formDialog({ title, intro, fields, submitLabel = t('od.ui.save'), onSubmit }) {
+// A form in a dialog of Athena UI, with its own Save and Cancel; the dialog closes when it succeeds.
+// onReady(form): the form of Athena UI once it is shown (fields, getRawValues, setValues), for what the fields can not do
+export function formDialog({ title, intro, fields, submitLabel = t('od.ui.save'), onSubmit, onReady }) {
     showFormDialog({
         title,
         intro,
@@ -285,7 +286,10 @@ export function formDialog({ title, intro, fields, submitLabel = t('od.ui.save')
         nested: true,
         submitText: submitLabel,
         // The stylesheet knows the forms of the manager by the class "form"
-        onReady: (form) => form.element.classList.add('form'),
+        onReady: (form) => {
+            form.element.classList.add('form');
+            onReady?.(form);
+        },
         onSubmit: saving(onSubmit, { inDialog: true }),
     });
 }

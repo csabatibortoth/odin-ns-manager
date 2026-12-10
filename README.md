@@ -412,6 +412,13 @@ exists, and to `example.com` otherwise.
   own TTL or the TTL of the zone, and the SOA record of the zone itself. The
   record dialog has a form for each type; "Other" takes the type and the data
   as hex.
+- **Mail records** (SPF, DMARC, DKIM) – a TXT value is checked while it is
+  typed: a second SPF record at the name, `+all`, more than 10 DNS lookups,
+  syntax, a DKIM key under 2048 bits, a DMARC or DKIM record where nobody reads
+  it. *Build the value: SPF / DMARC / DKIM* opens a small form that writes the
+  value (and, for DMARC and DKIM, the name: `_dmarc`, `<selector>._domainkey`);
+  a DKIM key may be pasted as a PEM file. The zone checks report the same for
+  the saved records.
 - **DNAME** – a DNAME record redirects every name below its owner (RFC 6672):
   `www.old.example.com` is answered with the DNAME, a CNAME to
   `www.<target>` made from it (with the TTL of the DNAME), and the records of
@@ -1333,6 +1340,7 @@ There is no automatic rollback: the version before stays in `/opt/odin-ns-manage
 
 - **Dynamic DNS** (AES-38, freya-ns-api 2.18.0): *Dynamic DNS updates* (`ODIN_DYNDNS_ENABLED`, off by default) and the
   *Dynamic DNS* card of the zone page for admins. See [Dynamic DNS](#dynamic-dns).
+- **Mail records** (AES-41, freya-ns-api 2.18.0): SPF, DMARC and DKIM values are checked while they are typed in the record dialog, and *Build the value* writes them from a small form; the zone checks report the saved ones (two SPF records, `+all`, more than 10 lookups, weak DKIM keys). See [Own zones](#own-zones).
 - **MongoDB as a single-node replica set** (AES-38): the Linux installer sets its own MongoDB up so; every change of a
   zone is then one transaction, and the DNS server reads each zone at one moment.
 - **Bulk work, CSV import and templates** (AES-40): choose records and set the TTL, switch them on or off, move them to

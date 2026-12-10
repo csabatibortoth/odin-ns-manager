@@ -1572,16 +1572,33 @@ input[type="file"].input {
     padding-left: 1.5rem;
 }
 
-/* The problems of a zone (AES-32): one per line, its repair button at the end */
-.zone-checks .check-list {
+/* The problems of a zone (AES-32): one per line, its repair button at the end; the same for a mail value (AES-41) */
+:is(.zone-checks, .mail-check) .check-list {
     list-style: none;
     padding: 0;
     margin: 0;
 }
-.zone-checks .check-list li {
+:is(.zone-checks, .mail-check) .check-list li {
     padding: 6px 0;
     line-height: 1.6;
 }
-.zone-checks .check-list li + li {
+:is(.zone-checks, .mail-check) .check-list li + li {
     border-top: var(--athena-border-width, 1px) solid var(--athena-line);
+}
+
+/* Under the value of a TXT record (AES-41): Build SPF / DMARC / DKIM, and what is wrong with the value */
+.mail-help {
+    margin: -4px 0 12px;
+}
+.mail-help .toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+.mail-check:not(:empty) {
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+}
+.mail-check .mail-ok {
+    margin: 0;
 }
