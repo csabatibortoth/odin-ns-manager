@@ -216,6 +216,8 @@ const reroute = () => router.navigate(location.hash.replace(/^#/, '') || '/');
 const MOVED = { blocklists: 'blocking' };
 
 let renders = 0;
+// A page the account may not open was asked for: the Dashboard says so once it is shown (AES-118)
+let refused = false;
 
 // Before every page: who is allowed to see it. Returns false when something
 // else is shown instead, or the address to go to.
@@ -233,7 +235,11 @@ function guard({ params }) {
     }
     if (mustSetUpTwoFactor() && page !== 'account') return '/account';
     if (MOVED[page]) return `/${MOVED[page]}`;
-    if (!menuList().some((candidate) => candidate.route === page && (!candidate.arg || candidate.arg === id) && allowed(candidate))) return '/dashboard';
+    if (!menuList().some((candidate) => candidate.route === page && (!candidate.arg || candidate.arg === id) && allowed(candidate))) {
+        // A page of the menu that this account may not open (not an unknown address): say why the Dashboard is shown
+        if (page !== 'dashboard' && MENU.some((candidate) => candidate.route === page)) refused = true;
+        return '/dashboard';
+    }
     return undefined;
 }
 
@@ -244,10 +250,14 @@ async function showPage({ params }) {
     document.title = `${labelOf(item)} · ${session.info?.name || 'Odin NS Manager'}`;
 
     const render = ++renders;
+    const wasRefused = refused;
+    refused = false;
     const pageEl = el('div', { class: 'page' });
     document.querySelector('#wrapper').append(pageEl);
     try {
         await item.render(pageEl, params.id || '');
+        // Only on the page that was asked for: a Dashboard left before it loaded does not leave its notice on the next page
+        if (wasRefused && render === renders) notice('info', t('od.ui.no-access'));
     } catch (err) {
         // A page that was left in the meantime does not report its failure
         if (render === renders && err?.status !== 401) append(pageEl, el('p', { class: 'empty', text: errorText(err) }));

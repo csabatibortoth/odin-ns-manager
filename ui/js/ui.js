@@ -142,27 +142,45 @@ export function showError(err) {
 // columns: [{ title, cell: (row) => text or element(s), class }]
 // The table of Athena UI draws it; a cell is a block of its own, so it can hold a badge, a link or buttons. Every cell has the title of its column
 // in data-label: on a narrow screen (a table under 640 px, or under stackAt) every row is shown as a block, with the titles next to the values: the option stack
-export function table(columns, rows, empty = null, { stackAt = 640 } = {}) {
+// onSelect(rows): a checkbox on each row and one in the head for all of them (AES-40); called with the chosen rows
+// fit (default true): the rows are shown as blocks also above stackAt while the table could not fit its box: the narrowest it can be is measured
+// in the language shown and with these rows, so a long language (Greek, Lithuanian) gets cards where English still has a table (AES-116)
+export function table(columns, rows, empty = null, { stackAt = 640, onSelect = null, fit = true } = {}) {
     if (!rows.length) return el('p', { class: 'empty', text: empty || t('od.ui.nothing') });
-    const holder = el('div', { class: 'table-scroll' });
-    generateTable({
-        parent: holder,
-        class: 'grid',
-        stack: stackAt,
-        sortable: false,
-        columns: columns.map((column, index) => ({
-            key: `column${index}`,
-            label: column.title,
-            render: (row) => el('div', { class: 'cell' }, column.cell(row)),
-        })),
-        cellClass: (row, column) => columns[Number(column.key.slice('column'.length))].class,
-        rows,
-    });
-    // The classes of the columns (num, actions, value) are the ones of the head as well
-    holder.querySelectorAll('thead th').forEach((head, index) => {
-        if (columns[index]?.class) head.classList.add(columns[index].class);
-    });
-    return holder;
+    const build = (stack) => {
+        const holder = el('div', { class: 'table-scroll' });
+        generateTable({
+            parent: holder,
+            class: 'grid',
+            stack,
+            sortable: false,
+            ...(onSelect ? { selectable: true, onSelectionChange: onSelect } : {}),
+            columns: columns.map((column, index) => ({
+                key: `column${index}`,
+                label: column.title,
+                render: (row) => el('div', { class: 'cell' }, column.cell(row)),
+            })),
+            cellClass: (row, column) => columns[Number(column.key.slice('column'.length))].class,
+            rows,
+        });
+        // The classes of the columns (num, actions, value) are the ones of the head as well
+        holder.querySelectorAll('thead th:not(.athena-table-select)').forEach((head, index) => {
+            if (columns[index]?.class) head.classList.add(columns[index].class);
+        });
+        return holder;
+    };
+    return build(fit ? Math.max(stackAt, narrowest(build(0))) : stackAt);
+}
+
+// The narrowest a table can be laid out (its longest words, badges and buttons), plus its frame: measured once, out of sight, in the page
+function narrowest(holder) {
+    const room = document.querySelector('#wrapper');
+    if (!room) return 0;
+    const probe = el('div', { class: 'table-probe', 'aria-hidden': 'true' }, holder);
+    room.append(probe);
+    const width = Math.ceil(holder.querySelector('table')?.getBoundingClientRect().width ?? 0);
+    probe.remove();
+    return width ? width + 4 : 0;
 }
 
 // result is the list envelope of the API: { page, pages, total }
@@ -258,8 +276,9 @@ export function inlineForm({ intro, fields, submitLabel = t('od.ui.save'), onSub
     return form.element;
 }
 
-// A form in a dialog of Athena UI, with its own Save and Cancel; the dialog closes when it succeeds
-export function formDialog({ title, intro, fields, submitLabel = t('od.ui.save'), onSubmit }) {
+// A form in a dialog of Athena UI, with its own Save and Cancel; the dialog closes when it succeeds.
+// onReady(form): the form of Athena UI once it is shown (fields, getRawValues, setValues), for what the fields can not do
+export function formDialog({ title, intro, fields, submitLabel = t('od.ui.save'), onSubmit, onReady }) {
     showFormDialog({
         title,
         intro,
@@ -267,7 +286,10 @@ export function formDialog({ title, intro, fields, submitLabel = t('od.ui.save')
         nested: true,
         submitText: submitLabel,
         // The stylesheet knows the forms of the manager by the class "form"
-        onReady: (form) => form.element.classList.add('form'),
+        onReady: (form) => {
+            form.element.classList.add('form');
+            onReady?.(form);
+        },
         onSubmit: saving(onSubmit, { inDialog: true }),
     });
 }
@@ -340,8 +362,8 @@ export function filter(label, items, onChange, value = '') {
 export const activeFilter = (onChange) => filter(t('od.ui.state'), options([['', t('od.ui.all')], ['true', t('od.ui.active')], ['false', t('od.ui.inactive')]]), onChange);
 
 // Loads a page of a list of the API into listEl: a table and its pager.
-// state: { page, ... }; fetch(state) resolves to the list envelope; columns and empty as for table()
-export function listLoader(listEl, state, fetch, columns, empty) {
+// state: { page, ... }; fetch(state) resolves to the list envelope; columns, empty and tableOptions ({ stackAt }) as for table()
+export function listLoader(listEl, state, fetch, columns, empty, tableOptions) {
     const load = async () => {
         const result = await fetch(state);
         if (result.page > result.pages && result.pages > 0) {
@@ -349,7 +371,7 @@ export function listLoader(listEl, state, fetch, columns, empty) {
             return load();
         }
         fill(listEl,
-            table(typeof columns === 'function' ? columns() : columns, result.items, typeof empty === 'function' ? empty() : empty),
+            table(typeof columns === 'function' ? columns() : columns, result.items, typeof empty === 'function' ? empty() : empty, tableOptions),
             pager(result, (page) => {
                 state.page = page;
                 return load();

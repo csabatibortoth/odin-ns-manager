@@ -90,7 +90,8 @@ async function startApi({ onDnsChange } = {}) {
     app.use(createApp());
 
     httpServer = await serverService.startServer((req, res) => {
-        if (onDnsChange && !READ_METHODS.has(req.method) && DNS_PATHS.some((prefix) => req.url.startsWith(prefix))) {
+        // a dynamic DNS update (AES-38) is a GET that changes a zone
+        if (onDnsChange && ((!READ_METHODS.has(req.method) && DNS_PATHS.some((prefix) => req.url.startsWith(prefix))) || req.url.startsWith('/nic/update'))) {
             res.once('finish', onDnsChange);
         }
         app(req, res);
@@ -104,6 +105,8 @@ async function startApi({ onDnsChange } = {}) {
         require('freya-ns-api/services/certificateService/certificateService').startSchedule(),
         // marks the changes that the server stopped in the middle of as unknown (AES-22)
         require('freya-ns-api/services/auditService/auditService').startSchedule(),
+        // switches records on and off at their planned times (AES-42)
+        require('freya-ns-api/services/recordScheduleService/recordScheduleService').startSchedule(),
     ].filter(Boolean);
     return httpServer;
 }

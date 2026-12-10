@@ -312,6 +312,11 @@ const SETTINGS = [
         check: rolesCheck,
     },
     { group: 'Management API', key: 'docsEnabled', env: 'ODIN_DOCS_ENABLED', type: 'bool', fallback: true, label: 'Swagger UI at /api/docs' },
+    {
+        // AES-38, needs freya-ns-api 2.18.0
+        group: 'Management API', key: 'dynDnsEnabled', env: 'ODIN_DYNDNS_ENABLED', type: 'bool', fallback: false, label: 'Dynamic DNS updates (dyndns2, /nic/update)',
+        hint: 'Routers and ddclient set the address of a name an admin enrolled (zone page, Dynamic DNS). HTTPS only. Needs MongoDB as a replica set: install.sh update makes it one.',
+    },
 
     {
         group: 'HTTPS certificate', key: 'httpsCertSource', env: 'ODIN_HTTPS_CERT_SOURCE', type: 'string', fallback: 'custom', label: 'Certificate from',

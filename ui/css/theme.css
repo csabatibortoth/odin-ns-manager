@@ -189,6 +189,7 @@ body:not(.signed-in) #header_tools {
 
 .athena-menu-responsive:not(.is-tabs) .athena-menu-list {
     flex: 1;
+    min-width: 0;
     flex-wrap: nowrap;
     align-items: stretch;
     gap: 2px;
@@ -204,6 +205,27 @@ body:not(.signed-in) #header_tools {
     border-radius: 0;
     color: inherit;
     white-space: nowrap;
+}
+
+/* The account at the end of the bar gives way first: a long name (or long labels in another language) ends in an ellipsis
+   before it could run under the look button. The avatar and the caret stay; the whole name is still the button's text (AES-117) */
+.athena-menu-responsive:not(.is-tabs) > .athena-menu-list > .menu-item-end {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.athena-menu-responsive:not(.is-tabs) > .athena-menu-list > .menu-item-end > .menu-control {
+    min-width: 0;
+}
+
+.athena-menu-responsive:not(.is-tabs) > .athena-menu-list > .menu-item-end .menu-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.athena-menu-responsive:not(.is-tabs) > .athena-menu-list > .menu-item-end :is(.menu-avatar, .menu-caret) {
+    flex: none;
 }
 
 .athena-menu-responsive:not(.is-tabs) > .athena-menu-list > .menu-item > .menu-control:hover,
@@ -373,10 +395,12 @@ body:not(.signed-in) #header_tools {
         border-top-color: var(--header-accent);
     }
 
+    /* One line: a long label (the name on the account tab) ends in an ellipsis instead of wrapping under the bar (AES-117) */
     .athena-menu-responsive.is-tabs .menu-label {
         max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .athena-menu-responsive.is-tabs .menu-caret {
@@ -667,6 +691,45 @@ dialog.dialog {
     width: auto;
 }
 
+/* The bar of the chosen records (AES-40): only while some are chosen; .toolbar's flex would show it otherwise */
+.bulk-bar {
+    align-items: center;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.bulk-bar[hidden] {
+    display: none;
+}
+
+.csv-example {
+    white-space: pre;
+    overflow-x: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.dyndns-list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+}
+
+.template-list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+}
+
+.bulk-count {
+    font-weight: 600;
+    margin-right: 4px;
+}
+
 .toolbar .grow {
     flex: 1;
     min-width: 180px;
@@ -722,6 +785,12 @@ dialog.dialog {
     border-collapse: collapse;
 }
 
+/* Names that have no space in them (a host name, a reverse zone) break where they must, so a table is never wider than its room (AES-113) */
+.wrap-any,
+.wrap-any .cell {
+    overflow-wrap: anywhere;
+}
+
 /* The table of Athena UI has a line around every cell and a tint on every other row: here a line under every row */
 .grid th,
 .grid td {
@@ -761,11 +830,11 @@ dialog.dialog {
 
 .grid .actions {
     text-align: right;
-    white-space: nowrap;
 }
 
+/* The buttons of a row wrap when the room is short, so a table of many columns is not pushed wider than its box (AES-114) */
 .grid .actions .button {
-    margin-left: 6px;
+    margin: 2px 0 2px 6px;
 }
 
 .grid td.value {
@@ -1138,14 +1207,15 @@ dialog.dialog {
     margin: 0;
 }
 
-/* Under 720 pixels these tables are stacked (stackAt in pages.js), so they are never wider than their room */
+/* Under 860 pixels these tables are stacked (stackAt in pages.js), so they are never wider than their room */
 .settings-group .grid {
     table-layout: fixed;
 }
 
-.settings-group .grid th:nth-child(1) { width: 36%; }
-.settings-group .grid th:nth-child(2) { width: 30%; }
-.settings-group .grid th:nth-child(3) { width: 13%; }
+.settings-group .grid th:nth-child(1) { width: 30%; }
+.settings-group .grid th:nth-child(2) { width: 28%; }
+/* The origin badge does not wrap: room for the longest one of every language ("Tallennettu tänne") (AES-117) */
+.settings-group .grid th:nth-child(3) { width: 11.5rem; }
 
 .settings-group .grid td.value {
     max-width: none;
@@ -1427,6 +1497,16 @@ input[type="file"].input {
 }
 
 /* Tables stacked by their class, at any width of the screen (the settings tables stack on wider screens too) */
+/* Where table() measures how narrow a table can be (AES-116): out of sight, no room, so the table takes its narrowest width */
+.table-probe {
+    position: absolute;
+    top: 0;
+    left: -10000px;
+    width: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
 /* Tables: the option stack of Athena UI shows a row as a block (class is-stacked on the table). The cell with the buttons is Odin's own. */
 /* Odin's own cell rules (padding, border) are not in a layer and beat the ones of Athena: the cell of a block has none */
 .is-stacked .grid td {
@@ -1492,16 +1572,46 @@ input[type="file"].input {
     padding-left: 1.5rem;
 }
 
-/* The problems of a zone (AES-32): one per line, its repair button at the end */
-.zone-checks .check-list {
+/* The problems of a zone (AES-32): one per line, its repair button at the end; the same for a mail value (AES-41) */
+:is(.zone-checks, .mail-check) .check-list {
     list-style: none;
     padding: 0;
     margin: 0;
 }
-.zone-checks .check-list li {
+:is(.zone-checks, .mail-check) .check-list li {
     padding: 6px 0;
     line-height: 1.6;
 }
-.zone-checks .check-list li + li {
+:is(.zone-checks, .mail-check) .check-list li + li {
     border-top: var(--athena-border-width, 1px) solid var(--athena-line);
+}
+
+/* Under the value of a TXT record (AES-41): Build SPF / DMARC / DKIM, and what is wrong with the value */
+.mail-help {
+    margin: -4px 0 12px;
+}
+.mail-help .toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+.mail-check:not(:empty) {
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+}
+.mail-check .mail-ok {
+    margin: 0;
+}
+
+/* Under the TTL of a record (AES-42): usual values; in the lists, what is planned under the state */
+.ttl-presets {
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin: -4px 0 12px;
+}
+.record-state .planned {
+    display: block;
+    font-size: 0.85em;
+    white-space: nowrap;
 }

@@ -23,8 +23,8 @@ function createUi() {
     const router = express.Router();
 
     router.use((req, res, next) => {
-        // The API answers everything below /api itself
-        if (req.path === '/api' || req.path.startsWith('/api/')) return next('router');
+        // The API answers everything below /api itself, and the dynamic DNS updates (/nic/update, AES-38)
+        if (req.path === '/api' || req.path.startsWith('/api/') || req.path.startsWith('/nic/')) return next('router');
         res.set({
             'Content-Security-Policy': CONTENT_SECURITY_POLICY,
             'X-Content-Type-Options': 'nosniff',

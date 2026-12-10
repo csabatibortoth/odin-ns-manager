@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.6.0** - see the [release notes](#release-notes).
+Current version: **3.7.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.7.0 | 2.19.1 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.6.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.5.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.4.0 | 2.16.0 | 2.9.0 | 2.2.0 | 2.17.1 |
@@ -198,6 +199,13 @@ for all of them:
 A MongoDB server that runs already, on the machine or elsewhere, can always
 be chosen instead.
 
+On Linux the installer runs the MongoDB it set up (the package, or its container) as a **single-node replica set**
+(`rs0`): the same data and the same address, and transactions, which [dynamic DNS](#dynamic-dns) needs. `install`,
+`configure` and `update` make an existing one into a replica set once, after asking (MongoDB restarts once, for a few
+seconds); a run that was cut off goes on where it stopped. A MongoDB of your own, one elsewhere, one that asks for a
+password, and the MongoDB of the Windows installer are left as they are: make it a replica set yourself (see the
+MongoDB documentation, "Convert a Standalone to a Replica Set") if you want dynamic DNS.
+
 On Linux, when the DNS server is to listen on port 53 of every address, the
 installer offers to switch off the listener of systemd-resolved, which holds
 `127.0.0.53:53`; uninstalling switches it on again. It also offers to open the
@@ -269,6 +277,7 @@ environment variable, what was saved in the browser, its default.
 | --- | --- | --- |
 | `ODIN_TYPE` | `DEV` | Environment type. Queries are printed to the console in `DEV`. Anything else requires a private `ODIN_SECRET` |
 | `ODIN_ACMEDNS_ZONE` | – | The zone of the acme-dns compatible endpoint at `/api/acme-dns`, for certbot, lego, Caddy and others; empty: off. See the freya-ns-api README, "acme-dns endpoint": credentials are made by an admin with `POST /api/acme-dns/register` |
+| `ODIN_DYNDNS_ENABLED` | `false` | [Dynamic DNS](#dynamic-dns) at `/nic/update` (dyndns2, HTTPS only). Needs MongoDB as a replica set |
 | `ODIN_ACMEDNS_ALLOW_HTTP` | `false` | Accept registrations and updates of that endpoint over plain HTTP (the key travels unencrypted). Otherwise they need HTTPS, or a trusted proxy that ends it |
 | `ODIN_SECRET` | a random one | Key used to sign the login tokens of the API. The installer sets one. Without it (or with `Test`, the default of older versions) a new key is made at every start, so everybody signs in again after a restart |
 | `FREYA_HTTP_ADDRESS` | `*` | The address plain HTTP listens on (`127.0.0.1`: only this machine). Passwords and tokens travel unencrypted over plain HTTP: switch HTTPS on for access over a network you do not trust. Needs freya-ns-api 2.15.0 |
@@ -404,6 +413,13 @@ exists, and to `example.com` otherwise.
   own TTL or the TTL of the zone, and the SOA record of the zone itself. The
   record dialog has a form for each type; "Other" takes the type and the data
   as hex.
+- **Mail records** (SPF, DMARC, DKIM) – a TXT value is checked while it is
+  typed: a second SPF record at the name, `+all`, more than 10 DNS lookups,
+  syntax, a DKIM key under 2048 bits, a DMARC or DKIM record where nobody reads
+  it. *Build the value: SPF / DMARC / DKIM* opens a small form that writes the
+  value (and, for DMARC and DKIM, the name: `_dmarc`, `<selector>._domainkey`);
+  a DKIM key may be pasted as a PEM file. The zone checks report the same for
+  the saved records.
 - **DNAME** – a DNAME record redirects every name below its owner (RFC 6672):
   `www.old.example.com` is answered with the DNAME, a CNAME to
   `www.<target>` made from it (with the TTL of the DNAME), and the records of
@@ -505,6 +521,19 @@ zone "example.com" {
 
 With `ODIN_NS_NOTIFY=192.0.2.54` (the secondary's address) it copies every change
 within a second; without it, at the refresh interval of the SOA record.
+
+### Dynamic DNS
+
+With *Dynamic DNS updates* on (`ODIN_DYNDNS_ENABLED`), routers, ddclient and the like keep the address of a name up to
+date themselves (dyndns2). An admin enrolls the name on the zone page (card *Dynamic DNS*, *Enroll a name*: the name, IPv4,
+IPv6 or both, optionally the addresses it may be used from). The username and the key are shown once, with the lines for
+ddclient; *Revoke* stops the credential (the records it set stay). The client calls
+`https://<this server>/nic/update?hostname=<name>` with HTTP Basic; the key is never accepted in the URL. Plain HTTP is
+refused: use HTTPS, or a proxy that ends it and is in *Trusted proxies*. A change is answered at once by the DNS server.
+
+It needs MongoDB as a replica set (the Linux installer makes its own MongoDB one): each update is one transaction, so
+the records and the serial never get out of step, and the other changes of the zone wait for it. Without it the card
+says why and the updates are refused. Details: the freya-ns-api README, "Dynamic DNS".
 
 ### Secondary zones
 
@@ -1307,6 +1336,22 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.7.0
+
+- **Dynamic DNS** (AES-38, freya-ns-api 2.18.0): *Dynamic DNS updates* (`ODIN_DYNDNS_ENABLED`, off by default) and the
+  *Dynamic DNS* card of the zone page for admins. See [Dynamic DNS](#dynamic-dns).
+- **Mail records** (AES-41, freya-ns-api 2.18.0): SPF, DMARC and DKIM values are checked while they are typed in the record dialog, and *Build the value* writes them from a small form; the zone checks report the saved ones (two SPF records, `+all`, more than 10 lookups, weak DKIM keys). See [Own zones](#own-zones).
+- **Records on a schedule, TTL presets** (AES-42, freya-ns-api 2.19.0): *Switch on at* and *Switch off at* in the record dialog ("this name points here until Friday"); the server does it within a minute, as a change of the zone (the serial rises, secondaries follow), and the list shows what is planned. Buttons under the TTL fill in 5 min, 1 hour, 1 day or the default. The zone checks report a TTL under 300 s that has stayed for a week (`ttl-low`).
+- **MongoDB as a single-node replica set** (AES-38): the Linux installer sets its own MongoDB up so; every change of a
+  zone is then one transaction, and the DNS server reads each zone at one moment.
+- **Bulk work, CSV import and templates** (AES-40): choose records and set the TTL, switch them on or off, move them to
+  another zone or delete them together; *Import CSV* and *Add from a template* (web, mail) on the zone page.
+
+Upgrading from 3.6.0:
+
+- `install.sh update` asks to make the installer's MongoDB a replica set and restarts it once (a few seconds of no
+  answers from the DNS server). Answer no to keep it as it is: everything but dynamic DNS works as before.
 
 ### 3.6.0
 

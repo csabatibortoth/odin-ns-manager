@@ -1,11 +1,11 @@
 // The pages of the user interface. Each one renders into the element it is given.
 
-import { generateGrid, generateTabs, generateField, showDialog } from '../vendor/athena-ui/athena-ui.js';
-import { api, authHeader, session, events, mustSetUpTwoFactor, isAdmin, canWriteDns, canEditZone, canMonitor } from './api.js';
+import { generateGrid, generateTabs, generateField, showDialog, generateSecretRow } from '../vendor/athena-ui/athena-ui.js';
+import { api, authHeader, session, events, mustSetUpTwoFactor, isAdmin, canWriteDns, canEditZone, canMonitor, canReadGlobal } from './api.js';
 import {
     el, control, button, select, table, pager, badge, activeBadge, notice, showError,
     formDialog, inlineForm, confirmDialog, fieldError, errorText, formatDate, formatDuration, formatBytes,
-    PAGE_SIZE, link, banner, breadcrumbs, head, options, card, stat, searchBox, filter, activeFilter, append, fill, attr, on,
+    PAGE_SIZE, link, banner, breadcrumbs, head, options, card, stat, searchBox, filter, activeFilter, append, fill, attr, on, debounce,
 } from './ui.js';
 import { THEMES, MODES, appearance, setTheme, setMode, onAppearanceChange } from './theme.js';
 import { lineChart, formatNumber } from './charts.js';
@@ -13,6 +13,7 @@ import { t, language } from './i18n.js';
 import { topLists } from './monitoring.js';
 import { tokensSection, userTokensDialog } from './tokens.js';
 import { twoFactorSection, resetTwoFactorDialog } from './twofactor.js';
+import { spfForm, buildSpf, spfOthersProblem, dmarcForm, buildDmarc, dkimKey, looksSecret } from './mailValues.js';
 
 const RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SRV', 'TXT', 'CAA', 'TLSA', 'SSHFP', 'NAPTR', 'SVCB', 'HTTPS', 'DNAME'];
 // a record of any other data type: its type as TYPE<n> or by its name, its data as hex (RFC 3597)
@@ -237,6 +238,7 @@ export async function zones(pageEl, zoneId) {
                 [
                     {
                         title: t('od.zone.zone'),
+                        class: 'wrap-any',
                         // the number of problems the checks of the zone find (AES-32): the zone's page says what they are
                         cell: (zone) => [
                             link(`#/zones/${zone.id}`, zone.name),
@@ -245,7 +247,7 @@ export async function zones(pageEl, zoneId) {
                             zone.secondary ? [' ', secondaryBadge(zone)] : null,
                         ],
                     },
-                    { title: t('od.zone.primary-ns'), cell: (zone) => zone.soa.host },
+                    { title: t('od.zone.primary-ns'), class: 'wrap-any', cell: (zone) => zone.soa.host },
                     { title: t('od.zone.serial'), class: 'num', cell: (zone) => zone.soa.serial },
                     { title: 'TTL', class: 'num', cell: (zone) => zone.ttl },
                     { title: t('od.dash.state'), cell: (zone) => activeBadge(zone.active) },
@@ -263,7 +265,10 @@ export async function zones(pageEl, zoneId) {
                         : []),
                 ],
                 result.items,
-                state.q || state.active ? t('od.zone.no-match') : t('od.zone.empty')
+                // A user who was given no zone sees none, although the server has some: not "no zones yet" (AES-118)
+                state.q || state.active ? t('od.zone.no-match') : !canReadGlobal() && !session.user?.zones?.length ? t('od.zone.none-shared') : t('od.zone.empty'),
+                // seven columns do not fit a tablet in portrait (768 px): stacked as cards up to 860 px, the buttons stay in reach (AES-113)
+                { stackAt: 860 }
             ),
             pager(result, (page) => {
                 state.page = page;
@@ -409,8 +414,9 @@ async function downloadZoneFile(zone) {
     notice('ok', t('od.zf.saved', { name }));
 }
 
-// What the import of a zone file found: the counts, and the lines that were not taken (with their number)
-function zoneFileReport(result, preview) {
+// What the import of a zone file found: the counts, and the lines that were not taken (with their number).
+// csv: the report of the CSV import of records (AES-40): rows instead of records read, and no zones
+function zoneFileReport(result, preview, { csv = false } = {}) {
     const counted = (key) => {
         const { created = 0, updated = 0, skipped = 0, failed = 0 } = result[key] ?? {};
         return t(failed ? 'od.svc.counted-failed' : 'od.svc.counted', { created, updated, skipped, failed });
@@ -421,12 +427,12 @@ function zoneFileReport(result, preview) {
         'div',
         { class: 'result', 'aria-live': 'polite' },
         // a fault of the whole file (no SOA record, a SOA that is not at the top of the zone): nothing is written
-        el('p', { text: t(problems.some((problem) => problem.fatal) ? 'od.zf.refused' : preview ? 'od.zf.preview-of' : 'od.zf.done', { zone: result.zone ?? '-' }) }),
+        el('p', { text: t(problems.some((problem) => problem.fatal) ? 'od.zf.refused' : preview ? 'od.zf.preview-of' : csv ? 'od.csv.done' : 'od.zf.done', { zone: result.zone ?? '-' }) }),
         el('dl', {}, [
-            [t('od.zf.read'), String(result.readRecords ?? 0)],
-            [t('od.zone.title'), counted('zones')],
+            csv ? [t('od.csv.read'), String(result.readRows ?? 0)] : [t('od.zf.read'), String(result.readRecords ?? 0)],
+            csv ? null : [t('od.zone.title'), counted('zones')],
             [t('od.rec.title'), counted('records')],
-        ].map(([term, value]) => [el('dt', { text: term }), el('dd', { text: value })])),
+        ].filter(Boolean).map(([term, value]) => [el('dt', { text: term }), el('dd', { text: value })])),
         problems.length || refused.length
             ? [
                 el('p', { class: 'field-error', text: t('od.zf.problems', { count: problems.length + refused.length }) }),
@@ -490,6 +496,134 @@ function importZoneFileDialog(done) {
     });
 }
 
+// Records from a CSV file into a zone (AES-40), as the zone file import: Preview writes nothing, Import does it
+const CSV_EXAMPLE = 'name,type,value,ttl\nwww,A,192.0.2.10,3600\n@,MX,10 mail.example.com,\n_dmarc,TXT,v=DMARC1; p=none,';
+function importCsvDialog(zone, done) {
+    const fileEl = el('input', { type: 'file', id: 'csv_file', class: 'input', accept: '.csv,text/csv,text/plain' });
+    const existingEl = select(options([['skip', t('od.svc.skip')], ['overwrite', t('od.svc.overwrite')]]), 'skip', { id: 'csv_existing' });
+    const resultEl = el('div');
+
+    const run = async (dryRun) => {
+        const file = fileEl.files[0];
+        if (!file) throw new Error(t('od.csv.choose-file'));
+        const result = await api('POST', `/zones/${zone.id}/records/import`, {
+            query: { existing: existingEl.value, dryRun: dryRun ? 'true' : 'false' },
+            body: new Blob([await file.text()], { type: 'text/csv' }),
+        });
+        fill(resultEl, zoneFileReport(result, dryRun, { csv: true }));
+        if (!dryRun) await done();
+    };
+
+    showDialog({
+        title: t('od.csv.title', { zone: zone.name }),
+        content: [
+            el('p', { class: 'muted', text: t('od.csv.about') }),
+            el('pre', { class: 'mono small csv-example', text: CSV_EXAMPLE }),
+            el(
+                'div',
+                { class: 'form' },
+                el('div', { class: 'field' }, el('label', { for: 'csv_file', text: t('od.csv.file') }), fileEl),
+                el('div', { class: 'field' }, el('label', { for: 'csv_existing', text: t('od.svc.existing') }), existingEl)
+            ),
+            resultEl,
+        ],
+        buttons: [
+            { text: t('od.zf.close'), value: 'close', variant: 'secondary' },
+            { text: t('od.zf.preview'), value: 'preview' },
+            { text: t('od.zf.do-import'), value: 'import', variant: 'primary' },
+        ],
+        beforeClose: async (value) => {
+            if (value !== 'preview' && value !== 'import') return true;
+            try {
+                await run(value === 'preview');
+            } catch (err) {
+                if (err?.status === 401) return true;
+                fill(resultEl, el('p', { class: 'form-error', role: 'alert', text: errorText(err) }));
+            }
+            return false;
+        },
+    });
+}
+
+// The records of a web or mail setup (AES-40): the form, then what would be added (the preview), then Add
+function templateDialog(zone, done) {
+    const isWeb = (raw) => raw.template === 'web';
+    const isMail = (raw) => raw.template === 'mail';
+    formDialog({
+        title: t('od.tpl.title', { zone: zone.name }),
+        intro: t('od.tpl.about'),
+        submitLabel: t('od.zf.preview'),
+        fields: [
+            {
+                name: 'template', label: t('od.tpl.template'), type: 'select', value: 'web',
+                options: [{ value: 'web', text: t('od.tpl.web') }, { value: 'mail', text: t('od.tpl.mail') }],
+            },
+            { name: 'values.ipv4', label: (raw) => t(isMail(raw) ? 'od.tpl.mail-ipv4' : 'od.tpl.web-ipv4'), placeholder: '192.0.2.10' },
+            { name: 'values.ipv6', label: (raw) => t(isMail(raw) ? 'od.tpl.mail-ipv6' : 'od.tpl.web-ipv6'), placeholder: '2001:db8::10' },
+            { name: 'values.www', label: t('od.tpl.www', { zone: zone.name }), type: 'checkbox', value: true, show: isWeb },
+            { name: 'values.host', label: t('od.tpl.host'), placeholder: `mail.${zone.name}`, hint: t('od.tpl.host-hint'), show: isMail },
+            { name: 'values.spf', label: 'SPF', placeholder: 'v=spf1 mx -all', hint: t('od.tpl.spf-hint'), show: isMail },
+            {
+                name: 'values.policy', label: t('od.tpl.policy'), type: 'select', value: 'none', hint: t('od.tpl.policy-hint'), show: isMail,
+                options: ['none', 'quarantine', 'reject'].map((policy) => ({ value: policy, text: t(`od.tpl.policy-${policy}`) })),
+            },
+            { name: 'values.report', label: t('od.tpl.report'), placeholder: `dmarc@${zone.name}`, show: isMail },
+            { name: 'values.dkimSelector', label: t('od.tpl.dkim-selector'), placeholder: 'mail2026', show: isMail },
+            { name: 'values.dkimKey', label: t('od.tpl.dkim-key'), type: 'textarea', hint: t('od.tpl.dkim-hint'), show: isMail },
+        ],
+        onSubmit: async (values) => {
+            const body = { template: values.template, values: values.values ?? {} };
+            // a private key (or anything but an RSA public key) never leaves the browser, as in the record editor (AES-41)
+            if (body.values.dkimKey) {
+                const parsed = dkimKey(body.values.dkimKey, 'rsa');
+                if (parsed.error) throw fieldError('values.dkimKey', t(`od.mail.key-${parsed.error}`));
+                body.values.dkimKey = parsed.p;
+            }
+            const preview = await api('POST', `/zones/${zone.id}/records/template`, { query: { dryRun: 'true' }, body });
+            templatePreview(zone, body, preview, done);
+        },
+    });
+}
+
+function templatePreview(zone, body, preview, done) {
+    const { created = 0, updated = 0, skipped = 0, failed = 0 } = preview.records ?? {};
+    const error = attr(el('p', { class: 'form-error', role: 'alert' }), { hidden: true });
+    const notes = [
+        ...(preview.problems ?? []).map((problem) => problem.message),
+        ...(preview.errors ?? []).map((item) => `${item.item}: ${errorText({ message: item.error, details: item.details })}`),
+    ];
+    showDialog({
+        title: t('od.tpl.preview-title', { zone: zone.name }),
+        content: [
+            el('p', { text: t(failed ? 'od.svc.counted-failed' : 'od.svc.counted', { created, updated, skipped, failed }) }),
+            el('ul', { class: 'template-list' }, preview.list.map((record) => el('li', {},
+                badge(record.type), ' ', el('span', { class: 'mono', text: relativeName(record.name, zone.name) }), ' ',
+                el('span', { class: 'break' }, recordValue(record))))),
+            notes.length ? [el('p', { class: 'field-error', text: t('od.zf.problems', { count: notes.length }) }), el('ul', { class: 'small' }, notes.map((note) => el('li', { text: note })))] : null,
+            error,
+        ],
+        // nothing new to add (everything is there already): only Close
+        buttons: created
+            ? [{ text: t('od.ui.cancel'), value: false, variant: 'secondary', autofocus: true }, { text: t('od.tpl.add'), value: true, variant: 'primary' }]
+            : [{ text: t('od.zf.close'), value: false, variant: 'secondary', autofocus: true }],
+        beforeClose: async (value) => {
+            if (value !== true) return true;
+            error.hidden = true;
+            try {
+                const result = await api('POST', `/zones/${zone.id}/records/template`, { body });
+                notice('ok', t('od.tpl.added', { count: result.records?.created ?? 0 }));
+                await done();
+                return true;
+            } catch (err) {
+                if (err?.status === 401) return true;
+                error.textContent = errorText(err);
+                error.hidden = false;
+                return false;
+            }
+        },
+    });
+}
+
 ///--- Records of a zone
 
 // "@" for the zone itself, the name relative to the zone otherwise
@@ -531,20 +665,25 @@ async function zoneRecords(pageEl, zoneId) {
     const summaryEl = el('div', { class: 'summary' });
     const checksEl = el('div', { class: 'zone-checks-holder' });
     const dnssecEl = el('div', { class: 'zone-dnssec-holder' });
+    const dynDnsEl = el('div', { class: 'zone-dyndns-holder' });
     const listEl = el('div');
     const fact = (term, value) => el('span', {}, el('span', { text: `${term}: ` }), String(value));
+    let bulk = null;
 
     const load = async () => {
-        const [current, result, checks, dnssec] = await Promise.all([
+        const [current, result, checks, dnssec, dynDns] = await Promise.all([
             api('GET', `/zones/${zone.id}`),
             api('GET', `/zones/${zone.id}/records`, {
                 query: { page: state.page, limit: PAGE_SIZE, q: state.q, type: state.type, active: state.active, sort: 'name' },
             }),
             api('GET', `/zones/${zone.id}/checks`, { quiet: true }).catch(() => ({ items: [] })),
             zone.secondary ? null : api('GET', `/zones/${zone.id}/dnssec`, { quiet: true }).catch(() => null),
+            // dynamic DNS (AES-38): admins only; 404 (no card) while it is off
+            isAdmin() && !zone.secondary ? dynDnsOf(zone).catch(() => null) : null,
         ]);
         zone = current;
         fill(checksEl, zoneChecks(zone, checks.items, write, load));
+        fill(dynDnsEl, dynDns ? zoneDynDns(zone, dynDns, load) : null);
         // the DS record at the parent is asked after the page is there: it is a lookup of the upstream
         fill(dnssecEl, dnssec ? zoneDnssec(zone, dnssec, write, load) : null);
         if (dnssec?.enabled) {
@@ -557,6 +696,7 @@ async function zoneRecords(pageEl, zoneId) {
             return load();
         }
 
+        bulk?.choose([]);
         fill(summaryEl, 
             fact(t('od.zone.primary-ns'), zone.soa.host),
             fact(t('od.zone.mailbox'), zone.soa.admin),
@@ -584,7 +724,7 @@ async function zoneRecords(pageEl, zoneId) {
                         class: 'num',
                         cell: (record) => (record.ttl ?? el('span', { class: 'muted', title: t('od.rec.zone-ttl'), text: `${zone.ttl}*` })),
                     },
-                    { title: t('od.dash.state'), cell: (record) => activeBadge(record.active) },
+                    { title: t('od.dash.state'), cell: (record) => recordState(record) },
                     ...(write
                         ? [{
                             title: '',
@@ -597,7 +737,8 @@ async function zoneRecords(pageEl, zoneId) {
                         : []),
                 ],
                 result.items,
-                state.q || state.type || state.active ? t('od.rec.no-match') : t('od.rec.zone-empty')
+                state.q || state.type || state.active ? t('od.rec.no-match') : t('od.rec.zone-empty'),
+                write ? { onSelect: bulk.choose } : {}
             ),
             pager(result, (page) => {
                 state.page = page;
@@ -616,11 +757,14 @@ async function zoneRecords(pageEl, zoneId) {
         head(
             zone.name,
             button(t('od.zf.export'), () => downloadZoneFile(zone)),
+            write ? button(t('od.csv.import'), () => importCsvDialog(zone, load)) : null,
+            write ? button(t('od.tpl.button'), () => templateDialog(zone, load)) : null,
             write ? button(t('od.rec.edit-zone'), () => zoneDialog(zone, load)) : null,
             write ? button(t('od.rec.add'), () => recordDialog(zone, null, load), 'primary') : null
         ),
         summaryEl,
         dnssecEl,
+        dynDnsEl,
         checksEl,
         el(
             'div',
@@ -638,6 +782,7 @@ async function zoneRecords(pageEl, zoneId) {
                 reload();
             })
         ),
+        write ? (bulk = bulkBar(zone, load)).bar : null,
         listEl,
         el('p', { class: 'muted', text: t('od.rec.ttl-note') })
     );
@@ -712,6 +857,94 @@ function zoneDnssec(zone, status, write, reload, parent = null) {
                 ' ',
                 ask(t('od.dnssec.off-button'), t('od.dnssec.off-title', { name: zone.name }), [t('od.dnssec.off-about'), parent && ['ok', 'partial', 'other'].includes(parent.state) ? t('od.dnssec.off-parent') : ''].filter(Boolean).join(' '), act('DELETE', '', t('od.dnssec.off-done', { name: zone.name })), 'small danger'))
             : null);
+}
+
+// Dynamic DNS of a zone (AES-38): the names whose addresses routers and ddclient set (dyndns2), for admins
+// null while it is off: no card (an API before 2.18.0 answers 404, caught by the caller)
+async function dynDnsOf(zone) {
+    const status = await api('GET', '/dyndns/status', { quiet: true });
+    if (status.enabled === false) return null;
+    const credentials = status.ready ? (await api('GET', '/dyndns/credentials', { query: { zone: zone.id }, quiet: true })).items : [];
+    return { status, credentials };
+}
+
+const DYN_TYPES = { A: ['A'], AAAA: ['AAAA'], both: ['A', 'AAAA'] };
+
+function zoneDynDns(zone, { status, credentials }, reload) {
+    if (!status.ready) {
+        return el('section', { class: 'card zone-dyndns' },
+            el('h3', {}, t('od.dyn.title'), ' ', badge(t('od.dyn.not-ready'), 'warn')),
+            el('p', { class: 'muted', text: t('od.dyn.not-ready-about', { reason: status.reason }) }));
+    }
+    const revoke = (credential) => button(t('od.dyn.revoke'), () => confirmDialog({
+        title: t('od.dyn.revoke-title', { name: credential.name }),
+        message: t('od.dyn.revoke-about'),
+        confirmLabel: t('od.dyn.revoke'),
+        onConfirm: async () => {
+            await api('DELETE', `/dyndns/credentials/${credential.id}`);
+            notice('ok', t('od.dyn.revoked', { name: credential.name }));
+            await reload();
+        },
+    }), 'small danger');
+    return el('section', { class: 'card zone-dyndns' },
+        el('h3', { text: t('od.dyn.title') }),
+        el('p', { class: 'muted', text: t('od.dyn.about') }),
+        credentials.length
+            ? el('ul', { class: 'dyndns-list' }, credentials.map((credential) => el('li', {},
+                el('span', { class: 'mono', text: relativeName(credential.name, zone.name) }), ' ',
+                ...credential.types.map((type) => badge(type)), ' ',
+                credential.label ? el('span', { text: credential.label }) : null, ' ',
+                el('span', { class: 'muted small', text: credential.lastChangeAt ? t('od.dyn.changed', { date: formatDate(credential.lastChangeAt) }) : t('od.dyn.never') }), ' ',
+                revoke(credential))))
+            : el('p', { text: t('od.dyn.none') }),
+        el('p', {}, button(t('od.dyn.add'), () => enrollDialog(zone, reload), 'small primary')));
+}
+
+function enrollDialog(zone, done) {
+    formDialog({
+        title: t('od.dyn.add-title', { zone: zone.name }),
+        intro: t('od.dyn.add-about'),
+        submitLabel: t('od.dyn.add'),
+        fields: [
+            { name: 'name', label: t('od.dyn.name'), placeholder: 'home', required: true, hint: t('od.dyn.name-hint', { zone: zone.name }) },
+            {
+                name: 'types', label: t('od.dyn.types'), type: 'select', value: 'A',
+                options: [{ value: 'A', text: t('od.dyn.types-a') }, { value: 'AAAA', text: t('od.dyn.types-aaaa') }, { value: 'both', text: t('od.dyn.types-both') }],
+            },
+            { name: 'label', label: t('od.dyn.label'), placeholder: t('od.dyn.label-example') },
+            { name: 'allowfrom', label: t('od.dyn.allowfrom'), placeholder: '203.0.113.0/24', hint: t('od.dyn.allowfrom-hint') },
+        ],
+        onSubmit: async (values) => {
+            const allowfrom = String(values.allowfrom ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
+            const made = await api('POST', '/dyndns/credentials', {
+                body: { zone: zone.id, name: values.name, types: DYN_TYPES[values.types] ?? ['A'], label: values.label ?? '', allowfrom },
+            });
+            showKey(made);
+            await done();
+        },
+    });
+}
+
+// The key of a new credential, this once, with the lines for ddclient and for a test with curl
+function showKey(made) {
+    const host = location.host;
+    const ddclient = ['protocol=dyndns2', 'ssl=yes', `server=${host}`, `login=${made.username}`, `password='${made.key}'`, made.name].join('\n');
+    const curl = `curl -u '${made.username}:${made.key}' 'https://${host}/nic/update?hostname=${made.name}'`;
+    const secrets = el('div');
+    generateSecretRow({ parent: secrets, label: t('od.dyn.username'), value: made.username });
+    generateSecretRow({ parent: secrets, label: t('od.dyn.key'), value: made.key });
+    showDialog({
+        title: t('od.dyn.key-title', { name: made.name }),
+        content: [
+            el('p', { text: t('od.dyn.key-once') }),
+            secrets,
+            el('h4', { text: 'ddclient' }),
+            el('pre', { class: 'csv-example', text: ddclient }),
+            el('h4', { text: t('od.dyn.test') }),
+            el('pre', { class: 'csv-example', text: curl }),
+        ],
+        buttons: [{ text: t('od.zf.close'), value: true, variant: 'primary', autofocus: true }],
+    });
 }
 
 function zoneChecks(zone, problems, write, reload) {
@@ -829,9 +1062,15 @@ function recordDialog(zone, record, done, preset = null) {
                 show: (raw) => !record && ['A', 'AAAA'].includes(raw.type),
             },
             { name: 'active', label: t('od.zone.active-dns'), type: 'checkbox', value: record ? record.active : true },
+            // AES-42: switched on and off by the server at these times (local time here, sent with its offset)
+            { name: 'activeFrom', label: t('od.rec.active-from'), type: 'datetime-local', value: localTime(record?.activeFrom), send: false, hint: t('od.rec.active-from-hint') },
+            { name: 'activeUntil', label: t('od.rec.active-until'), type: 'datetime-local', value: localTime(record?.activeUntil), send: false, hint: t('od.rec.active-until-hint') },
         ],
         onSubmit: async (values, raw) => {
             if (!record && values.type === OTHER_TYPE) values.type = String(raw.otherType || '').trim();
+            Object.assign(values, plannedTimes(record, raw));
+            // a private key (or a PEM file) in a TXT record would be published to everybody (AES-41)
+            if ((values.type || record?.type) === 'TXT' && looksSecret(values.data?.target)) throw fieldError('data.target', t('od.mail.secret'));
             if (values.data && (values.type || record?.type) === 'NAPTR' && raw.naptrFlags) values.data.flags = String(raw.naptrFlags).trim();
             if (typeof values.data?.params === 'string') {
                 try {
@@ -861,6 +1100,198 @@ function recordDialog(zone, record, done, preset = null) {
             }
             await done();
         },
+        onReady: (form) => {
+            ttlPresets(form);
+            // SPF, DMARC and DKIM values: checked while they are typed, and built in a form of their own (AES-41)
+            if (zone) mailHelp(zone, record, form);
+        },
+    });
+}
+
+///--- The state of a record and its schedule, TTL presets (AES-42)
+
+// The state of a record in the lists, with what is planned
+const recordState = (record) => el('span', { class: 'record-state' }, activeBadge(record.active),
+    ...[['activeFrom', 'od.rec.on-at'], ['activeUntil', 'od.rec.off-at']].filter(([field]) => record[field])
+        .map(([field, key]) => el('span', { class: 'muted planned', text: t(key, { date: formatDate(record[field]) }) })));
+
+// An ISO time as the value of a datetime-local field (local time, to the minute), and back
+function localTime(iso) {
+    if (!iso) return '';
+    const at = new Date(iso);
+    const two = (number) => String(number).padStart(2, '0');
+    return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
+// The times of the form for the API: a time that is new must be in the future, until after from (said at the field)
+function plannedTimes(record, raw) {
+    const times = {};
+    for (const field of ['activeFrom', 'activeUntil']) {
+        const text = String(raw[field] ?? '').trim();
+        if (!text) {
+            times[field] = null;
+            continue;
+        }
+        const at = new Date(text);
+        if (Number.isNaN(at.getTime())) throw fieldError(field, t('od.rec.time-bad'));
+        // sent back unchanged (to the minute): the time as it was, which the API keeps
+        if (record?.[field] && localTime(record[field]) === text) times[field] = record[field];
+        else if (at.getTime() <= Date.now()) throw fieldError(field, t('od.rec.time-past'));
+        else times[field] = at.toISOString();
+    }
+    if (times.activeFrom && times.activeUntil && new Date(times.activeUntil) <= new Date(times.activeFrom)) {
+        throw fieldError('activeUntil', t('od.rec.until-after'));
+    }
+    return times;
+}
+
+// Buttons under the TTL that fill in a usual value; "default" empties it (the TTL of the zone, or of the server)
+function ttlPresets(form) {
+    const ttl = form.fields.ttl;
+    if (!ttl) return;
+    const set = (value) => () => form.setValues({ ttl: value });
+    ttl.element.after(el('div', { class: 'toolbar ttl-presets' },
+        el('span', { class: 'muted', text: t('od.rec.ttl-presets') }),
+        button(t('od.rec.ttl-5m'), set(300), 'small'),
+        button(t('od.rec.ttl-1h'), set(3600), 'small'),
+        button(t('od.rec.ttl-1d'), set(86400), 'small'),
+        button(t('od.rec.ttl-default'), set(''), 'small')));
+}
+
+///--- The TXT records of mail (AES-41): SPF, DMARC, DKIM
+
+// Under the value of a TXT record of a zone: the Build buttons and what the API finds in the value (as it is typed).
+// The value goes in the body of a POST (never in a URL); a private key or a PEM file is not sent at all.
+function mailHelp(zone, record, form) {
+    const target = form.fields['data.target'];
+    if (!target) return;
+    const result = el('div', { class: 'mail-check', 'aria-live': 'polite' });
+    const panel = el('div', { class: 'mail-help' },
+        el('div', { class: 'toolbar' },
+            el('span', { class: 'muted', text: t('od.mail.build') }),
+            button(t('od.mail.spf'), () => spfBuilder(form, check), 'small'),
+            button(t('od.mail.dmarc'), () => dmarcBuilder(zone, form, check), 'small'),
+            button(t('od.mail.dkim'), () => dkimBuilder(form, check), 'small')),
+        result);
+    target.element.after(panel);
+    const problemList = (problems) => el('ul', { class: 'check-list' }, problems.map((item) => el('li', {},
+        badge(item.severity === 'error' ? t('od.rec.error') : t('od.rec.warning'), item.severity === 'error' ? 'danger' : 'warn'), ' ',
+        el('span', { text: item.message }))));
+    let asked = 0;
+    const check = async () => {
+        const raw = form.getRawValues();
+        const isTxt = (record?.type || raw.type) === 'TXT';
+        panel.hidden = !isTxt;
+        const value = String(raw['data.target'] ?? '').trim();
+        const mine = ++asked;
+        if (!isTxt || !value) return fill(result);
+        if (looksSecret(value)) return fill(result, problemList([{ severity: 'error', message: t('od.mail.secret') }]));
+        let answer;
+        try {
+            answer = await api('POST', `/zones/${zone.id}/records/mail-check`, {
+                body: { name: String(raw.name ?? '').trim() || '@', value, ...(record ? { id: record.id } : {}) },
+            });
+        } catch {
+            answer = null; // a name that is not valid yet: its own field says so when it is saved
+        }
+        if (mine !== asked) return; // a newer value is being checked
+        if (!answer?.kind) return fill(result);
+        const kind = t(`od.mail.${answer.kind}`);
+        if (!answer.problems.length) {
+            return fill(result, el('p', { class: 'mail-ok' }, badge(t('od.mail.ok'), 'ok'), ' ',
+                answer.lookups ? t('od.mail.ok-spf', { kind, count: answer.lookups.lookups, more: answer.lookups.exact ? '' : '+' }) : t('od.mail.ok-other', { kind })));
+        }
+        fill(result, problemList(answer.problems));
+    };
+    const later = debounce(check, 400);
+    on(form.element, 'input', later);
+    on(form.element, 'change', later);
+    check();
+}
+
+// The name of the record, relative to the zone; '@' when it is the zone itself
+const nameIn = (form) => String(form.getRawValues().name ?? '').trim() || '@';
+const valueIn = (form) => String(form.getRawValues()['data.target'] ?? '').trim();
+
+function spfBuilder(form, done) {
+    const current = spfForm(valueIn(form));
+    formDialog({
+        title: t('od.mail.spf-title'),
+        intro: current.replace ? t('od.mail.spf-replace-intro') : t('od.mail.spf-intro'),
+        submitLabel: t('od.mail.use'),
+        fields: [
+            // A value the form can not show without changing what it allows is replaced only when that is asked for
+            ...(current.replace ? [{ name: 'replace', label: t('od.mail.spf-replace'), type: 'checkbox', value: false }] : []),
+            { name: 'mx', label: t('od.mail.spf-mx'), type: 'checkbox', value: current.mx },
+            { name: 'a', label: t('od.mail.spf-a'), type: 'checkbox', value: current.a },
+            { name: 'ips', label: t('od.mail.spf-ips'), value: current.ips.join(' '), placeholder: '192.0.2.10 198.51.100.0/24 2001:db8::/48', hint: t('od.mail.spf-ips-hint') },
+            { name: 'includes', label: t('od.mail.spf-includes'), value: current.includes.join(' '), placeholder: '_spf.google.com spf.protection.outlook.com', hint: t('od.mail.spf-includes-hint') },
+            {
+                name: 'all', label: t('od.mail.spf-all'), type: 'select', value: current.all,
+                options: options([['-all', t('od.mail.spf-fail')], ['~all', t('od.mail.spf-softfail')], ['?all', t('od.mail.spf-neutral')]]),
+            },
+            { name: 'others', label: t('od.mail.others'), value: current.others.join(' '), hint: t('od.mail.others-hint') },
+        ],
+        onSubmit: async (values) => {
+            if (current.replace && !values.replace) throw fieldError('replace', t('od.mail.spf-replace-needed'));
+            const placed = spfOthersProblem(values.others);
+            if (placed) throw fieldError('others', t('od.mail.others-placed', { term: placed }));
+            form.setValues({ name: nameIn(form), 'data.target': buildSpf(values) });
+            await done();
+        },
+    });
+}
+
+function dmarcBuilder(zone, form, done) {
+    const current = dmarcForm(valueIn(form));
+    const policies = [['none', t('od.mail.p-none')], ['quarantine', t('od.mail.p-quarantine')], ['reject', t('od.mail.p-reject')]];
+    const name = nameIn(form);
+    formDialog({
+        title: t('od.mail.dmarc-title'),
+        intro: t('od.mail.dmarc-intro'),
+        submitLabel: t('od.mail.use'),
+        fields: [
+            { name: 'p', label: t('od.mail.p'), type: 'select', value: current.p, options: options(policies) },
+            { name: 'sp', label: t('od.mail.sp'), type: 'select', value: current.sp, options: options([['', t('od.mail.sp-same')], ...policies]) },
+            { name: 'pct', label: t('od.mail.pct'), type: 'number', value: current.pct, min: 0, max: 100 },
+            { name: 'rua', label: t('od.mail.rua'), value: current.rua.join(' '), placeholder: `dmarc@${zone.name}`, hint: t('od.mail.rua-hint') },
+            { name: 'adkim', label: t('od.mail.adkim'), type: 'checkbox', value: current.adkim },
+            { name: 'aspf', label: t('od.mail.aspf'), type: 'checkbox', value: current.aspf },
+            { name: 'others', label: t('od.mail.dmarc-others'), value: current.others, hint: t('od.mail.dmarc-others-hint') },
+        ],
+        onSubmit: async (values) => {
+            // DMARC is read at _dmarc.<domain> only
+            const at = /^_dmarc(\.|$)/i.test(name) ? name : name === '@' ? '_dmarc' : `_dmarc.${name}`;
+            form.setValues({ name: at, 'data.target': buildDmarc(values) });
+            await done();
+        },
+    });
+}
+
+function dkimBuilder(form, done) {
+    const value = valueIn(form);
+    const name = nameIn(form);
+    const selector = /^([^.]+)\._domainkey(\.|$)/i.exec(name)?.[1] ?? '';
+    const kind = /(^|;)\s*k=ed25519/i.test(value) ? 'ed25519' : 'rsa';
+    const key = looksSecret(value) ? '' : /(?:^|;)\s*p=([^;]*)/i.exec(value)?.[1]?.replace(/\s+/g, '') ?? '';
+    formDialog({
+        title: t('od.mail.dkim-title'),
+        intro: t('od.mail.dkim-intro'),
+        submitLabel: t('od.mail.use'),
+        fields: [
+            { name: 'selector', label: t('od.tpl.dkim-selector'), value: selector, required: true, placeholder: 'mail2026', hint: t('od.mail.selector-hint') },
+            { name: 'k', label: t('od.mail.key-type'), type: 'select', value: kind, options: options([['rsa', 'RSA'], ['ed25519', 'Ed25519']]) },
+            { name: 'key', label: t('od.tpl.dkim-key'), type: 'textarea', value: key, required: true, hint: t('od.mail.key-hint') },
+        ],
+        onSubmit: async (values) => {
+            if (!/^[A-Za-z0-9_-]+$/.test(values.selector)) throw fieldError('selector', t('od.mail.selector-bad'));
+            // checked here, in the browser: a private key never leaves it
+            const parsed = dkimKey(values.key, values.k);
+            if (parsed.error) throw fieldError('key', t(`od.mail.key-${parsed.error}`));
+            const sub = /\._domainkey\.(.+)$/i.exec(name)?.[1];
+            form.setValues({ name: `${values.selector}._domainkey${sub ? `.${sub}` : ''}`, 'data.target': `v=DKIM1; k=${values.k}; p=${parsed.p}` });
+            await done();
+        },
     });
 }
 
@@ -874,6 +1305,59 @@ function ptrMessage(ptr) {
         case 'read-only': return t('od.ptr.read-only', { zone: ptr.zone });
         default: return t('od.ptr.failed', { message: ptr.message ?? '' });
     }
+}
+
+// Bulk work on the records chosen on a page (AES-40): TTL, on, off, move to another zone, delete.
+// zone: the zone of the page, or null for the standalone records. The API checks everything before it changes
+// anything, so a refusal leaves every record as it was. Returns { bar, choose(rows) } for the table's onSelect.
+function bulkBar(zone, reload) {
+    let chosen = [];
+    const path = zone ? `/zones/${zone.id}/records/bulk` : '/records/bulk';
+    const countEl = el('span', { class: 'bulk-count', 'aria-live': 'polite' });
+    const send = async (body, message) => {
+        const result = await api('POST', path, { body: { ids: chosen.map((record) => record.id), ...body } });
+        notice('ok', message(result));
+        await reload();
+    };
+    const names = () => chosen.slice(0, 5).map((record) => `${record.name} ${record.type}`).join(', ') + (chosen.length > 5 ? ', …' : '');
+    const ttl = () => formDialog({
+        title: t('od.bulk.ttl-title', { count: chosen.length }),
+        fields: [{ name: 'ttl', label: 'TTL', type: 'number', min: 0, max: 2147483647, blank: 'null', hint: t('od.bulk.ttl-hint') }],
+        onSubmit: (values) => send({ action: 'ttl', ttl: values.ttl ?? null }, (result) => t('od.bulk.changed', { count: result.count })),
+    });
+    const move = async () => {
+        const zones = (await api('GET', '/zones', { query: { limit: 100, sort: 'name' } })).items;
+        // only the zones that can hold every chosen name (the API refuses the others)
+        const inside = (name, zoneName) => name === zoneName || name.endsWith(`.${zoneName}`);
+        const targets = zones.filter((other) => other.id !== zone?.id && !other.secondary && canEditZone(other.id)
+            && chosen.every((record) => inside(record.name, other.name)));
+        if (!targets.length) return notice('info', t('od.bulk.move-none'));
+        formDialog({
+            title: t('od.bulk.move-title', { count: chosen.length }),
+            intro: t('od.bulk.move-hint'),
+            submitLabel: t('od.bulk.move'),
+            fields: [{ name: 'zone', label: t('od.bulk.move-zone'), type: 'select', value: targets[0].id, options: targets.map((other) => ({ value: other.id, text: other.name })) }],
+            onSubmit: (values) => send({ action: 'move', zone: values.zone }, (result) => t('od.bulk.moved', { count: result.count, zone: result.zone })),
+        });
+    };
+    const remove = () => confirmDialog({
+        title: t('od.bulk.delete-title', { count: chosen.length }),
+        message: t('od.bulk.delete-about', { names: names() }),
+        onConfirm: () => send({ action: 'delete' }, (result) => t('od.bulk.deleted', { count: result.count })),
+    });
+    const bar = attr(el('div', { class: 'toolbar bulk-bar', role: 'group', 'aria-label': t('od.bulk.label') },
+        countEl,
+        button(t('od.bulk.ttl'), ttl, 'small'),
+        button(t('od.bulk.enable'), () => send({ action: 'enable' }, (result) => t('od.bulk.changed', { count: result.count })), 'small'),
+        button(t('od.bulk.disable'), () => send({ action: 'disable' }, (result) => t('od.bulk.changed', { count: result.count })), 'small'),
+        button(t('od.bulk.move'), move, 'small'),
+        button(t('od.ui.delete'), remove, 'small danger')), { hidden: true });
+    const choose = (rows) => {
+        chosen = rows;
+        bar.hidden = !rows.length;
+        countEl.textContent = t('od.bulk.selected', { count: rows.length });
+    };
+    return { bar, choose };
 }
 
 function deleteRecord(zone, record, done) {
@@ -894,8 +1378,10 @@ export async function records(pageEl) {
     const state = { page: 1, q: '', type: '', active: '' };
     const write = canWriteDns();
     const listEl = el('div');
+    const bulk = write ? bulkBar(null, () => load()) : null;
 
     const load = async () => {
+        bulk?.choose([]);
         const result = await api('GET', '/records', {
             query: { page: state.page, limit: PAGE_SIZE, q: state.q, type: state.type, active: state.active, sort: 'name' },
         });
@@ -910,7 +1396,7 @@ export async function records(pageEl) {
                     { title: t('od.rec.type'), cell: (record) => badge(record.type) },
                     { title: t('od.rec.value'), class: 'value', cell: (record) => recordValue(record) },
                     { title: 'TTL', class: 'num', cell: (record) => record.ttl ?? el('span', { class: 'muted', title: t('od.rec.server-ttl'), text: '3600*' }) },
-                    { title: t('od.dash.state'), cell: (record) => activeBadge(record.active) },
+                    { title: t('od.dash.state'), cell: (record) => recordState(record) },
                     { title: t('od.zone.changed'), cell: (record) => formatDate(record.updatedAt) },
                     ...(write
                         ? [{
@@ -924,7 +1410,8 @@ export async function records(pageEl) {
                         : []),
                 ],
                 result.items,
-                state.q || state.type || state.active ? t('od.rec.no-match') : t('od.rec.standalone-empty')
+                state.q || state.type || state.active ? t('od.rec.no-match') : t('od.rec.standalone-empty'),
+                write ? { onSelect: bulk.choose } : {}
             ),
             pager(result, (page) => {
                 state.page = page;
@@ -960,6 +1447,7 @@ export async function records(pageEl) {
                 reload();
             })
         ),
+        bulk?.bar ?? null,
         listEl
     );
     await load();
@@ -1048,10 +1536,11 @@ export async function users(pageEl) {
                 [
                     {
                         title: t('od.user.username'),
+                        class: 'wrap-any',
                         cell: (user) => [user.username, user.id === session.user.id ? el('span', { class: 'muted', text: t('od.user.you') }) : null],
                     },
-                    { title: t('od.dash.name'), cell: (user) => user.displayName || '–' },
-                    { title: t('od.user.email'), cell: (user) => user.email },
+                    { title: t('od.dash.name'), class: 'wrap-any', cell: (user) => user.displayName || '–' },
+                    { title: t('od.user.email'), class: 'wrap-any', cell: (user) => user.email },
                     {
                         title: t('od.user.role'),
                         cell: (user) => [
@@ -1079,7 +1568,9 @@ export async function users(pageEl) {
                     },
                 ],
                 result.items,
-                t('od.user.no-match')
+                t('od.user.no-match'),
+                // eight columns and up to five buttons a row: stacked as cards up to 900 px (AES-114)
+                { stackAt: 900 }
             ),
             pager(result, (page) => {
                 state.page = page;
@@ -1493,7 +1984,8 @@ export async function settings(pageEl) {
                     ],
                     group.settings,
                     null,
-                    { stackAt: 720 }
+                    // Cards under 860 px of table: below that the columns next to the origin badge get too narrow (AES-117)
+                    { stackAt: 860, fit: false }
                 )
             );
         };
