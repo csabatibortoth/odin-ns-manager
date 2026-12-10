@@ -806,27 +806,50 @@ docker_publish_of() {
         | awk '{ print $1 }' | sed -e 's#/tcp$##' -e 's#^:##'
 }
 
+container_running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
+
+# The container before is stopped for sure: two MongoDB on one volume would harm the data
+replica_set_old_stopped() {
+    docker stop "$CONTAINER-before-replica-set" >/dev/null 2>&1 || true
+    ! container_running "$CONTAINER-before-replica-set"
+}
+
+# The new container could not be made or started: it goes, and the one before is put back, as it was
+replica_set_restore() {
+    warn "The container could not be made again: the one before is put back, MongoDB is left as it was."
+    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    docker rename "$CONTAINER-before-replica-set" "$CONTAINER" && quiet docker start "$CONTAINER"
+    return 1
+}
+
 # Makes $CONTAINER (with --replSet) from the container before it, $CONTAINER-before-replica-set, which is stopped and
-# kept. Also where a run that was cut off goes on. Fails, and puts the one before back, when the new one can not start.
+# kept. Fails, and puts the one before back, when the new one can not be made and started.
 replica_set_container() {
     c_old="$CONTAINER-before-replica-set"
     c_image=$(docker inspect -f '{{.Config.Image}}' "$c_old") || return 1
     c_publish=$(docker_publish_of "$c_old")
-    quiet docker stop "$c_old" || true
-    if docker run -d --name "$CONTAINER" --restart unless-stopped -p "${c_publish:-$DOCKER_PUBLISH}" -v "$VOLUME:/data/db" "$c_image" --replSet "$REPLICA_SET" >/dev/null; then
-        return 0
-    fi
-    warn "The container could not be made again: the one before is started again, MongoDB is left as it was."
-    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-    docker rename "$c_old" "$CONTAINER" && quiet docker start "$CONTAINER"
-    return 1
+    replica_set_old_stopped || { warn "$c_old could not be stopped: it is put back, MongoDB is left as it was."
+        docker rename "$c_old" "$CONTAINER"; return 1; }
+    docker run -d --name "$CONTAINER" --restart unless-stopped -p "${c_publish:-$DOCKER_PUBLISH}" -v "$VOLUME:/data/db" "$c_image" --replSet "$REPLICA_SET" >/dev/null \
+        || { replica_set_restore; return 1; }
 }
 
 # A change to a replica set of the container that was cut off: the container before is still there
 replica_set_resume() {
     [ "$(state_get MONGO)" = docker ] || return 0
     docker inspect "$CONTAINER-before-replica-set" >/dev/null 2>&1 || return 0
-    docker inspect "$CONTAINER" >/dev/null 2>&1 && return 0
+    if docker inspect "$CONTAINER" >/dev/null 2>&1; then
+        # the new one was made; it may never have started (Created), or be stopped
+        container_running "$CONTAINER" && return 0
+        step "MongoDB as a replica set"
+        say "An earlier change of MongoDB to a replica set was cut off: it is finished now (the same data)."
+        if ! replica_set_old_stopped; then
+            warn "$CONTAINER-before-replica-set could not be stopped: $CONTAINER is not started."
+            return 0
+        fi
+        quiet docker start "$CONTAINER" || replica_set_restore || true
+        return 0
+    fi
     step "MongoDB as a replica set"
     say "An earlier change of MongoDB to a replica set was cut off: it is finished now (the same data)."
     replica_set_container || true

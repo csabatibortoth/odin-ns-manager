@@ -3,7 +3,8 @@
 # odin-mongo-rstest, removed afterwards). Scenarios: standalone (with data: made a replica set, the data kept),
 # uninitiated (started with --replSet, not set up: an interrupted run, finished), auth (asks for a password: left as
 # it is). cut-renamed, cut-stopped, cut-made: the change of a standalone container was cut off after renaming the
-# container, after stopping it, after making the new one; the next run finishes it with the data and the port binding of
+# container, after stopping it, after making the new one (cut-made: running, cut-created: made but never started,
+# cut-made-stopped: stopped; cut-old-running: made, the one before still running; cut-broken: made, can not start); the next run finishes it with the data and the port binding of
 # the container before, and removes that. Each runs the step twice (the second must change nothing).
 #   sh test/install/replica-set-docker.sh standalone mongo:8
 #   sh test/install/replica-set-docker.sh uninitiated mongo:4.4.18      (the MongoDB of processors without AVX)
@@ -37,8 +38,16 @@ echo "before: $(mongo_state)  args: $(docker inspect -f '{{join .Args " "}}' "$C
 case $SCENARIO in
     cut-renamed) docker rename "$CONTAINER" "$OLD" ;;
     cut-stopped) docker rename "$CONTAINER" "$OLD"; docker stop "$OLD" >/dev/null ;;
-    cut-made) docker rename "$CONTAINER" "$OLD"; docker stop "$OLD" >/dev/null
-        docker run -d --name "$CONTAINER" --restart unless-stopped -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$IMAGE" --replSet "$REPLICA_SET" >/dev/null ;;
+    cut-made|cut-made-stopped) docker rename "$CONTAINER" "$OLD"; docker stop "$OLD" >/dev/null
+        docker run -d --name "$CONTAINER" --restart unless-stopped -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$IMAGE" --replSet "$REPLICA_SET" >/dev/null
+        [ "$SCENARIO" = cut-made ] || docker stop "$CONTAINER" >/dev/null ;;
+    cut-created) docker rename "$CONTAINER" "$OLD"; docker stop "$OLD" >/dev/null
+        docker create --name "$CONTAINER" --restart unless-stopped -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$IMAGE" --replSet "$REPLICA_SET" >/dev/null ;;
+    cut-broken) docker rename "$CONTAINER" "$OLD"; docker stop "$OLD" >/dev/null
+        # a replacement that can not start: the one before is put back, then the run makes the replica set anew
+        docker create --name "$CONTAINER" --entrypoint /no-such-program -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$IMAGE" >/dev/null ;;
+    cut-old-running) docker rename "$CONTAINER" "$OLD"
+        docker create --name "$CONTAINER" --restart unless-stopped -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$IMAGE" --replSet "$REPLICA_SET" >/dev/null ;;
 esac
 case $SCENARIO in cut-*)
     echo "cut:    $(docker ps -a --filter "name=^$CONTAINER" --format '{{.Names}}={{.State}}' | sort | tr '\n' ' ')"
