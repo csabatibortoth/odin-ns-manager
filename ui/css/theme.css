@@ -689,6 +689,13 @@ dialog.dialog {
     border-radius: var(--radius);
 }
 
+.template-list {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+}
+
 .bulk-count {
     font-weight: 600;
     margin-right: 4px;

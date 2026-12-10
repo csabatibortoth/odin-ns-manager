@@ -543,6 +543,79 @@ function importCsvDialog(zone, done) {
     });
 }
 
+// The records of a web or mail setup (AES-40): the form, then what would be added (the preview), then Add
+function templateDialog(zone, done) {
+    const isWeb = (raw) => raw.template === 'web';
+    const isMail = (raw) => raw.template === 'mail';
+    formDialog({
+        title: t('od.tpl.title', { zone: zone.name }),
+        intro: t('od.tpl.about'),
+        submitLabel: t('od.zf.preview'),
+        fields: [
+            {
+                name: 'template', label: t('od.tpl.template'), type: 'select', value: 'web',
+                options: [{ value: 'web', text: t('od.tpl.web') }, { value: 'mail', text: t('od.tpl.mail') }],
+            },
+            { name: 'values.ipv4', label: (raw) => t(isMail(raw) ? 'od.tpl.mail-ipv4' : 'od.tpl.web-ipv4'), placeholder: '192.0.2.10' },
+            { name: 'values.ipv6', label: (raw) => t(isMail(raw) ? 'od.tpl.mail-ipv6' : 'od.tpl.web-ipv6'), placeholder: '2001:db8::10' },
+            { name: 'values.www', label: t('od.tpl.www', { zone: zone.name }), type: 'checkbox', value: true, show: isWeb },
+            { name: 'values.host', label: t('od.tpl.host'), placeholder: `mail.${zone.name}`, hint: t('od.tpl.host-hint'), show: isMail },
+            { name: 'values.spf', label: 'SPF', placeholder: 'v=spf1 mx -all', hint: t('od.tpl.spf-hint'), show: isMail },
+            {
+                name: 'values.policy', label: t('od.tpl.policy'), type: 'select', value: 'none', hint: t('od.tpl.policy-hint'), show: isMail,
+                options: ['none', 'quarantine', 'reject'].map((policy) => ({ value: policy, text: t(`od.tpl.policy-${policy}`) })),
+            },
+            { name: 'values.report', label: t('od.tpl.report'), placeholder: `dmarc@${zone.name}`, show: isMail },
+            { name: 'values.dkimSelector', label: t('od.tpl.dkim-selector'), placeholder: 'mail2026', show: isMail },
+            { name: 'values.dkimKey', label: t('od.tpl.dkim-key'), type: 'textarea', hint: t('od.tpl.dkim-hint'), show: isMail },
+        ],
+        onSubmit: async (values) => {
+            const body = { template: values.template, values: values.values ?? {} };
+            const preview = await api('POST', `/zones/${zone.id}/records/template`, { query: { dryRun: 'true' }, body });
+            templatePreview(zone, body, preview, done);
+        },
+    });
+}
+
+function templatePreview(zone, body, preview, done) {
+    const { created = 0, updated = 0, skipped = 0, failed = 0 } = preview.records ?? {};
+    const error = attr(el('p', { class: 'form-error', role: 'alert' }), { hidden: true });
+    const notes = [
+        ...(preview.problems ?? []).map((problem) => problem.message),
+        ...(preview.errors ?? []).map((item) => `${item.item}: ${errorText({ message: item.error, details: item.details })}`),
+    ];
+    showDialog({
+        title: t('od.tpl.preview-title', { zone: zone.name }),
+        content: [
+            el('p', { text: t(failed ? 'od.svc.counted-failed' : 'od.svc.counted', { created, updated, skipped, failed }) }),
+            el('ul', { class: 'template-list' }, preview.list.map((record) => el('li', {},
+                badge(record.type), ' ', el('span', { class: 'mono', text: relativeName(record.name, zone.name) }), ' ',
+                el('span', { class: 'break' }, recordValue(record))))),
+            notes.length ? [el('p', { class: 'field-error', text: t('od.zf.problems', { count: notes.length }) }), el('ul', { class: 'small' }, notes.map((note) => el('li', { text: note })))] : null,
+            error,
+        ],
+        // nothing new to add (everything is there already): only Close
+        buttons: created
+            ? [{ text: t('od.ui.cancel'), value: false, variant: 'secondary', autofocus: true }, { text: t('od.tpl.add'), value: true, variant: 'primary' }]
+            : [{ text: t('od.zf.close'), value: false, variant: 'secondary', autofocus: true }],
+        beforeClose: async (value) => {
+            if (value !== true) return true;
+            error.hidden = true;
+            try {
+                const result = await api('POST', `/zones/${zone.id}/records/template`, { body });
+                notice('ok', t('od.tpl.added', { count: result.records?.created ?? 0 }));
+                await done();
+                return true;
+            } catch (err) {
+                if (err?.status === 401) return true;
+                error.textContent = errorText(err);
+                error.hidden = false;
+                return false;
+            }
+        },
+    });
+}
+
 ///--- Records of a zone
 
 // "@" for the zone itself, the name relative to the zone otherwise
@@ -673,6 +746,7 @@ async function zoneRecords(pageEl, zoneId) {
             zone.name,
             button(t('od.zf.export'), () => downloadZoneFile(zone)),
             write ? button(t('od.csv.import'), () => importCsvDialog(zone, load)) : null,
+            write ? button(t('od.tpl.button'), () => templateDialog(zone, load)) : null,
             write ? button(t('od.rec.edit-zone'), () => zoneDialog(zone, load)) : null,
             write ? button(t('od.rec.add'), () => recordDialog(zone, null, load), 'primary') : null
         ),
