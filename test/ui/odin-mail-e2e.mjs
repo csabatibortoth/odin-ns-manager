@@ -61,13 +61,14 @@ try {
         assert.match(await checkText(), /Error/);
     });
 
-    await step("Build SPF: a form over the record dialog, filled from the value; it writes the value back, checked OK", async () => {
+    await step("Build SPF: a form over the record dialog; +all is replaced only when asked; it writes the value back, checked OK", async () => {
         await page.clickText("SPF", "dialog[open] .mail-help");
         await page.waitFor(`document.querySelectorAll("dialog[open]").length === 2`, { timeout: 10000 });
-        assert.equal(await page.eval(`${TOP}.querySelector("[name='a']").checked`), true, "a was in the value");
-        assert.equal(await page.eval(`${TOP}.querySelector("[name='mx']").checked`), false);
+        assert.equal(await page.eval(`Boolean(${TOP}.querySelector("[name='replace']"))`), true, "+all can not be shown: replace, asked");
+        assert.equal(await page.eval(`${TOP}.querySelector("[name='mx']").checked`), true, "afresh: the mail servers");
         assert.equal(await page.eval(`${TOP}.querySelector("[name='all']").value`), "-all", "+all is not offered");
-        await page.eval(`${TOP}.querySelector("[name='mx']").click()`);
+        await page.eval(`${TOP}.querySelector("[name='replace']").click()`);
+        await page.eval(`${TOP}.querySelector("[name='a']").click()`);
         await page.eval(`(() => { const box = ${TOP}.querySelector("[name='ips']"); box.value = "192.0.2.10 2001:db8::/48"; box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
         await page.eval(`[...${TOP}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Use this value").click()`);
         await page.waitFor(`document.querySelectorAll("dialog[open]").length === 1`, { timeout: 10000 });
@@ -89,6 +90,78 @@ try {
         await waitCheck(/A valid SPF record/);
         await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent.trim() === "Cancel").click()`);
         await page.waitFor(`!document.querySelector("dialog[open]")`, { timeout: 10000 });
+    });
+
+    const useValue = () => page.eval(`[...${TOP}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Use this value").click()`);
+    const cancelTop = () => page.eval(`[...${TOP}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Cancel").click()`);
+    const cancel = () => page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent.trim() === "Cancel").click()`);
+    const checks = () => page.networkRequests.filter((request) => request.url.includes("/mail-check")).length;
+
+    await step("SPF builder: a value whose meaning depends on the order is replaced only when asked; otherwise it stays", async () => {
+        const original = "v=spf1 -include:bad.example ip4:192.0.2.0/24 -all";
+        await newTxt("spf2");
+        await page.fill("dialog[open] [name='data.target']", original);
+        await page.clickText("SPF", "dialog[open] .mail-help");
+        await page.waitFor(`document.querySelectorAll("dialog[open]").length === 2`, { timeout: 10000 });
+        assert.match(await page.eval(`${TOP}.innerText`), /terms whose place matters/);
+        assert.equal(await page.eval(`${TOP}.querySelector("[name='ips']").value`), "", "starts afresh");
+        await useValue();
+        await page.waitFor(`/Tick this to replace/.test(${TOP}.innerText)`, { timeout: 5000 });
+        await cancelTop();
+        await page.waitFor(`document.querySelectorAll("dialog[open]").length === 1`, { timeout: 5000 });
+        assert.equal(await value(), original, "cancelled: the value is as it was");
+        await page.clickText("SPF", "dialog[open] .mail-help");
+        await page.waitFor(`document.querySelectorAll("dialog[open]").length === 2`, { timeout: 10000 });
+        await page.eval(`${TOP}.querySelector("[name='replace']").click()`);
+        await useValue();
+        await page.waitFor(`document.querySelectorAll("dialog[open]").length === 1`, { timeout: 5000 });
+        assert.equal(await value(), "v=spf1 mx -all", "replaced, as asked");
+        // a redirect alone: taken apart it would get an all and lose its redirect
+        await page.fill("dialog[open] [name='data.target']", "v=spf1 redirect=_spf.example.net");
+        await page.clickText("SPF", "dialog[open] .mail-help");
+        await page.waitFor(`document.querySelectorAll("dialog[open]").length === 2`, { timeout: 10000 });
+        assert.equal(await page.eval(`Boolean(${TOP}.querySelector("[name='replace']"))`), true);
+        await cancelTop();
+        await page.waitFor(`document.querySelectorAll("dialog[open]").length === 1`, { timeout: 5000 });
+        await cancel();
+        await page.waitFor(`!document.querySelector("dialog[open]")`, { timeout: 10000 });
+    });
+
+    await step("a private key typed as a value is never sent (not to the check, not saved); the DKIM builder refuses it", async () => {
+        const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+        const secret = pair.privateKey.export({ type: "pkcs8", format: "pem" });
+        await newTxt("leak");
+        await new Promise((resolve) => setTimeout(resolve, 800)); // the check of the empty value is done
+        const before = checks();
+        await page.fill("dialog[open] [name='data.target']", secret);
+        await waitCheck(/looks like a private key/);
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        assert.equal(checks(), before, "no check request with the key");
+        await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent.trim() === "Save").click()`);
+        await page.waitFor(`/looks like a private key/.test(document.querySelector("dialog[open]")?.innerText ?? "")`, { timeout: 5000 });
+        assert.equal(await page.eval(`Boolean(document.querySelector("dialog[open]"))`), true, "not saved");
+        await page.fill("dialog[open] [name='data.target']", "");
+        await page.waitFor(`document.querySelector("dialog[open] .mail-check").innerText.trim() === ""`, { timeout: 5000 }); // the empty value: nothing to show
+        // the save error under the value goes when the field loses the focus, and moves the buttons: blur it first, as a
+        // click elsewhere would (a mouse press that blurs it would be released next to the button)
+        await page.eval(`document.activeElement?.blur()`);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await page.clickText("DKIM", "dialog[open] .mail-help");
+        await page.waitFor(`document.querySelectorAll("dialog[open]").length === 2`, { timeout: 10000 });
+        await page.eval(`(() => { const s = ${TOP}.querySelector("[name='selector']"); s.value = "leak"; s.dispatchEvent(new Event("input", { bubbles: true }));
+            const k = ${TOP}.querySelector("[name='key']"); k.value = ${JSON.stringify(secret)}; k.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+        await useValue();
+        await page.waitFor(`/This is a private key/.test(${TOP}.innerText)`, { timeout: 5000 });
+        const ec = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ type: "spki", format: "pem" });
+        await page.eval(`(() => { const k = ${TOP}.querySelector("[name='key']"); k.value = ${JSON.stringify(ec)}; k.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+        await useValue();
+        await page.waitFor(`/not of the chosen type/.test(${TOP}.innerText)`, { timeout: 5000 });
+        await cancelTop();
+        await page.waitFor(`document.querySelectorAll("dialog[open]").length === 1`, { timeout: 5000 });
+        await cancel();
+        await page.waitFor(`!document.querySelector("dialog[open]")`, { timeout: 10000 });
+        assert.ok(!(await records()).some((item) => /PRIVATE|BEGIN/.test(item)), "nothing of the key was saved");
+        assert.ok(page.networkRequests.every((request) => !/PRIVATE|BEGIN/.test(decodeURIComponent(request.url))), "nor put in a URL");
     });
 
     await step("Build DMARC: the name becomes _dmarc, the value is valid", async () => {
@@ -124,6 +197,7 @@ try {
         assert.deepEqual(problems, []);
         const saved = await records();
         assert.equal(saved.length, 3, saved.join("\n"));
+        assert.ok(page.networkRequests.filter((request) => request.url.includes("/mail-check")).every((request) => request.method === "POST" && !request.url.includes("value=")), "the check is a POST, the value not in the URL");
     });
 
     await step("other record types do not show the mail help", async () => {

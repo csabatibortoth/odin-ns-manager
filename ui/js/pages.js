@@ -13,6 +13,7 @@ import { t, language } from './i18n.js';
 import { topLists } from './monitoring.js';
 import { tokensSection, userTokensDialog } from './tokens.js';
 import { twoFactorSection, resetTwoFactorDialog } from './twofactor.js';
+import { spfForm, buildSpf, spfOthersProblem, dmarcForm, buildDmarc, dkimKey, looksSecret } from './mailValues.js';
 
 const RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'PTR', 'SRV', 'TXT', 'CAA', 'TLSA', 'SSHFP', 'NAPTR', 'SVCB', 'HTTPS', 'DNAME'];
 // a record of any other data type: its type as TYPE<n> or by its name, its data as hex (RFC 3597)
@@ -1058,6 +1059,8 @@ function recordDialog(zone, record, done, preset = null) {
         ],
         onSubmit: async (values, raw) => {
             if (!record && values.type === OTHER_TYPE) values.type = String(raw.otherType || '').trim();
+            // a private key (or a PEM file) in a TXT record would be published to everybody (AES-41)
+            if ((values.type || record?.type) === 'TXT' && looksSecret(values.data?.target)) throw fieldError('data.target', t('od.mail.secret'));
             if (values.data && (values.type || record?.type) === 'NAPTR' && raw.naptrFlags) values.data.flags = String(raw.naptrFlags).trim();
             if (typeof values.data?.params === 'string') {
                 try {
@@ -1094,9 +1097,8 @@ function recordDialog(zone, record, done, preset = null) {
 
 ///--- The TXT records of mail (AES-41): SPF, DMARC, DKIM
 
-const SPF_ALL = ['-all', '~all', '?all'];
-
-// Under the value of a TXT record of a zone: the Build buttons and what the API finds in the value (as it is typed)
+// Under the value of a TXT record of a zone: the Build buttons and what the API finds in the value (as it is typed).
+// The value goes in the body of a POST (never in a URL); a private key or a PEM file is not sent at all.
 function mailHelp(zone, record, form) {
     const target = form.fields['data.target'];
     if (!target) return;
@@ -1104,23 +1106,28 @@ function mailHelp(zone, record, form) {
     const panel = el('div', { class: 'mail-help' },
         el('div', { class: 'toolbar' },
             el('span', { class: 'muted', text: t('od.mail.build') }),
-            button(t('od.mail.spf'), () => spfBuilder(zone, form, check), 'small'),
+            button(t('od.mail.spf'), () => spfBuilder(form, check), 'small'),
             button(t('od.mail.dmarc'), () => dmarcBuilder(zone, form, check), 'small'),
-            button(t('od.mail.dkim'), () => dkimBuilder(zone, form, check), 'small')),
+            button(t('od.mail.dkim'), () => dkimBuilder(form, check), 'small')),
         result);
     target.element.after(panel);
+    const problemList = (problems) => el('ul', { class: 'check-list' }, problems.map((item) => el('li', {},
+        badge(item.severity === 'error' ? t('od.rec.error') : t('od.rec.warning'), item.severity === 'error' ? 'danger' : 'warn'), ' ',
+        el('span', { text: item.message }))));
     let asked = 0;
     const check = async () => {
         const raw = form.getRawValues();
         const isTxt = (record?.type || raw.type) === 'TXT';
         panel.hidden = !isTxt;
         const value = String(raw['data.target'] ?? '').trim();
-        if (!isTxt || !value) return fill(result);
         const mine = ++asked;
+        if (!isTxt || !value) return fill(result);
+        if (looksSecret(value)) return fill(result, problemList([{ severity: 'error', message: t('od.mail.secret') }]));
         let answer;
         try {
-            const query = new URLSearchParams({ name: String(raw.name ?? '').trim() || '@', value, ...(record ? { id: record.id } : {}) });
-            answer = await api('GET', `/zones/${zone.id}/records/mail-check?${query}`);
+            answer = await api('POST', `/zones/${zone.id}/records/mail-check`, {
+                body: { name: String(raw.name ?? '').trim() || '@', value, ...(record ? { id: record.id } : {}) },
+            });
         } catch {
             answer = null; // a name that is not valid yet: its own field says so when it is saved
         }
@@ -1131,9 +1138,7 @@ function mailHelp(zone, record, form) {
             return fill(result, el('p', { class: 'mail-ok' }, badge(t('od.mail.ok'), 'ok'), ' ',
                 answer.lookups ? t('od.mail.ok-spf', { kind, count: answer.lookups.lookups, more: answer.lookups.exact ? '' : '+' }) : t('od.mail.ok-other', { kind })));
         }
-        fill(result, el('ul', { class: 'check-list' }, answer.problems.map((item) => el('li', {},
-            badge(item.severity === 'error' ? t('od.rec.error') : t('od.rec.warning'), item.severity === 'error' ? 'danger' : 'warn'), ' ',
-            el('span', { text: item.message })))));
+        fill(result, problemList(answer.problems));
     };
     const later = debounce(check, 400);
     on(form.element, 'input', later);
@@ -1143,48 +1148,39 @@ function mailHelp(zone, record, form) {
 
 // The name of the record, relative to the zone; '@' when it is the zone itself
 const nameIn = (form) => String(form.getRawValues().name ?? '').trim() || '@';
-const words = (text) => String(text ?? '').split(/[\s,;]+/).map((word) => word.trim()).filter(Boolean);
+const valueIn = (form) => String(form.getRawValues()['data.target'] ?? '').trim();
 
-function spfBuilder(zone, form, done) {
-    const value = String(form.getRawValues()['data.target'] ?? '').trim();
-    const terms = /^v=spf1(\s|$)/i.test(value) ? value.split(/\s+/).slice(1) : [];
-    const fresh = !terms.length;
-    const taken = new Set();
-    const pick = (test) => terms.filter((term, index) => test(term.toLowerCase()) && taken.add(index));
-    const mx = fresh || pick((term) => term === 'mx' || term === '+mx').length > 0;
-    const a = pick((term) => term === 'a' || term === '+a').length > 0;
-    const ips = pick((term) => /^\+?ip[46]:/.test(term)).map((term) => term.replace(/^\+?ip[46]:/i, ''));
-    const includes = pick((term) => /^\+?include:/.test(term)).map((term) => term.replace(/^\+?include:/i, ''));
-    const all = pick((term) => /^[-~?+]?all$/.test(term))[0]?.toLowerCase();
-    const others = terms.filter((_, index) => !taken.has(index)).join(' ');
+function spfBuilder(form, done) {
+    const current = spfForm(valueIn(form));
     formDialog({
         title: t('od.mail.spf-title'),
-        intro: t('od.mail.spf-intro'),
+        intro: current.replace ? t('od.mail.spf-replace-intro') : t('od.mail.spf-intro'),
         submitLabel: t('od.mail.use'),
         fields: [
-            { name: 'mx', label: t('od.mail.spf-mx'), type: 'checkbox', value: mx },
-            { name: 'a', label: t('od.mail.spf-a'), type: 'checkbox', value: a },
-            { name: 'ips', label: t('od.mail.spf-ips'), value: ips.join(' '), placeholder: '192.0.2.10 198.51.100.0/24 2001:db8::/48', hint: t('od.mail.spf-ips-hint') },
-            { name: 'includes', label: t('od.mail.spf-includes'), value: includes.join(' '), placeholder: '_spf.google.com spf.protection.outlook.com', hint: t('od.mail.spf-includes-hint') },
+            // A value the form can not show without changing what it allows is replaced only when that is asked for
+            ...(current.replace ? [{ name: 'replace', label: t('od.mail.spf-replace'), type: 'checkbox', value: false }] : []),
+            { name: 'mx', label: t('od.mail.spf-mx'), type: 'checkbox', value: current.mx },
+            { name: 'a', label: t('od.mail.spf-a'), type: 'checkbox', value: current.a },
+            { name: 'ips', label: t('od.mail.spf-ips'), value: current.ips.join(' '), placeholder: '192.0.2.10 198.51.100.0/24 2001:db8::/48', hint: t('od.mail.spf-ips-hint') },
+            { name: 'includes', label: t('od.mail.spf-includes'), value: current.includes.join(' '), placeholder: '_spf.google.com spf.protection.outlook.com', hint: t('od.mail.spf-includes-hint') },
             {
-                name: 'all', label: t('od.mail.spf-all'), type: 'select', value: SPF_ALL.includes(all) ? all : '-all',
+                name: 'all', label: t('od.mail.spf-all'), type: 'select', value: current.all,
                 options: options([['-all', t('od.mail.spf-fail')], ['~all', t('od.mail.spf-softfail')], ['?all', t('od.mail.spf-neutral')]]),
             },
-            { name: 'others', label: t('od.mail.others'), value: others, hint: t('od.mail.others-hint') },
+            { name: 'others', label: t('od.mail.others'), value: current.others.join(' '), hint: t('od.mail.others-hint') },
         ],
         onSubmit: async (values) => {
-            const ip = (item) => (item.includes(':') ? `ip6:${item}` : `ip4:${item}`);
-            const built = ['v=spf1', values.mx && 'mx', values.a && 'a', ...words(values.ips).map(ip), ...words(values.includes).map((item) => `include:${item}`),
-                ...words(values.others).filter((term) => !/^[-~?+]?all$/i.test(term)), values.all].filter(Boolean).join(' ');
-            form.setValues({ name: nameIn(form), 'data.target': built });
+            if (current.replace && !values.replace) throw fieldError('replace', t('od.mail.spf-replace-needed'));
+            const placed = spfOthersProblem(values.others);
+            if (placed) throw fieldError('others', t('od.mail.others-placed', { term: placed }));
+            form.setValues({ name: nameIn(form), 'data.target': buildSpf(values) });
             await done();
         },
     });
 }
 
 function dmarcBuilder(zone, form, done) {
-    const value = String(form.getRawValues()['data.target'] ?? '').trim();
-    const tags = new Map(/^v=DMARC1/i.test(value) ? value.split(';').map((part) => part.trim().split('=').map((item) => item?.trim())).filter(([name]) => name).map(([name, item]) => [name.toLowerCase(), item ?? '']) : []);
+    const current = dmarcForm(valueIn(form));
     const policies = [['none', t('od.mail.p-none')], ['quarantine', t('od.mail.p-quarantine')], ['reject', t('od.mail.p-reject')]];
     const name = nameIn(form);
     formDialog({
@@ -1192,31 +1188,29 @@ function dmarcBuilder(zone, form, done) {
         intro: t('od.mail.dmarc-intro'),
         submitLabel: t('od.mail.use'),
         fields: [
-            { name: 'p', label: t('od.mail.p'), type: 'select', value: tags.get('p') ?? 'none', options: options(policies) },
-            { name: 'sp', label: t('od.mail.sp'), type: 'select', value: tags.get('sp') ?? '', options: options([['', t('od.mail.sp-same')], ...policies]) },
-            { name: 'pct', label: t('od.mail.pct'), type: 'number', value: tags.get('pct') ?? 100, min: 0, max: 100 },
-            { name: 'rua', label: t('od.mail.rua'), value: (tags.get('rua') ?? '').replace(/mailto:/gi, ''), placeholder: `dmarc@${zone.name}`, hint: t('od.mail.rua-hint') },
-            { name: 'adkim', label: t('od.mail.adkim'), type: 'checkbox', value: tags.get('adkim') === 's' },
-            { name: 'aspf', label: t('od.mail.aspf'), type: 'checkbox', value: tags.get('aspf') === 's' },
+            { name: 'p', label: t('od.mail.p'), type: 'select', value: current.p, options: options(policies) },
+            { name: 'sp', label: t('od.mail.sp'), type: 'select', value: current.sp, options: options([['', t('od.mail.sp-same')], ...policies]) },
+            { name: 'pct', label: t('od.mail.pct'), type: 'number', value: current.pct, min: 0, max: 100 },
+            { name: 'rua', label: t('od.mail.rua'), value: current.rua.join(' '), placeholder: `dmarc@${zone.name}`, hint: t('od.mail.rua-hint') },
+            { name: 'adkim', label: t('od.mail.adkim'), type: 'checkbox', value: current.adkim },
+            { name: 'aspf', label: t('od.mail.aspf'), type: 'checkbox', value: current.aspf },
+            { name: 'others', label: t('od.mail.dmarc-others'), value: current.others, hint: t('od.mail.dmarc-others-hint') },
         ],
         onSubmit: async (values) => {
-            const built = ['v=DMARC1', `p=${values.p}`, values.sp && `sp=${values.sp}`, values.pct !== undefined && values.pct !== null && Number(values.pct) !== 100 && `pct=${values.pct}`,
-                words(values.rua).length && `rua=${words(values.rua).map((item) => `mailto:${item}`).join(',')}`,
-                values.adkim && 'adkim=s', values.aspf && 'aspf=s'].filter(Boolean).join('; ');
             // DMARC is read at _dmarc.<domain> only
             const at = /^_dmarc(\.|$)/i.test(name) ? name : name === '@' ? '_dmarc' : `_dmarc.${name}`;
-            form.setValues({ name: at, 'data.target': built });
+            form.setValues({ name: at, 'data.target': buildDmarc(values) });
             await done();
         },
     });
 }
 
-function dkimBuilder(zone, form, done) {
-    const value = String(form.getRawValues()['data.target'] ?? '').trim();
+function dkimBuilder(form, done) {
+    const value = valueIn(form);
     const name = nameIn(form);
     const selector = /^([^.]+)\._domainkey(\.|$)/i.exec(name)?.[1] ?? '';
     const kind = /(^|;)\s*k=ed25519/i.test(value) ? 'ed25519' : 'rsa';
-    const key = /(?:^|;)\s*p=([^;]*)/i.exec(value)?.[1]?.replace(/\s+/g, '') ?? '';
+    const key = looksSecret(value) ? '' : /(?:^|;)\s*p=([^;]*)/i.exec(value)?.[1]?.replace(/\s+/g, '') ?? '';
     formDialog({
         title: t('od.mail.dkim-title'),
         intro: t('od.mail.dkim-intro'),
@@ -1228,10 +1222,11 @@ function dkimBuilder(zone, form, done) {
         ],
         onSubmit: async (values) => {
             if (!/^[A-Za-z0-9_-]+$/.test(values.selector)) throw fieldError('selector', t('od.mail.selector-bad'));
-            // a PEM file as it comes from the mail server is taken as well
-            const p = String(values.key).replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
+            // checked here, in the browser: a private key never leaves it
+            const parsed = dkimKey(values.key, values.k);
+            if (parsed.error) throw fieldError('key', t(`od.mail.key-${parsed.error}`));
             const sub = /\._domainkey\.(.+)$/i.exec(name)?.[1];
-            form.setValues({ name: `${values.selector}._domainkey${sub ? `.${sub}` : ''}`, 'data.target': `v=DKIM1; k=${values.k}; p=${p}` });
+            form.setValues({ name: `${values.selector}._domainkey${sub ? `.${sub}` : ''}`, 'data.target': `v=DKIM1; k=${values.k}; p=${parsed.p}` });
             await done();
         },
     });
