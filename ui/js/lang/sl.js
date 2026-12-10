@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} bo izbrisan iz {zone}. Tega ni mogoče razveljaviti.",
   "od.rec.delete-own": "{record} bo izbrisan. Tega ni mogoče razveljaviti.",
   "od.rec.active-from": "Switch on at",
-  "od.rec.active-from-hint": "Optional: the server switches the record on at this time (your local time). Until then it is off.",
+  "od.rec.active-from-hint": "Optional: the server switches the record on at this time (your local time). Until then it is off; ticking Active switches it on now and cancels the start.",
   "od.rec.active-until": "Switch off at",
   "od.rec.active-until-hint": "Optional: the server switches the record off at this time, e.g. \"this name points here until Friday\".",
   "od.rec.on-at": "on at {date}",

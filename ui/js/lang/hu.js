@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} törlődik a(z) {zone} zónából. Nem vonható vissza.",
   "od.rec.delete-own": "{record} törlődik. Nem vonható vissza.",
   "od.rec.active-from": "Bekapcsolás ekkor",
-  "od.rec.active-from-hint": "Nem kötelező: a szerver ekkor kapcsolja be a rekordot (helyi időd szerint). Addig ki van kapcsolva.",
+  "od.rec.active-from-hint": "Nem kötelező: a szerver ekkor kapcsolja be a rekordot (helyi időd szerint). Addig ki van kapcsolva; az Aktív bejelölése most bekapcsolja, és törli a tervezett bekapcsolást.",
   "od.rec.active-until": "Kikapcsolás ekkor",
   "od.rec.active-until-hint": "Nem kötelező: a szerver ekkor kapcsolja ki a rekordot, pl. „ez a név péntekig ide mutat”.",
   "od.rec.on-at": "bekapcsol: {date}",
