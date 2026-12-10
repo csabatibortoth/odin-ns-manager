@@ -2,7 +2,9 @@
 # The replica set step of install.sh (AES-38) against a throwaway MongoDB container (Docker; port 27019, container
 # odin-mongo-rstest, removed afterwards). Scenarios: standalone (with data: made a replica set, the data kept),
 # uninitiated (started with --replSet, not set up: an interrupted run, finished), auth (asks for a password: left as
-# it is). Each runs the step twice (the second must change nothing).
+# it is). cut-renamed, cut-stopped, cut-made: the change of a standalone container was cut off after renaming the
+# container, after stopping it, after making the new one; the next run finishes it with the data and the port binding of
+# the container before, and removes that. Each runs the step twice (the second must change nothing).
 #   sh test/install/replica-set-docker.sh standalone mongo:8
 #   sh test/install/replica-set-docker.sh uninitiated mongo:4.4.18      (the MongoDB of processors without AVX)
 INSTALL=$(dirname "$0")/../../install/install.sh
@@ -19,22 +21,35 @@ set -- --yes
 CONTAINER=odin-mongo-rstest; VOLUME=odin-mongo-rstest-data; DOCKER_PUBLISH=127.0.0.1:27019:27017
 ASSUME_YES=1
 state_set MONGO docker
-docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; docker volume rm "$VOLUME" >/dev/null 2>&1 || true
+OLD="$CONTAINER-before-replica-set"
+docker rm -f "$CONTAINER" "$OLD" >/dev/null 2>&1 || true; docker volume rm "$VOLUME" >/dev/null 2>&1 || true
 docker volume create "$VOLUME" >/dev/null
 case $SCENARIO in
-    standalone) docker run -d --name "$CONTAINER" -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$IMAGE" >/dev/null ;;
+    standalone|cut-*) docker run -d --name "$CONTAINER" -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$IMAGE" >/dev/null ;;
     uninitiated) docker run -d --name "$CONTAINER" -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$IMAGE" --replSet "$REPLICA_SET" >/dev/null ;;
     auth) docker run -d --name "$CONTAINER" -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" -e MONGO_INITDB_ROOT_USERNAME=root -e MONGO_INITDB_ROOT_PASSWORD=secret-for-test "$IMAGE" >/dev/null ;;
 esac
 mongo_wait_state standalone uninitiated error:13 >/dev/null || true
 # some data, written before (not for auth)
-[ "$SCENARIO" != standalone ] || mongo_eval 'db.getSiblingDB("odin").zones.insertOne({ name: "kept.example" }); print("written")' >/dev/null || true
+case $SCENARIO in auth|uninitiated) ;; *) mongo_eval 'db.getSiblingDB("odin").zones.insertOne({ name: "kept.example" }); print("written")' >/dev/null || true ;; esac
 echo "before: $(mongo_state)  args: $(docker inspect -f '{{join .Args " "}}' "$CONTAINER")"
+# the cut-off runs, as far as they came
+case $SCENARIO in
+    cut-renamed) docker rename "$CONTAINER" "$OLD" ;;
+    cut-stopped) docker rename "$CONTAINER" "$OLD"; docker stop "$OLD" >/dev/null ;;
+    cut-made) docker rename "$CONTAINER" "$OLD"; docker stop "$OLD" >/dev/null
+        docker run -d --name "$CONTAINER" --restart unless-stopped -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$IMAGE" --replSet "$REPLICA_SET" >/dev/null ;;
+esac
+case $SCENARIO in cut-*)
+    echo "cut:    $(docker ps -a --filter "name=^$CONTAINER" --format '{{.Names}}={{.State}}' | sort | tr '\n' ' ')"
+    # the port is to come from the container before, not from the setting
+    DOCKER_PUBLISH=127.0.0.1:27098:27017 ;;
+esac
 replica_set
-echo "after:  $(mongo_state)  args: $(docker inspect -f '{{join .Args " "}}' "$CONTAINER")"
+echo "after:  $(mongo_state)  args: $(docker inspect -f '{{join .Args " "}}' "$CONTAINER")  port: $(docker_publish_of "$CONTAINER")  before: $(docker inspect "$OLD" >/dev/null 2>&1 && echo kept || echo removed)"
 [ "$SCENARIO" = auth ] || echo "data:   $(mongo_eval 'print(db.getSiblingDB("odin").zones.countDocuments({ name: "kept.example" }))' | tail -n 1)"
 echo "== second run"
 replica_set
 echo "after:  $(mongo_state)"
-docker rm -f "$CONTAINER" >/dev/null; docker volume rm "$VOLUME" >/dev/null
+docker rm -f "$CONTAINER" "$OLD" >/dev/null 2>&1; docker volume rm "$VOLUME" >/dev/null
 rm -rf "$WORK"

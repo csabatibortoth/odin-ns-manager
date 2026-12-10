@@ -789,21 +789,61 @@ replica_set_enable() {
             case " $r_args " in
                 *" --replSet "*) quiet docker restart "$CONTAINER" ;;
                 *)
-                    # the options of a container can not change: it is made again, with the same image and the same volume
-                    r_image=$(docker inspect -f '{{.Config.Image}}' "$CONTAINER")
+                    # The options of a container can not change: it is made again, with the same image, volume and
+                    # port. The one before is kept (renamed, stopped) until the new one is the primary.
                     docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$CONTAINER" | grep -qw "$VOLUME" \
                         || { warn "The data of $CONTAINER is not in the volume $VOLUME: MongoDB is left as it is."; return 1; }
-                    quiet docker rm -f "$CONTAINER"
-                    docker run -d --name "$CONTAINER" --restart unless-stopped -p "$DOCKER_PUBLISH" -v "$VOLUME:/data/db" "$r_image" --replSet "$REPLICA_SET" >/dev/null ;;
+                    docker rename "$CONTAINER" "$CONTAINER-before-replica-set" || return 1
+                    replica_set_container ;;
             esac ;;
         *) return 1 ;;
     esac
 }
 
+# The port binding of a container as -p takes it (127.0.0.1:27017:27017), or nothing
+docker_publish_of() {
+    docker inspect -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostIp}}:{{.HostPort}}:{{$p}} {{end}}{{end}}' "$1" 2>/dev/null \
+        | awk '{ print $1 }' | sed -e 's#/tcp$##' -e 's#^:##'
+}
+
+# Makes $CONTAINER (with --replSet) from the container before it, $CONTAINER-before-replica-set, which is stopped and
+# kept. Also where a run that was cut off goes on. Fails, and puts the one before back, when the new one can not start.
+replica_set_container() {
+    c_old="$CONTAINER-before-replica-set"
+    c_image=$(docker inspect -f '{{.Config.Image}}' "$c_old") || return 1
+    c_publish=$(docker_publish_of "$c_old")
+    quiet docker stop "$c_old" || true
+    if docker run -d --name "$CONTAINER" --restart unless-stopped -p "${c_publish:-$DOCKER_PUBLISH}" -v "$VOLUME:/data/db" "$c_image" --replSet "$REPLICA_SET" >/dev/null; then
+        return 0
+    fi
+    warn "The container could not be made again: the one before is started again, MongoDB is left as it was."
+    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    docker rename "$c_old" "$CONTAINER" && quiet docker start "$CONTAINER"
+    return 1
+}
+
+# A change to a replica set of the container that was cut off: the container before is still there
+replica_set_resume() {
+    [ "$(state_get MONGO)" = docker ] || return 0
+    docker inspect "$CONTAINER-before-replica-set" >/dev/null 2>&1 || return 0
+    docker inspect "$CONTAINER" >/dev/null 2>&1 && return 0
+    step "MongoDB as a replica set"
+    say "An earlier change of MongoDB to a replica set was cut off: it is finished now (the same data)."
+    replica_set_container || true
+}
+
+# The new container is the primary: the one before is not needed any more
+replica_set_tidy() {
+    [ "$(state_get MONGO)" = docker ] || return 0
+    docker inspect "$CONTAINER-before-replica-set" >/dev/null 2>&1 || return 0
+    docker rm -f "$CONTAINER-before-replica-set" >/dev/null 2>&1 && say "The container before the replica set ($CONTAINER-before-replica-set) is removed."
+}
+
 replica_set() {
     case $(state_get MONGO) in local|docker) ;; *) return 0 ;; esac
+    replica_set_resume
     r_state=$(mongo_wait_state primary member uninitiated standalone) || true
-    [ "$r_state" != primary ] || return 0
+    [ "$r_state" != primary ] || { replica_set_tidy; return 0; }
     step "MongoDB as a replica set"
     case $r_state in
         member|uninitiated) ;;
@@ -821,8 +861,8 @@ replica_set() {
         r_out=$(mongo_eval "var r = rs.initiate({ _id: '$REPLICA_SET', members: [{ _id: 0, host: '127.0.0.1:27017' }] }); print(r.ok ? 'ok' : 'failed: ' + r.errmsg)") || true
         case $r_out in *ok) ;; *) warn "The replica set could not be set up${r_out:+: $r_out}."; return 0 ;; esac
     fi
-    if r_state=$(mongo_wait_state primary); then say "MongoDB is a replica set ($REPLICA_SET)."
-    else warn "MongoDB is not the primary of its replica set yet ($r_state). Dynamic DNS stays off until it is."
+    if r_state=$(mongo_wait_state primary); then say "MongoDB is a replica set ($REPLICA_SET)."; replica_set_tidy
+    else warn "MongoDB is not the primary of its replica set yet ($r_state). Dynamic DNS stays off until it is.${CONTAINER:+ The container before is kept as $CONTAINER-before-replica-set.}"
     fi
 }
 
@@ -1122,7 +1162,7 @@ do_uninstall() {
         case $x_mongo in
             docker)
                 if [ "$PURGE" = 1 ] || ask_yes "Remove the MongoDB container and its data (the zones, records, users and the query log)?" n; then
-                    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+                    docker rm -f "$CONTAINER" "$CONTAINER-before-replica-set" >/dev/null 2>&1 || true
                     docker volume rm "$VOLUME" >/dev/null 2>&1 || true
                     say "The container $CONTAINER and its data are removed."
                     [ -z "$x_docker" ] || say "Docker itself was installed for it, and is left in place."
