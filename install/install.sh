@@ -806,18 +806,30 @@ docker_publish_of() {
         | awk '{ print $1 }' | sed -e 's#/tcp$##' -e 's#^:##'
 }
 
-container_running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
-
-# The container before is stopped for sure: two MongoDB on one volume would harm the data
-replica_set_old_stopped() {
-    docker stop "$CONTAINER-before-replica-set" >/dev/null 2>&1 || true
-    ! container_running "$CONTAINER-before-replica-set"
+# Docker says, without doubt, that the container runs / is stopped / is not there. A failed or empty answer is none
+# of these: two MongoDB must never use one volume, so nothing is started on a guess.
+container_running() { c_s=$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null) && [ "$c_s" = true ]; }
+container_stopped() { c_s=$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null) && [ "$c_s" = false ]; }
+container_absent() {
+    c_s=$(docker inspect -f '{{.Id}}' "$1" 2>&1) && return 1
+    case $c_s in *[Nn]"o such"*) return 0 ;; *) return 1 ;; esac
 }
 
-# The new container could not be made or started: it goes, and the one before is put back, as it was
+# The container before is stopped for sure
+replica_set_old_stopped() {
+    docker stop "$CONTAINER-before-replica-set" >/dev/null 2>&1 || true
+    container_stopped "$CONTAINER-before-replica-set"
+}
+
+# The new container could not be made or started: it goes, and the one before is put back, as it was. The one before
+# is started only when the new one is surely gone.
 replica_set_restore() {
-    warn "The container could not be made again: the one before is put back, MongoDB is left as it was."
     docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    if ! container_absent "$CONTAINER"; then
+        warn "The container could not be made again, and $CONTAINER could not be removed: MongoDB is stopped. Remove $CONTAINER, then run sh $0 update."
+        return 1
+    fi
+    warn "The container could not be made again: the one before is put back, MongoDB is left as it was."
     docker rename "$CONTAINER-before-replica-set" "$CONTAINER" && quiet docker start "$CONTAINER"
     return 1
 }
@@ -828,8 +840,12 @@ replica_set_container() {
     c_old="$CONTAINER-before-replica-set"
     c_image=$(docker inspect -f '{{.Config.Image}}' "$c_old") || return 1
     c_publish=$(docker_publish_of "$c_old")
-    replica_set_old_stopped || { warn "$c_old could not be stopped: it is put back, MongoDB is left as it was."
-        docker rename "$c_old" "$CONTAINER"; return 1; }
+    if ! replica_set_old_stopped; then
+        # no new container was made: the one before gets its name back, and runs (again)
+        warn "Docker did not confirm that $c_old is stopped: it is put back, MongoDB is left as it was."
+        docker rename "$c_old" "$CONTAINER" && quiet docker start "$CONTAINER"
+        return 1
+    fi
     docker run -d --name "$CONTAINER" --restart unless-stopped -p "${c_publish:-$DOCKER_PUBLISH}" -v "$VOLUME:/data/db" "$c_image" --replSet "$REPLICA_SET" >/dev/null \
         || { replica_set_restore; return 1; }
 }
@@ -837,22 +853,22 @@ replica_set_container() {
 # A change to a replica set of the container that was cut off: the container before is still there
 replica_set_resume() {
     [ "$(state_get MONGO)" = docker ] || return 0
-    docker inspect "$CONTAINER-before-replica-set" >/dev/null 2>&1 || return 0
-    if docker inspect "$CONTAINER" >/dev/null 2>&1; then
-        # the new one was made; it may never have started (Created), or be stopped
-        container_running "$CONTAINER" && return 0
-        step "MongoDB as a replica set"
-        say "An earlier change of MongoDB to a replica set was cut off: it is finished now (the same data)."
+    container_absent "$CONTAINER-before-replica-set" && return 0
+    container_running "$CONTAINER" && return 0
+    step "MongoDB as a replica set"
+    say "An earlier change of MongoDB to a replica set was cut off: it is finished now (the same data)."
+    if container_stopped "$CONTAINER"; then
+        # the new one was made, but never started (Created) or stopped: it starts only when the one before surely is not running
         if ! replica_set_old_stopped; then
-            warn "$CONTAINER-before-replica-set could not be stopped: $CONTAINER is not started."
+            warn "Docker did not confirm that $CONTAINER-before-replica-set is stopped: $CONTAINER is not started. Run sh $0 update again."
             return 0
         fi
         quiet docker start "$CONTAINER" || replica_set_restore || true
-        return 0
+    elif container_absent "$CONTAINER"; then
+        replica_set_container || true
+    else
+        warn "Docker did not say in what state $CONTAINER is: nothing is changed. Run sh $0 update again."
     fi
-    step "MongoDB as a replica set"
-    say "An earlier change of MongoDB to a replica set was cut off: it is finished now (the same data)."
-    replica_set_container || true
 }
 
 # The new container is the primary: the one before is not needed any more

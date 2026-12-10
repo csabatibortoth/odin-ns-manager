@@ -4,8 +4,12 @@
 # uninitiated (started with --replSet, not set up: an interrupted run, finished), auth (asks for a password: left as
 # it is). cut-renamed, cut-stopped, cut-made: the change of a standalone container was cut off after renaming the
 # container, after stopping it, after making the new one (cut-made: running, cut-created: made but never started,
-# cut-made-stopped: stopped; cut-old-running: made, the one before still running; cut-broken: made, can not start); the next run finishes it with the data and the port binding of
-# the container before, and removes that. Each runs the step twice (the second must change nothing).
+# cut-made-stopped: stopped; cut-old-running: made, the one before still running; cut-broken: made, can not start);
+# the next run finishes it with the data and the port binding of the container before, and removes that. Each runs
+# the step twice (the second must change nothing).
+# STUB=fail or STUB=empty: in the first run, Docker's answer whether the container before runs fails or is empty; then
+# nothing may start next to it (the step changes nothing, or puts the one before back), and the second run finishes.
+#   STUB=fail sh test/install/replica-set-docker.sh cut-created mongo:8
 #   sh test/install/replica-set-docker.sh standalone mongo:8
 #   sh test/install/replica-set-docker.sh uninitiated mongo:4.4.18      (the MongoDB of processors without AVX)
 INSTALL=$(dirname "$0")/../../install/install.sh
@@ -54,11 +58,23 @@ case $SCENARIO in cut-*)
     # the port is to come from the container before, not from the setting
     DOCKER_PUBLISH=127.0.0.1:27098:27017 ;;
 esac
+if [ -n "${STUB:-}" ]; then
+    docker() {
+        if [ "$1" = inspect ] && [ "$3" = '{{.State.Running}}' ] && [ "$4" = "$OLD" ]; then
+            [ "$STUB" = empty ] && return 0
+            echo "Error: stubbed failure" >&2; return 1
+        fi
+        command docker "$@"
+    }
+fi
 replica_set
+unset -f docker
+echo "states: $(command docker ps -a --filter "name=^$CONTAINER" --format '{{.Names}}={{.State}}' | sort | tr '\n' ' ')"
 echo "after:  $(mongo_state)  args: $(docker inspect -f '{{join .Args " "}}' "$CONTAINER")  port: $(docker_publish_of "$CONTAINER")  before: $(docker inspect "$OLD" >/dev/null 2>&1 && echo kept || echo removed)"
 [ "$SCENARIO" = auth ] || echo "data:   $(mongo_eval 'print(db.getSiblingDB("odin").zones.countDocuments({ name: "kept.example" }))' | tail -n 1)"
 echo "== second run"
 replica_set
 echo "after:  $(mongo_state)"
+case $SCENARIO in auth|uninitiated) ;; *) echo "data:   $(mongo_eval 'print(db.getSiblingDB("odin").zones.countDocuments({ name: "kept.example" }))' | tail -n 1)  before: $(docker inspect "$OLD" >/dev/null 2>&1 && echo kept || echo removed)" ;; esac
 docker rm -f "$CONTAINER" "$OLD" >/dev/null 2>&1; docker volume rm "$VOLUME" >/dev/null
 rm -rf "$WORK"
