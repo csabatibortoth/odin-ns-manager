@@ -1248,6 +1248,17 @@ who set it up can then sign in only with a recovery code (never with the passwor
 - It is served by the management API, which starts only when the database is reachable: no answer at all means not
   ready (the DNS server may still be forwarding).
 
+## Health checks and failover
+
+Since 3.8.0, with freya-ns-api 2.20.0 (AES-43). **Monitoring → Health checks** (admins only): the policy (a switch, OFF
+by default; the networks, the ports per kind and the zones the checks may reach; a private CA for internal HTTPS servers)
+and the checks. A check belongs to a name and type (A or AAAA) and checks every address of it (`tcp`, `http` or `https`).
+An address is down after 3 failed checks in a row, up after 2 good ones; **the name server leaves a down address out of
+its answers, unless every address is down: then it answers with all of them**. Loopback, link-local, cloud metadata and
+this server's own addresses are never checked. The answers change at the next zone refresh (`ODIN_NS_ZONE_REFRESH`,
+10 s): keep the TTL of a checked name low (30 to 60 s). Also limit the server's outgoing traffic with a firewall. The
+details of the API are in freya-ns-api's README (*Health checks*).
+
 ## API tokens
 
 Scripts and secondary servers use an **API token** instead of a person's password. Every user makes their own
@@ -1337,6 +1348,10 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.8.0 (not released yet)
+- Health checks and failover (AES-43): the page Monitoring → Health checks; needs freya-ns-api 2.20.0. Texts in 38
+  languages machine-written (native-speaker review: AES-111).
 
 ### 3.7.1
 

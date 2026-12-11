@@ -18,6 +18,7 @@ import { blocking } from './blocking.js';
 import { queries, clients } from './monitoring.js';
 import { backup, certificate, sync, plugins } from './service.js';
 import { audit } from './audit.js';
+import { health } from './health.js';
 import * as ui from './ui.js';
 import { icon } from './icons.js';
 import { t, useLanguage, chooseLanguage, language, LANGUAGES } from './i18n.js';
@@ -33,6 +34,7 @@ const MENU = [
     { group: 'DNS', label: 'Lookup', route: 'lookup', render: pages.lookup },
     { group: 'Monitoring', label: 'Queries', route: 'queries', render: queries, monitor: true },
     { group: 'Monitoring', label: 'Clients', route: 'clients', render: clients, monitor: true },
+    { group: 'Monitoring', label: 'Health checks', route: 'health-checks', render: health, admin: true },
     { group: 'Service', label: 'Users', route: 'users', render: pages.users, admin: true },
     { group: 'Service', label: 'Logs', route: 'logs', render: pages.logs, admin: true },
     { group: 'Service', label: 'Audit', route: 'audit', render: audit, when: canAudit },

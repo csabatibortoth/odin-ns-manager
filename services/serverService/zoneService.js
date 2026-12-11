@@ -14,6 +14,13 @@ const secure = require('./dnssecAnswer');
 // the record types and their data are those of freya-ns-api (no settings are read by this module)
 const dnsData = require('freya-ns-api/services/dnsService/dnsData');
 
+// The health checks of freya-ns-api 2.20 (AES-43): the `down` addresses of a set are left out, unless all of them are down.
+// An older freya-ns-api has no health checks: every active record is answered.
+let servedRecords = (records) => records;
+try {
+    ({ servedRecords } = require('freya-ns-api/services/healthCheckService/serving'));
+} catch { /* freya-ns-api before 2.20.0 */ }
+
 const MAX_CNAME_HOPS = 8;
 
 const cleanName = (name) => name.toLowerCase().replace(/\.$/, '');
@@ -457,7 +464,7 @@ async function load() {
     const { changed, loose } = read;
     const newSerials = []; // the zones that are new, or have another serial: their secondaries are told (NOTIFY)
     for (const { zone, stamp, records: own, keys, broken } of changed.values()) {
-        const built = buildZone(zone, own, stamp, keys);
+        const built = buildZone(zone, servedRecords(own), stamp, keys);
         if (broken) built.broken = true;
         const previous = zones.get(zone.name);
         built.history = historyOf(previous, built);
