@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.7.1** - see the [release notes](#release-notes).
+Current version: **3.8.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.8.0 | 2.20.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.7.1 | 2.19.2 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.7.0 | 2.19.1 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.6.0 | 2.17.0 | 2.9.0 | 2.2.0 | 2.17.1 |
@@ -1248,6 +1249,18 @@ who set it up can then sign in only with a recovery code (never with the passwor
 - It is served by the management API, which starts only when the database is reachable: no answer at all means not
   ready (the DNS server may still be forwarding).
 
+## Health checks and failover
+
+Since 3.8.0, with freya-ns-api 2.20.0 (AES-43). **Monitoring → Health checks** (admins only): the policy (a switch, OFF
+by default; the networks, the ports per kind and the zones the checks may reach; a private CA for internal HTTPS servers)
+and the checks. Needs MongoDB as a replica set (as dynamic DNS; `install.sh update` makes a single-node one); not for
+secondary zones. A check belongs to a name and type (A or AAAA) and checks every address of it (`tcp`, `http` or `https`).
+An address is down after 3 failed checks in a row, up after 2 good ones; **the name server leaves a down address out of
+its answers, unless every address is down: then it answers with all of them**. Loopback, link-local, cloud metadata and
+this server's own addresses are never checked. The answers change at the next zone refresh (`ODIN_NS_ZONE_REFRESH`,
+10 s): keep the TTL of a checked name low (30 to 60 s). Also limit the server's outgoing traffic with a firewall. The
+details of the API are in freya-ns-api's README (*Health checks*).
+
 ## API tokens
 
 Scripts and secondary servers use an **API token** instead of a person's password. Every user makes their own
@@ -1337,6 +1350,21 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.8.0
+
+- **Health checks and failover** (AES-43, freya-ns-api 2.20.0): Monitoring → Health checks (admins only). A check
+  watches every address of a name (TCP, HTTP or HTTPS); an address that is down is left out of the answers, unless
+  every address of the name is down: then all of them are answered. Off by default; checks reach only the networks,
+  ports and zones an admin lists. See [Health checks and failover](#health-checks-and-failover).
+- A secondary zone (a copy of another server's zone) is always answered as transferred.
+- The new texts are machine-written in 38 languages (native-speaker review: AES-111).
+- Packages: freya-ns-api 2.20.0, njord-ns-server 2.9.0, bragi-ns-client 2.2.0.
+
+Upgrading from 3.7.1: nothing changes until an admin switches the health checks on. They need MongoDB as a replica set
+(an install made by `install.sh` has one; `install.sh update` makes one): on a standalone MongoDB the page shows the
+policy but it can not be saved. Keep the TTL of a checked name low (30 to 60 s). The checks and their policy are not in
+the backup yet (AES-125).
 
 ### 3.7.1
 

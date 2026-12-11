@@ -107,8 +107,18 @@ async function startApi({ onDnsChange } = {}) {
         require('freya-ns-api/services/auditService/auditService').startSchedule(),
         // switches records on and off at their planned times (AES-42)
         require('freya-ns-api/services/recordScheduleService/recordScheduleService').startSchedule(),
+        // the health checks (AES-43): nothing runs until an admin switches them on; an older freya-ns-api has none
+        healthChecks()?.startSchedule(),
     ].filter(Boolean);
     return httpServer;
+}
+
+function healthChecks() {
+    try {
+        return require('freya-ns-api/services/healthCheckService/healthCheckService');
+    } catch {
+        return null; // freya-ns-api before 2.20.0
+    }
 }
 
 async function stopApi() {
