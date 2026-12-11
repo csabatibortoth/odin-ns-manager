@@ -1252,7 +1252,8 @@ who set it up can then sign in only with a recovery code (never with the passwor
 
 Since 3.8.0, with freya-ns-api 2.20.0 (AES-43). **Monitoring → Health checks** (admins only): the policy (a switch, OFF
 by default; the networks, the ports per kind and the zones the checks may reach; a private CA for internal HTTPS servers)
-and the checks. A check belongs to a name and type (A or AAAA) and checks every address of it (`tcp`, `http` or `https`).
+and the checks. Needs MongoDB as a replica set (as dynamic DNS; `install.sh update` makes a single-node one); not for
+secondary zones. A check belongs to a name and type (A or AAAA) and checks every address of it (`tcp`, `http` or `https`).
 An address is down after 3 failed checks in a row, up after 2 good ones; **the name server leaves a down address out of
 its answers, unless every address is down: then it answers with all of them**. Loopback, link-local, cloud metadata and
 this server's own addresses are never checked. The answers change at the next zone refresh (`ODIN_NS_ZONE_REFRESH`,

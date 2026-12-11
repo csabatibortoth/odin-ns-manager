@@ -72,3 +72,17 @@ test('a down address is left out; all down: all are answered; a state about anot
     await zones.refresh();
     assert.deepEqual(addresses(name, www), ['192.0.2.3'], 'the new address is unknown (served); b stays down');
 });
+
+test('a secondary zone (a copy of another server) is answered as transferred: a health state in it filters nothing', async (t) => {
+    if (!hasHealth) return t.skip('freya-ns-api without health checks');
+    if (!up) return t.skip('no MongoDB');
+    const name = 'copy-health.example';
+    const www = `www.${name}`;
+    const zone = await Zone.create({ name, ttl: 3600, active: true, secondary: { primary: '192.0.2.53' }, soa: { host: `ns1.${name}`, admin: `hostmaster.${name}`, serial: 1, refresh: 3600, retry: 600, expire: 604800, ttl: 3600 } });
+    await Record.create({ zone: zone._id, name, type: 'NS', data: { target: `ns1.${name}` } });
+    const a = await Record.create({ zone: zone._id, name: www, type: 'A', data: { target: '192.0.2.1' } });
+    await Record.create({ zone: zone._id, name: www, type: 'A', data: { target: '192.0.2.2' } });
+    await Record.updateOne({ _id: a._id }, { $set: { health: { state: 'down', address: '192.0.2.1', reason: 'timeout', since: new Date(), checkedAt: new Date() } } });
+    await zones.refresh();
+    assert.deepEqual(addresses(name, www), ['192.0.2.1', '192.0.2.2']);
+});

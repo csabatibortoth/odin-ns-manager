@@ -464,7 +464,8 @@ async function load() {
     const { changed, loose } = read;
     const newSerials = []; // the zones that are new, or have another serial: their secondaries are told (NOTIFY)
     for (const { zone, stamp, records: own, keys, broken } of changed.values()) {
-        const built = buildZone(zone, servedRecords(own), stamp, keys);
+        // a secondary zone (a copy of another server's zone) is answered as it was transferred: never filtered here
+        const built = buildZone(zone, zone.secondary ? own : servedRecords(own), stamp, keys);
         if (broken) built.broken = true;
         const previous = zones.get(zone.name);
         built.history = historyOf(previous, built);
