@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} verður eytt úr {zone}. Ekki er hægt að afturkalla það.",
   "od.rec.delete-own": "{record} verður eytt. Ekki er hægt að afturkalla það.",
   "od.rec.active-from": "Virkja kl.",
-  "od.rec.active-from-hint": "Valfrjálst: þjónninn virkjar færsluna á þessum tíma (þinn staðartími). Fram að því er hún óvirk; ef hakað er við Virk er hún virkjuð strax og upphafinu hætt.",
+  "od.rec.active-from-hint": "Valfrjálst: þjónninn virkjar færsluna á þessum tíma (þinn staðartími). Fram að því er hún óvirk; ef hakað er við „Virkt“ er hún virkjuð strax og upphafinu hætt.",
   "od.rec.active-until": "Afvirkja kl.",
   "od.rec.active-until-hint": "Valfrjálst: þjónninn afvirkjar færsluna á þessum tíma, t.d. „þetta nafn vísar hingað fram á föstudag“.",
   "od.rec.on-at": "virkjuð {date}",

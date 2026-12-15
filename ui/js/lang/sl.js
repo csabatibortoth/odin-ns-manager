@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} bo izbrisan iz {zone}. Tega ni mogoče razveljaviti.",
   "od.rec.delete-own": "{record} bo izbrisan. Tega ni mogoče razveljaviti.",
   "od.rec.active-from": "Vklopi ob",
-  "od.rec.active-from-hint": "Neobvezno: strežnik vklopi zapis ob tem času (vaš krajevni čas). Do takrat je izklopljen; če označite Aktivno, se vklopi takoj in začetek se prekliče.",
+  "od.rec.active-from-hint": "Neobvezno: strežnik vklopi zapis ob tem času (vaš krajevni čas). Do takrat je izklopljen; če označite »Aktivna«, se vklopi takoj in začetek se prekliče.",
   "od.rec.active-until": "Izklopi ob",
   "od.rec.active-until-hint": "Neobvezno: strežnik izklopi zapis ob tem času, npr. »to ime kaže sem do petka«.",
   "od.rec.on-at": "vklop {date}",

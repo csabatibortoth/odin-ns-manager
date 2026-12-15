@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} sa zmaže z {zone}. Nedá sa to vrátiť.",
   "od.rec.delete-own": "{record} sa zmaže. Nedá sa to vrátiť.",
   "od.rec.active-from": "Zapnúť o",
-  "od.rec.active-from-hint": "Voliteľné: server záznam v tento čas zapne (váš miestny čas). Dovtedy je vypnutý; zaškrtnutie Aktívne ho zapne hneď a zruší začiatok.",
+  "od.rec.active-from-hint": "Voliteľné: server záznam v tento čas zapne (váš miestny čas). Dovtedy je vypnutý; zaškrtnutie „Aktívna“ ho zapne hneď a zruší začiatok.",
   "od.rec.active-until": "Vypnúť o",
   "od.rec.active-until-hint": "Voliteľné: server záznam v tento čas vypne, napr. „tento názov ukazuje sem do piatku“.",
   "od.rec.on-at": "zapne sa {date}",

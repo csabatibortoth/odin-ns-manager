@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} jitħassar minn {zone}. Dan ma jistax jitreġġa' lura.",
   "od.rec.delete-own": "{record} jitħassar. Dan ma jistax jitreġġa' lura.",
   "od.rec.active-from": "Ixgħel fil-ħin",
-  "od.rec.active-from-hint": "Mhux obbligatorju: is-server jixgħel ir-rekord f'dan il-ħin (il-ħin lokali tiegħek). Sa dakinhar huwa mitfi; jekk timmarka Attiv jixgħel issa u l-bidu jitħassar.",
+  "od.rec.active-from-hint": "Mhux obbligatorju: is-server jixgħel ir-rekord f'dan il-ħin (il-ħin lokali tiegħek). Sa dakinhar huwa mitfi; jekk timmarka “Attiva” jixgħel issa u l-bidu jitħassar.",
   "od.rec.active-until": "Itfi fil-ħin",
   "od.rec.active-until-hint": "Mhux obbligatorju: is-server jitfi r-rekord f'dan il-ħin, eż. “dan l-isem jipponta hawn sal-Ġimgħa”.",
   "od.rec.on-at": "jixgħel {date}",

@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} viene eliminato da {zone}. L’operazione non si può annullare.",
   "od.rec.delete-own": "{record} viene eliminato. L’operazione non si può annullare.",
   "od.rec.active-from": "Attiva alle",
-  "od.rec.active-from-hint": "Facoltativo: il server attiva il record a quest'ora (la tua ora locale). Fino ad allora è disattivato; spuntare Attivo lo attiva subito e annulla l'inizio.",
+  "od.rec.active-from-hint": "Facoltativo: il server attiva il record a quest'ora (la tua ora locale). Fino ad allora è disattivato; spuntare «Attiva» lo attiva subito e annulla l'inizio.",
   "od.rec.active-until": "Disattiva alle",
   "od.rec.active-until-hint": "Facoltativo: il server disattiva il record a quest'ora, ad es. «questo nome punta qui fino a venerdì».",
   "od.rec.on-at": "attivo dal {date}",

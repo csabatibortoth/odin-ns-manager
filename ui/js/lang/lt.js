@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} bus pašalintas iš {zone}. To atšaukti negalima.",
   "od.rec.delete-own": "{record} bus pašalintas. To atšaukti negalima.",
   "od.rec.active-from": "Įjungti",
-  "od.rec.active-from-hint": "Neprivaloma: serveris įjungia įrašą šiuo laiku (jūsų vietos laiku). Iki tol jis išjungtas; pažymėjus Aktyvus jis įjungiamas iš karto, o pradžia atšaukiama.",
+  "od.rec.active-from-hint": "Neprivaloma: serveris įjungia įrašą šiuo laiku (jūsų vietos laiku). Iki tol jis išjungtas; pažymėjus „Aktyvi“ jis įjungiamas iš karto, o pradžia atšaukiama.",
   "od.rec.active-until": "Išjungti",
   "od.rec.active-until-hint": "Neprivaloma: serveris išjungia įrašą šiuo laiku, pvz., „šis vardas rodo čia iki penktadienio“.",
   "od.rec.on-at": "įjungiama {date}",

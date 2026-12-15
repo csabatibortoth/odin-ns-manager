@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} é eliminado de {zone}. Não é possível anular.",
   "od.rec.delete-own": "{record} é eliminado. Não é possível anular.",
   "od.rec.active-from": "Ativar às",
-  "od.rec.active-from-hint": "Opcional: o servidor ativa o registo a esta hora (a sua hora local). Até lá fica desativado; marcar Ativo ativa-o já e cancela o início.",
+  "od.rec.active-from-hint": "Opcional: o servidor ativa o registo a esta hora (a sua hora local). Até lá fica desativado; marcar «Ativa» ativa-o já e cancela o início.",
   "od.rec.active-until": "Desativar às",
   "od.rec.active-until-hint": "Opcional: o servidor desativa o registo a esta hora, por ex. «este nome aponta para aqui até sexta-feira».",
   "od.rec.on-at": "ativa em {date}",

@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} zostanie usunięty ze strefy {zone}. Tego nie można cofnąć.",
   "od.rec.delete-own": "{record} zostanie usunięty. Tego nie można cofnąć.",
   "od.rec.active-from": "Włącz o",
-  "od.rec.active-from-hint": "Opcjonalnie: serwer włącza rekord o tej godzinie (twój czas lokalny). Do tego czasu jest wyłączony; zaznaczenie Aktywne włącza go teraz i anuluje start.",
+  "od.rec.active-from-hint": "Opcjonalnie: serwer włącza rekord o tej godzinie (twój czas lokalny). Do tego czasu jest wyłączony; zaznaczenie „Aktywna” włącza go teraz i anuluje start.",
   "od.rec.active-until": "Wyłącz o",
   "od.rec.active-until-hint": "Opcjonalnie: serwer wyłącza rekord o tej godzinie, np. „ta nazwa wskazuje tutaj do piątku”.",
   "od.rec.on-at": "włączenie {date}",

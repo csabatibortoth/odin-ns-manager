@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} tiks dzēsts no {zone}. To nevar atsaukt.",
   "od.rec.delete-own": "{record} tiks dzēsts. To nevar atsaukt.",
   "od.rec.active-from": "Ieslēgt plkst.",
-  "od.rec.active-from-hint": "Neobligāti: serveris ieslēdz ierakstu šajā laikā (jūsu vietējā laikā). Līdz tam tas ir izslēgts; atzīmējot Aktīvs, tas tiek ieslēgts uzreiz un sākums tiek atcelts.",
+  "od.rec.active-from-hint": "Neobligāti: serveris ieslēdz ierakstu šajā laikā (jūsu vietējā laikā). Līdz tam tas ir izslēgts; atzīmējot “Aktīva”, tas tiek ieslēgts uzreiz un sākums tiek atcelts.",
   "od.rec.active-until": "Izslēgt plkst.",
   "od.rec.active-until-hint": "Neobligāti: serveris izslēdz ierakstu šajā laikā, piem., “šis nosaukums norāda šeit līdz piektdienai”.",
   "od.rec.on-at": "ieslēgšana {date}",

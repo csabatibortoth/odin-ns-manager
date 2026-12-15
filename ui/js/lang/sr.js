@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} briše se iz {zone}. To se ne može poništiti.",
   "od.rec.delete-own": "{record} se briše. To se ne može poništiti.",
   "od.rec.active-from": "Uključi u",
-  "od.rec.active-from-hint": "Neobavezno: server uključuje zapis u ovo vreme (vaše lokalno vreme). Do tada je isključen; označavanje Aktivno uključuje ga odmah i poništava početak.",
+  "od.rec.active-from-hint": "Neobavezno: server uključuje zapis u ovo vreme (vaše lokalno vreme). Do tada je isključen; označavanje „Aktivna” uključuje ga odmah i poništava početak.",
   "od.rec.active-until": "Isključi u",
   "od.rec.active-until-hint": "Neobavezno: server isključuje zapis u ovo vreme, npr. „ovaj naziv pokazuje ovamo do petka”.",
   "od.rec.on-at": "uključuje se {date}",

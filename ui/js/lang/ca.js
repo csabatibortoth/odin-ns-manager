@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} se suprimirà de {zone}. No es pot desfer.",
   "od.rec.delete-own": "{record} se suprimirà. No es pot desfer.",
   "od.rec.active-from": "Activa a les",
-  "od.rec.active-from-hint": "Opcional: el servidor activa el registre a aquesta hora (la vostra hora local). Fins aleshores està desactivat; marcar Actiu l'activa ara i cancel·la l'inici.",
+  "od.rec.active-from-hint": "Opcional: el servidor activa el registre a aquesta hora (la vostra hora local). Fins aleshores està desactivat; marcar «Activa» l'activa ara i cancel·la l'inici.",
   "od.rec.active-until": "Desactiva a les",
   "od.rec.active-until-hint": "Opcional: el servidor desactiva el registre a aquesta hora, p. ex. «aquest nom apunta aquí fins divendres».",
   "od.rec.on-at": "s'activa {date}",

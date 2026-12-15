@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} do të fshihet nga {zone}. Kjo nuk zhbëhet.",
   "od.rec.delete-own": "{record} do të fshihet. Kjo nuk zhbëhet.",
   "od.rec.active-from": "Aktivizo në",
-  "od.rec.active-from-hint": "Opsionale: serveri e aktivizon regjistrimin në këtë orë (ora juaj lokale). Deri atëherë është i çaktivizuar; shënimi i Aktiv e aktivizon tani dhe anulon fillimin.",
+  "od.rec.active-from-hint": "Opsionale: serveri e aktivizon regjistrimin në këtë orë (ora juaj lokale). Deri atëherë është i çaktivizuar; shënimi i «Aktive» e aktivizon tani dhe anulon fillimin.",
   "od.rec.active-until": "Çaktivizo në",
   "od.rec.active-until-hint": "Opsionale: serveri e çaktivizon regjistrimin në këtë orë, p.sh. «ky emër tregon këtu deri të premten».",
   "od.rec.on-at": "aktivizohet {date}",

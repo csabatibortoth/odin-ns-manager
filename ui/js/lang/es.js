@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} se elimina de {zone}. No se puede deshacer.",
   "od.rec.delete-own": "{record} se elimina. No se puede deshacer.",
   "od.rec.active-from": "Activar a las",
-  "od.rec.active-from-hint": "Opcional: el servidor activa el registro a esta hora (tu hora local). Hasta entonces está desactivado; marcar Activo lo activa ahora y cancela el inicio.",
+  "od.rec.active-from-hint": "Opcional: el servidor activa el registro a esta hora (tu hora local). Hasta entonces está desactivado; marcar «Activa» lo activa ahora y cancela el inicio.",
   "od.rec.active-until": "Desactivar a las",
   "od.rec.active-until-hint": "Opcional: el servidor desactiva el registro a esta hora, p. ej. «este nombre apunta aquí hasta el viernes».",
   "od.rec.on-at": "se activa el {date}",

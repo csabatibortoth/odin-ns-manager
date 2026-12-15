@@ -405,7 +405,7 @@ export default {
   "od.rec.delete-from": "{record} est supprimé de {zone}. Cette action est irréversible.",
   "od.rec.delete-own": "{record} est supprimé. Cette action est irréversible.",
   "od.rec.active-from": "Activer à",
-  "od.rec.active-from-hint": "Facultatif : le serveur active l'enregistrement à cette heure (votre heure locale). Jusque-là, il est désactivé ; cocher Actif l'active tout de suite et annule le début.",
+  "od.rec.active-from-hint": "Facultatif : le serveur active l'enregistrement à cette heure (votre heure locale). Jusque-là, il est désactivé ; cocher « Active » l'active tout de suite et annule le début.",
   "od.rec.active-until": "Désactiver à",
   "od.rec.active-until-hint": "Facultatif : le serveur désactive l'enregistrement à cette heure, par ex. « ce nom pointe ici jusqu'à vendredi ».",
   "od.rec.on-at": "activé à {date}",
