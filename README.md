@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.8.0** - see the [release notes](#release-notes).
+Current version: **3.9.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.9.0 | 2.20.0 | 2.9.0 | 2.2.0 | 2.19.0 |
 | 3.8.0 | 2.20.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.7.1 | 2.19.2 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.7.0 | 2.19.1 | 2.9.0 | 2.2.0 | 2.17.1 |
@@ -1351,6 +1352,17 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.9.0
+
+- **Theme Console** (AES-124): the look of the Aesir product page: near-black blue and cyan, or a light variant with the same
+  cyan. Record types and modes are small mono tags; the result of a lookup and the log are windows with a title bar. It is
+  chosen on the Account page like the other themes (it is **not** the default) and is dark until a mode is chosen. The name
+  and the description are in all 39 languages; a test checks that every theme is complete.
+- The hint of "Switch on at" now quotes the word of the Active checkbox exactly in 23 languages (AES-123).
+- Packages: athena-ui-js 2.19.0 (the window, tag and status parts); freya-ns-api, njord-ns-server and bragi-ns-client unchanged.
+
+Upgrading from 3.8.0: nothing changes until a user chooses the Console theme.
 
 ### 3.8.0
 
