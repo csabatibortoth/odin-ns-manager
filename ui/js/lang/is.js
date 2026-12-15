@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Fornnorrænt: rúnir, útskornir rammar og goð",
   "od.theme.bridge": "Stjórnbrú",
   "od.theme.bridge-about": "Innblásið af LCARS: ávalir rammar, dökkt sjálfgefið",
+  "od.theme.console": "Stjórnborð",
+  "od.theme.console-about": "Næstum svart og blágrænt eins og á vörusíðunni, smáatriði í jafnbreiðu letri, dökkt sjálfgefið",
   "od.mode.system": "Eins og kerfið",
   "od.mode.light": "Ljóst",
   "od.mode.dark": "Dökkt",

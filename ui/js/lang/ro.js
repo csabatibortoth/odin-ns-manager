@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Nordică veche: rune, rame sculptate și zei",
   "od.theme.bridge": "Puntea de comandă",
   "od.theme.bridge-about": "Inspirată de LCARS: rame rotunjite, întunecată implicit",
+  "od.theme.console": "Consolă",
+  "od.theme.console-about": "Aproape negru și cyan ca pe pagina produsului, detalii monospațiate, întunecată implicit",
   "od.mode.system": "Ca sistemul",
   "od.mode.light": "Luminos",
   "od.mode.dark": "Întunecat",

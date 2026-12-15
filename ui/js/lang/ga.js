@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Ársa Lochlannach: rúin, frámaí snoite agus déithe",
   "od.theme.bridge": "Droichead",
   "od.theme.bridge-about": "Spreagtha ag LCARS: frámaí cruinne, dorcha de réir réamhshocraithe",
+  "od.theme.console": "Consól",
+  "od.theme.console-about": "Beagnach dubh agus cian cosúil le leathanach an táirge, mionsonraí monaspáis, dorcha de réir réamhshocraithe",
   "od.mode.system": "Mar an córas",
   "od.mode.light": "Geal",
   "od.mode.dark": "Dorcha",

@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Staronordijska: rune, rezbareni okviri i bogovi",
   "od.theme.bridge": "Zapovjedni most",
   "od.theme.bridge-about": "Nadahnuta LCARS-om: zaobljeni okviri, zadano tamna",
+  "od.theme.console": "Konzola",
+  "od.theme.console-about": "Gotovo crna i cijan kao na stranici proizvoda, detalji u neproporcionalnom fontu, prema zadanim postavkama tamna",
   "od.mode.system": "Prema sustavu",
   "od.mode.light": "Svijetlo",
   "od.mode.dark": "Tamno",

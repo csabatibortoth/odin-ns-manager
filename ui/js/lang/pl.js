@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Staronordycki: runy, rzeźbione ramy i bogowie",
   "od.theme.bridge": "Mostek",
   "od.theme.bridge-about": "Inspirowany LCARS: zaokrąglone ramy, domyślnie ciemny",
+  "od.theme.console": "Konsola",
+  "od.theme.console-about": "Prawie czarny i cyjan jak na stronie produktu, szczegóły czcionką o stałej szerokości, domyślnie ciemny",
   "od.mode.system": "Jak w systemie",
   "od.mode.light": "Jasny",
   "od.mode.dark": "Ciemny",

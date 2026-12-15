@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Senoji skandinavų: runos, drožinėti rėmai ir dievai",
   "od.theme.bridge": "Kapitono tiltelis",
   "od.theme.bridge-about": "Įkvėpta LCARS: apvalinti rėmai, pagal numatymą tamsi",
+  "od.theme.console": "Konsolė",
+  "od.theme.console-about": "Beveik juoda ir žydra kaip produkto puslapyje, vienodo pločio detalės, pagal numatytuosius nustatymus tamsi",
   "od.mode.system": "Kaip sistemoje",
   "od.mode.light": "Šviesi",
   "od.mode.dark": "Tamsi",

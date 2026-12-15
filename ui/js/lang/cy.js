@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Hen Norseg: rwnau, fframiau cerfiedig a duwiau",
   "od.theme.bridge": "Pont",
   "od.theme.bridge-about": "Wedi'i ysbrydoli gan LCARS: fframiau crwn, tywyll yn ddiofyn",
+  "od.theme.console": "Consol",
+  "od.theme.console-about": "Bron yn ddu a cyan fel tudalen y cynnyrch, manylion unlled, tywyll yn ddiofyn",
   "od.mode.system": "Fel y system",
   "od.mode.light": "Golau",
   "od.mode.dark": "Tywyll",

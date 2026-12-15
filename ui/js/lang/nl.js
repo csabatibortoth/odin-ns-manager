@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Oudnoords: runen, gesneden lijsten en de goden",
   "od.theme.bridge": "Brug",
   "od.theme.bridge-about": "Geïnspireerd op LCARS: gebogen kaders, standaard donker",
+  "od.theme.console": "Console",
+  "od.theme.console-about": "Bijna zwart en cyaan zoals de productpagina, details in monospace, standaard donker",
   "od.mode.system": "Zoals het systeem",
   "od.mode.light": "Licht",
   "od.mode.dark": "Donker",

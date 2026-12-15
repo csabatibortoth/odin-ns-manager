@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Старажытнаскандынаўская: руны, разьбяныя рамкі і багі",
   "od.theme.bridge": "Масток",
   "od.theme.bridge-about": "У духу LCARS: скругленыя рамкі, прадвызначана цёмная",
+  "od.theme.console": "Кансоль",
+  "od.theme.console-about": "Амаль чорны і блакітны, як на старонцы прадукту, монашырынныя дэталі, па змоўчанні цёмная",
   "od.mode.system": "Як у сістэме",
   "od.mode.light": "Светлы",
   "od.mode.dark": "Цёмны",

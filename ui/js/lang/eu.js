@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Antzinako nordikoa: errunak, marko landuak eta jainkoak",
   "od.theme.bridge": "Zubia",
   "od.theme.bridge-about": "LCARSen inspiratua: marko biribilduak, lehenespenez iluna",
+  "od.theme.console": "Kontsola",
+  "od.theme.console-about": "Ia beltza eta ziana produktuaren orrialdean bezala, zabalera finkoko xehetasunak, lehenespenez iluna",
   "od.mode.system": "Sistemak bezala",
   "od.mode.light": "Argia",
   "od.mode.dark": "Iluna",

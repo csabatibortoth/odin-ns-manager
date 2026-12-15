@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Norse e lashtë: runa, korniza të gdhendura dhe perëndi",
   "od.theme.bridge": "Ura komanduese",
   "od.theme.bridge-about": "E frymëzuar nga LCARS: korniza të rrumbullakosura, e errët si parazgjedhje",
+  "od.theme.console": "Konsola",
+  "od.theme.console-about": "Pothuajse e zezë dhe cian si faqja e produktit, detaje me gjerësi të njëjtë shkronjash, e errët si parazgjedhje",
   "od.mode.system": "Si sistemi",
   "od.mode.light": "E çelët",
   "od.mode.dark": "E errët",

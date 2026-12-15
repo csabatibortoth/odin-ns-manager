@@ -12,6 +12,7 @@ export const THEMES = [
     { id: 'aesir', name: 'Aesir', description: 'Navy, orange and grey' },
     { id: 'norse', name: 'Norse', description: 'Old Norse: runes, carved frames and the gods' },
     // defaultMode: used while no mode has been chosen; theme-boot.js knows it too
+    { id: 'console', name: 'Console', description: 'Near-black and cyan like the product page, mono details, dark by default', defaultMode: 'dark' },
     { id: 'bridge', name: 'Bridge', description: 'Inspired by LCARS: swept frames, dark by default', defaultMode: 'dark' },
 ];
 

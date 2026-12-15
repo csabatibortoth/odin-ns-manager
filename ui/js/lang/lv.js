@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Senskandināvu: rūnas, grebti rāmji un dievi",
   "od.theme.bridge": "Komandtiltiņš",
   "od.theme.bridge-about": "LCARS iedvesmots: noapaļoti rāmji, pēc noklusējuma tumšs",
+  "od.theme.console": "Konsole",
+  "od.theme.console-about": "Gandrīz melns un ciāna zils kā produkta lapā, monotelpas detaļas, pēc noklusējuma tumšs",
   "od.mode.system": "Kā sistēmā",
   "od.mode.light": "Gaišs",
   "od.mode.dark": "Tumšs",

@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Staroseverský: runy, vyrezávané rámy a bohovia",
   "od.theme.bridge": "Mostík",
   "od.theme.bridge-about": "Inšpirované LCARS: zaoblené rámy, predvolene tmavý",
+  "od.theme.console": "Konzola",
+  "od.theme.console-about": "Takmer čierna a azúrová ako na stránke produktu, detaily neproporcionálnym písmom, predvolene tmavá",
   "od.mode.system": "Podľa systému",
   "od.mode.light": "Svetlý",
   "od.mode.dark": "Tmavý",

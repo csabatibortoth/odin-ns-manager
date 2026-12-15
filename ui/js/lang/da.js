@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Oldnordisk: runer, udskårne rammer og guderne",
   "od.theme.bridge": "Broen",
   "od.theme.bridge-about": "Inspireret af LCARS: svungne rammer, mørk som standard",
+  "od.theme.console": "Konsol",
+  "od.theme.console-about": "Næsten sort og cyan som produktsiden, detaljer i monospace, mørkt som standard",
   "od.mode.system": "Som systemet",
   "od.mode.light": "Lys",
   "od.mode.dark": "Mørk",

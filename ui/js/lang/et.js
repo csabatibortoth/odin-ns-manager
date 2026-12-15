@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Muinaspõhja: ruunid, nikerdatud raamid ja jumalad",
   "od.theme.bridge": "Komandosild",
   "od.theme.bridge-about": "LCARS-i eeskujul: ümarad raamid, vaikimisi tume",
+  "od.theme.console": "Konsool",
+  "od.theme.console-about": "Peaaegu must ja tsüaan nagu tootelehel, püsilaiusega üksikasjad, vaikimisi tume",
   "od.mode.system": "Süsteemi järgi",
   "od.mode.light": "Hele",
   "od.mode.dark": "Tume",

@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Nòrdic antic: runes, marcs tallats i els déus",
   "od.theme.bridge": "Pont de comandament",
   "od.theme.bridge-about": "Inspirat en LCARS: marcs arrodonits, fosc per defecte",
+  "od.theme.console": "Consola",
+  "od.theme.console-about": "Gairebé negre i cian com la pàgina del producte, detalls monoespaiats, fosc per defecte",
   "od.mode.system": "Com el sistema",
   "od.mode.light": "Clar",
   "od.mode.dark": "Fosc",

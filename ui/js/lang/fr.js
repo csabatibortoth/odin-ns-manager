@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Vieux norrois : runes, cadres sculptés et les dieux",
   "od.theme.bridge": "Passerelle",
   "od.theme.bridge-about": "Inspiré de LCARS : cadres courbes, sombre par défaut",
+  "od.theme.console": "Console",
+  "od.theme.console-about": "Presque noir et cyan comme la page produit, détails en chasse fixe, sombre par défaut",
   "od.mode.system": "Comme le système",
   "od.mode.light": "Clair",
   "od.mode.dark": "Sombre",

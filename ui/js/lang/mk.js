@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Старонордиска: руни, резбани рамки и богови",
   "od.theme.bridge": "Команден мост",
   "od.theme.bridge-about": "Инспирирана од LCARS: заоблени рамки, стандардно темна",
+  "od.theme.console": "Конзола",
+  "od.theme.console-about": "Речиси црна и цијан како на страницата на производот, детали со фонт со иста ширина, стандардно темна",
   "od.mode.system": "Според системот",
   "od.mode.light": "Светло",
   "od.mode.dark": "Темно",

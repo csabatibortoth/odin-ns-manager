@@ -90,7 +90,7 @@ never updated one by one on a server.
 | Reporting to a Heimdall Monitoring System, as the plugin `heimdall` | Available |
 | Zone transfers (AXFR) to secondary servers | Planned |
 | User interface in the browser | Available |
-| Themes: Default, Aesir, Norse and Bridge, each in a light and a dark mode | Available |
+| Themes: Default, Aesir, Norse, Bridge and Console, each in a light and a dark mode | Available |
 
 A query for a name of one of its own zones is answered by the server itself;
 every other query is forwarded to the upstream DNS servers. The zones, the users
@@ -1044,11 +1044,12 @@ page, choose the look of the interface: a theme, and a mode.
 | **Aesir** | Navy `#000099`, orange `#FFA500` and grey `#71797E`, with white and black. Text is black on white, or white on black; navy is the header and the buttons in the light mode, and orange the buttons and links in the dark one, where navy would not show |
 | **Norse** | Old Norse: birch and ox blood, or fjord night and steel; a band of runes, carved double frames, and for every page the emblem of a god (Odin's raven, Thor's hammer, Heimdall's horn, ...). Its runes and emblems are the SVG files in `ui/img/norse`, drawn for Odin |
 | **Bridge** | Inspired by LCARS: swept frames, pill buttons and, from 1000 pixels, the menu in a rail at the side. Dark until a mode is chosen. Its short animations are off when the system asks for reduced motion |
+| **Console** | The look of the Aesir product page (AES-124): near-black blue and cyan, or a light variant with the same cyan; record types and modes are mono tags, and the result of a lookup and a log are windows with a title bar. Dark until a mode is chosen |
 
 Every theme is made in a light and a dark mode. **Like the system** follows the
 light or dark mode of the operating system and changes with it, and is the
 default. The choice is kept in the browser, so it is the same on the sign in page,
-and is different on every device. The Bridge theme is shown dark until a mode is
+and is different on every device. The Bridge and Console themes are shown dark until a mode is
 chosen.
 
 | | |

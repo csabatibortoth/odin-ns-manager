@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Muinaisnorjalainen: riimut, veistetyt kehykset ja jumalat",
   "od.theme.bridge": "Komentosilta",
   "od.theme.bridge-about": "LCARS-henkinen: pyöristetyt kehykset, oletuksena tumma",
+  "od.theme.console": "Konsoli",
+  "od.theme.console-about": "Lähes musta ja syaani kuten tuotesivulla, tasalevyiset yksityiskohdat, oletuksena tumma",
   "od.mode.system": "Järjestelmän mukaan",
   "od.mode.light": "Vaalea",
   "od.mode.dark": "Tumma",

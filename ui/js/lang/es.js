@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Nórdico antiguo: runas, marcos tallados y los dioses",
   "od.theme.bridge": "Puente de mando",
   "od.theme.bridge-about": "Inspirado en LCARS: marcos curvos, oscuro por defecto",
+  "od.theme.console": "Consola",
+  "od.theme.console-about": "Casi negro y cian como la página del producto, detalles monoespaciados, oscuro por defecto",
   "od.mode.system": "Como el sistema",
   "od.mode.light": "Claro",
   "od.mode.dark": "Oscuro",

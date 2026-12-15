@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Norveġiż antik: runi, gwarniċi mnaqqxa u allat",
   "od.theme.bridge": "Pont ta' kmand",
   "od.theme.bridge-about": "Ispirat minn LCARS: gwarniċi tondi, skur b'default",
+  "od.theme.console": "Konsolla",
+  "od.theme.console-about": "Kważi iswed u ċjan bħall-paġna tal-prodott, dettalji monospaċjati, skur b'mod awtomatiku",
   "od.mode.system": "Bħas-sistema",
   "od.mode.light": "Ċar",
   "od.mode.dark": "Skur",

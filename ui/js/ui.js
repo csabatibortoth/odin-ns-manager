@@ -9,6 +9,7 @@ import {
     el as athenaElement, setContent,
 } from '../vendor/athena-ui/athena-ui.js';
 import { HTMLControlGenerator } from '../vendor/athena-ui/controls.js';
+import { generateWindow } from '../vendor/athena-ui/components.js';
 import { t, language } from './i18n.js';
 
 ///--- Elements
@@ -80,6 +81,12 @@ export function select(items, value, attributes = {}) {
 const BADGE_VARIANTS = { ok: 'success', warn: 'warning', danger: 'error' };
 export const badge = (text, kind = '') => generateBadge({ text, variant: BADGE_VARIANTS[kind] || 'neutral' });
 export const activeBadge = (active) => (active ? badge(t('od.ui.active'), 'ok') : badge(t('od.ui.inactive'), 'warn'));
+
+// A record type (A, MX, TXT ...) or a mode as a small mono tag: it is a code, not a state, so it has no colour of its own
+export const typeTag = (text) => generateBadge({ text, class: 'type-tag' });
+
+// Things that belong together in a window with a title bar (Athena's generateWindow; no dots). Children are nodes or texts; falsy ones are left out.
+export const windowBox = (title, children, { className = '', note } = {}) => generateWindow({ title, note, dots: false, class: className, content: [children].flat().filter(Boolean) }).element;
 
 // A figure of the dashboard: the stat of Athena UI, with a note below it
 export function stat(label, value, note) {
@@ -342,10 +349,11 @@ export const options = (pairs) => pairs.map(([value, text]) => ({ value, text })
 export const fact = (term, value) => el('span', {}, el('span', { text: `${term}: ` }), value);
 
 // A card with a list of facts, and actions (buttons, links) in its footer
+export const facts = (rows) => el('dl', {}, rows.filter(Boolean).map(([term, value]) => [el('dt', { text: term }), el('dd', {}, value)]));
+
 export function card(title, rows, ...actions) {
-    const facts = el('dl', {}, rows.filter(Boolean).map(([term, value]) => [el('dt', { text: term }), el('dd', {}, value)]));
     const footer = actions.flat().filter(Boolean);
-    return generateCard({ title, content: facts, footer: footer.length ? footer : undefined }).element;
+    return generateCard({ title, content: facts(rows), footer: footer.length ? footer : undefined }).element;
 }
 
 export function searchBox(placeholder, onSearch, value = '') {

@@ -3,7 +3,7 @@
 import { generateGrid, generateTabs, generateField, showDialog, generateSecretRow } from '../vendor/athena-ui/athena-ui.js';
 import { api, authHeader, session, events, mustSetUpTwoFactor, isAdmin, canWriteDns, canEditZone, canMonitor, canReadGlobal } from './api.js';
 import {
-    el, control, button, select, table, pager, badge, activeBadge, notice, showError,
+    el, control, button, select, table, pager, badge, typeTag, windowBox, facts, activeBadge, notice, showError,
     formDialog, inlineForm, confirmDialog, fieldError, errorText, formatDate, formatDuration, formatBytes,
     PAGE_SIZE, link, banner, breadcrumbs, head, options, card, stat, searchBox, filter, activeFilter, append, fill, attr, on, debounce,
 } from './ui.js';
@@ -597,7 +597,7 @@ function templatePreview(zone, body, preview, done) {
         content: [
             el('p', { text: t(failed ? 'od.svc.counted-failed' : 'od.svc.counted', { created, updated, skipped, failed }) }),
             el('ul', { class: 'template-list' }, preview.list.map((record) => el('li', {},
-                badge(record.type), ' ', el('span', { class: 'mono', text: relativeName(record.name, zone.name) }), ' ',
+                typeTag(record.type), ' ', el('span', { class: 'mono', text: relativeName(record.name, zone.name) }), ' ',
                 el('span', { class: 'break' }, recordValue(record))))),
             notes.length ? [el('p', { class: 'field-error', text: t('od.zf.problems', { count: notes.length }) }), el('ul', { class: 'small' }, notes.map((note) => el('li', { text: note })))] : null,
             error,
@@ -717,7 +717,7 @@ async function zoneRecords(pageEl, zoneId) {
             table(
                 [
                     { title: t('od.dash.name'), cell: (record) => el('span', { class: 'mono', title: record.name, text: relativeName(record.name, zone.name) }) },
-                    { title: t('od.rec.type'), cell: (record) => badge(record.type) },
+                    { title: t('od.rec.type'), cell: (record) => typeTag(record.type) },
                     { title: t('od.rec.value'), class: 'value', cell: (record) => recordValue(record) },
                     {
                         title: 'TTL',
@@ -1393,7 +1393,7 @@ export async function records(pageEl) {
             table(
                 [
                     { title: t('od.dash.name'), cell: (record) => el('span', { class: 'mono', text: record.name }) },
-                    { title: t('od.rec.type'), cell: (record) => badge(record.type) },
+                    { title: t('od.rec.type'), cell: (record) => typeTag(record.type) },
                     { title: t('od.rec.value'), class: 'value', cell: (record) => recordValue(record) },
                     { title: 'TTL', class: 'num', cell: (record) => record.ttl ?? el('span', { class: 'muted', title: t('od.rec.server-ttl'), text: '3600*' }) },
                     { title: t('od.dash.state'), cell: (record) => recordState(record) },
@@ -1487,16 +1487,18 @@ export function lookup(pageEl) {
             const outcome = r.error
                 ? badge(lookupErrors()[r.error] || r.error, r.error === 'ENOTFOUND' || r.error === 'ENODATA' ? 'warn' : 'danger')
                 : badge(t('od.look.count', { count: r.answers.length }), 'ok');
-            fill(resultEl, 
-                card(`${r.type} ${r.name}`, [
-                    [t('od.look.from'), {
-                        zone: t('od.look.zone', { zone: r.zone }), records: t('od.look.records'),
-                        blocklist: t('od.look.blocklist'), blockrule: t('od.look.blockrule'),
-                    }[r.source] || t('od.look.upstream')],
-                    [t('od.look.result'), outcome],
-                    ...(r.dnssec ? [['DNSSEC', { secure: badge(t('od.look.valid'), 'ok'), insecure: badge(t('od.zone.not-signed')), bogus: badge(t('od.look.bogus'), 'danger') }[r.dnssec]]] : []),
-                    [t('od.look.time'), `${r.ms} ms`],
-                ]).append(r.answers.length ? el('ul', { class: 'mono' }, r.answers.map((answer) => el('li', { text: answer }))) : null)
+            fill(resultEl,
+                windowBox(`${r.type} ${r.name}`, [
+                    facts([
+                        [t('od.look.from'), {
+                            zone: t('od.look.zone', { zone: r.zone }), records: t('od.look.records'),
+                            blocklist: t('od.look.blocklist'), blockrule: t('od.look.blockrule'),
+                        }[r.source] || t('od.look.upstream')],
+                        [t('od.look.result'), outcome],
+                        ...(r.dnssec ? [['DNSSEC', { secure: badge(t('od.look.valid'), 'ok'), insecure: badge(t('od.zone.not-signed')), bogus: badge(t('od.look.bogus'), 'danger') }[r.dnssec]]] : []),
+                    ]),
+                    r.answers.length ? el('ul', { class: 'mono' }, r.answers.map((answer) => el('li', { text: answer }))) : null,
+                ], { className: 'lookup-window', note: `${r.ms} ms` })
             );
         } catch (err) {
             showError(err);
@@ -1731,10 +1733,10 @@ export async function logs(pageEl) {
             return;
         }
         const logEl = el('pre', { class: 'log', tabindex: 0, text: result.lines.join('\n') });
-        append(outputEl, 
+        append(outputEl, windowBox(`${targetEl.selectedOptions[0]?.text ?? ''} ${dateEl.value}`.trim(), [
             result.truncated ? el('p', { class: 'muted', text: t('od.log.last', { count: result.lines.length }) }) : null,
-            logEl
-        );
+            logEl,
+        ], { className: 'log-window', note: `${t('od.log.entries')}: ${result.lines.length}` }));
         logEl.scrollTop = logEl.scrollHeight;
     };
 

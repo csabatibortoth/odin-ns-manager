@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Staroseverský: runy, vyřezávané rámy a bohové",
   "od.theme.bridge": "Můstek",
   "od.theme.bridge-about": "Inspirováno LCARS: zaoblené rámy, výchozí tmavý",
+  "od.theme.console": "Konzole",
+  "od.theme.console-about": "Téměř černá a azurová jako na stránce produktu, detaily neproporcionálním písmem, ve výchozím stavu tmavé",
   "od.mode.system": "Podle systému",
   "od.mode.light": "Světlý",
   "od.mode.dark": "Tmavý",

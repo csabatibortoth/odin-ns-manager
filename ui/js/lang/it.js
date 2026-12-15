@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Antico norreno: rune, cornici intagliate e gli dèi",
   "od.theme.bridge": "Plancia",
   "od.theme.bridge-about": "Ispirato a LCARS: cornici curve, scuro per impostazione predefinita",
+  "od.theme.console": "Console",
+  "od.theme.console-about": "Quasi nero e ciano come la pagina del prodotto, dettagli a spaziatura fissa, scuro per impostazione predefinita",
   "od.mode.system": "Come il sistema",
   "od.mode.light": "Chiaro",
   "od.mode.dark": "Scuro",

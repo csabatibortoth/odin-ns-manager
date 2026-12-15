@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Древнескандинавская: руны, резные рамки и боги",
   "od.theme.bridge": "Мостик",
   "od.theme.bridge-about": "В духе LCARS: скруглённые рамки, по умолчанию тёмная",
+  "od.theme.console": "Консоль",
+  "od.theme.console-about": "Почти чёрный и голубой, как на странице продукта, моноширинные детали, по умолчанию тёмная",
   "od.mode.system": "Как в системе",
   "od.mode.light": "Светлый",
   "od.mode.dark": "Тёмный",
