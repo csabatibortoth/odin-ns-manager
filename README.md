@@ -5,7 +5,7 @@ management API, its user interface and the DNS client side in one process. The
 zones and records that are managed in the browser or through the API are stored
 in MongoDB, and answered by the DNS server.
 
-Current version: **3.8.0** - see the [release notes](#release-notes).
+Current version: **3.9.0** - see the [release notes](#release-notes).
 
 ![The dashboard of the manager](docs/screenshots/dashboard.png)
 
@@ -27,6 +27,7 @@ never updated one by one on a server.
 
 | Odin | freya-ns-api | njord-ns-server | bragi-ns-client | athena-ui-js |
 | --- | --- | --- | --- | --- |
+| 3.9.0 | 2.20.0 | 2.9.0 | 2.2.0 | 2.19.0 |
 | 3.8.0 | 2.20.0 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.7.1 | 2.19.2 | 2.9.0 | 2.2.0 | 2.17.1 |
 | 3.7.0 | 2.19.1 | 2.9.0 | 2.2.0 | 2.17.1 |
@@ -90,7 +91,7 @@ never updated one by one on a server.
 | Reporting to a Heimdall Monitoring System, as the plugin `heimdall` | Available |
 | Zone transfers (AXFR) to secondary servers | Planned |
 | User interface in the browser | Available |
-| Themes: Default, Aesir, Norse and Bridge, each in a light and a dark mode | Available |
+| Themes: Default, Aesir, Norse, Bridge and Console, each in a light and a dark mode | Available |
 
 A query for a name of one of its own zones is answered by the server itself;
 every other query is forwarded to the upstream DNS servers. The zones, the users
@@ -1044,11 +1045,12 @@ page, choose the look of the interface: a theme, and a mode.
 | **Aesir** | Navy `#000099`, orange `#FFA500` and grey `#71797E`, with white and black. Text is black on white, or white on black; navy is the header and the buttons in the light mode, and orange the buttons and links in the dark one, where navy would not show |
 | **Norse** | Old Norse: birch and ox blood, or fjord night and steel; a band of runes, carved double frames, and for every page the emblem of a god (Odin's raven, Thor's hammer, Heimdall's horn, ...). Its runes and emblems are the SVG files in `ui/img/norse`, drawn for Odin |
 | **Bridge** | Inspired by LCARS: swept frames, pill buttons and, from 1000 pixels, the menu in a rail at the side. Dark until a mode is chosen. Its short animations are off when the system asks for reduced motion |
+| **Console** | The look of the Aesir product page (AES-124): near-black blue and cyan, or a light variant with the same cyan; record types and modes are mono tags, and the result of a lookup and a log are windows with a title bar. Dark until a mode is chosen |
 
 Every theme is made in a light and a dark mode. **Like the system** follows the
 light or dark mode of the operating system and changes with it, and is the
 default. The choice is kept in the browser, so it is the same on the sign in page,
-and is different on every device. The Bridge theme is shown dark until a mode is
+and is different on every device. The Bridge and Console themes are shown dark until a mode is
 chosen.
 
 | | |
@@ -1350,6 +1352,17 @@ It asks for a read-only repository token and for an admin account of this test s
 There is no automatic rollback: the version before stays in `/opt/odin-ns-manager.previous`, and the log of the update says how to go back.
 
 ## Release notes
+
+### 3.9.0
+
+- **Theme Console** (AES-124): the look of the Aesir product page: near-black blue and cyan, or a light variant with the same
+  cyan. Record types and modes are small mono tags; the result of a lookup and the log are windows with a title bar. It is
+  chosen on the Account page like the other themes (it is **not** the default) and is dark until a mode is chosen. The name
+  and the description are in all 39 languages; a test checks that every theme is complete.
+- The hint of "Switch on at" now quotes the word of the Active checkbox exactly in 23 languages (AES-123).
+- Packages: athena-ui-js 2.19.0 (the window, tag and status parts); freya-ns-api, njord-ns-server and bragi-ns-client unchanged.
+
+Upgrading from 3.8.0: nothing changes until a user chooses the Console theme.
 
 ### 3.8.0
 

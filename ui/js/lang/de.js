@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Altnordisch: Runen, geschnitzte Rahmen und die Götter",
   "od.theme.bridge": "Brücke",
   "od.theme.bridge-about": "Von LCARS inspiriert: geschwungene Rahmen, standardmäßig dunkel",
+  "od.theme.console": "Konsole",
+  "od.theme.console-about": "Fast Schwarz und Cyan wie die Produktseite, Monospace-Details, standardmäßig dunkel",
   "od.mode.system": "Wie das System",
   "od.mode.light": "Hell",
   "od.mode.dark": "Dunkel",

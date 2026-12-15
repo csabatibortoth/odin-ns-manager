@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Eski İskandinav: runlar, oymalı çerçeveler ve tanrılar",
   "od.theme.bridge": "Köprü üstü",
   "od.theme.bridge-about": "LCARS esintili: yuvarlak çerçeveler, varsayılan koyu",
+  "od.theme.console": "Konsol",
+  "od.theme.console-about": "Ürün sayfası gibi neredeyse siyah ve camgöbeği, tek aralıklı ayrıntılar, varsayılan olarak koyu",
   "od.mode.system": "Sistemle aynı",
   "od.mode.light": "Açık",
   "od.mode.dark": "Koyu",

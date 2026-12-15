@@ -311,3 +311,68 @@
     --chart-grid: #262f36;
     --chart-axis: #47525b;
 }
+
+/* ---------------------------------------------------------------- Console (AES-124)
+   The look of the Aesir product page: near-black blue with cyan, mono details. Measured contrast (WCAG), text pairs 4.5 or more:
+   dark: text on surface 15.7, muted 7.6, accent text on accent 7.8, link 11.1, ok on its tint 7.9, warn 9.1, danger 6.9;
+   light: text 18.7, muted 7.3, white on accent 5.9, link 5.9, ok on its tint 4.7, warn 5.6, danger 5.9. Borders are decoration, as in the other themes. */
+
+:root[data-theme="console"][data-mode="dark"] {
+    color-scheme: dark;
+    --bg: #070b10;
+    --surface: #0d141c;
+    --surface-2: #111b25;
+    --text: #e6edf3;
+    --muted: #9aa8b6;
+    --border: #2b3a49;
+    --accent: #38bdf8;
+    --accent-text: #062030;
+    --link: #7dd3fc;
+    --focus: #7dd3fc;
+    --header-bg: #070b10;
+    --header-text: #e6edf3;
+    --header-accent: #38bdf8;
+    --danger: #ff8a80;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --ok-bg: #0f2a22;
+    --warn-bg: #2e2410;
+    --danger-bg: #3a1a18;
+    --shadow: none;
+    --series-1: #38bdf8;
+    --series-2: #fbbf24;
+    --series-3: #34d399;
+    --series-4: #a78bfa;
+    --chart-grid: #1b2632;
+    --chart-axis: #3a4a5b;
+}
+
+:root[data-theme="console"][data-mode="light"] {
+    color-scheme: light;
+    --bg: #f5f8fb;
+    --surface: #fff;
+    --surface-2: #eef3f7;
+    --text: #0b1220;
+    --muted: #4a5868;
+    --border: #b8c3ce;
+    --accent: #0369a1;
+    --accent-text: #fff;
+    --link: #0369a1;
+    --focus: #0369a1;
+    --header-bg: #0b1220;
+    --header-text: #e6edf3;
+    --header-accent: #38bdf8;
+    --danger: #a8231b;
+    --ok: #047857;
+    --warn: #8a5300;
+    --ok-bg: #dcf3ea;
+    --warn-bg: #fdf1d3;
+    --danger-bg: #fbe4e2;
+    --shadow: 0 1px 2px rgb(0 0 0 / 8%);
+    --series-1: #0369a1;
+    --series-2: #b45309;
+    --series-3: #047857;
+    --series-4: #6d28d9;
+    --chart-grid: #dbe3ea;
+    --chart-axis: #b8c3ce;
+}

@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Óészaki: rúnák, faragott keretek és az istenek",
   "od.theme.bridge": "Parancsnoki híd",
   "od.theme.bridge-about": "LCARS ihlette: ívelt keretek, alapból sötét",
+  "od.theme.console": "Konzol",
+  "od.theme.console-about": "Szinte fekete és ciánkék, mint a termékoldal; monospace részletek, alapból sötét",
   "od.mode.system": "A rendszer szerint",
   "od.mode.light": "Világos",
   "od.mode.dark": "Sötét",

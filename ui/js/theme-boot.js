@@ -13,7 +13,7 @@
         // Private browsing, or a value that is not JSON: the defaults
     }
     // The defaultMode of a theme (theme.js)
-    if (!mode) mode = theme === 'bridge' ? 'dark' : 'system';
+    if (!mode) mode = theme === 'bridge' || theme === 'console' ? 'dark' : 'system';
     var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.setAttribute('data-mode', dark ? 'dark' : 'light');

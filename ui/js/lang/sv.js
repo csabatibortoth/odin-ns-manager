@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Fornnordiskt: runor, snidade ramar och gudarna",
   "od.theme.bridge": "Bryggan",
   "od.theme.bridge-about": "Inspirerat av LCARS: svepande ramar, mörkt som standard",
+  "od.theme.console": "Konsol",
+  "od.theme.console-about": "Nästan svart och cyan som produktsidan, detaljer i monospace, mörkt som standard",
   "od.mode.system": "Som systemet",
   "od.mode.light": "Ljust",
   "od.mode.dark": "Mörkt",

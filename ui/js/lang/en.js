@@ -61,6 +61,8 @@ export default {
   "od.theme.norse-about": "Old Norse: runes, carved frames and the gods",
   "od.theme.bridge": "Bridge",
   "od.theme.bridge-about": "Inspired by LCARS: swept frames, dark by default",
+  "od.theme.console": "Console",
+  "od.theme.console-about": "Near-black and cyan like the product page, mono details, dark by default",
   "od.mode.system": "Like the system",
   "od.mode.light": "Light",
   "od.mode.dark": "Dark",
